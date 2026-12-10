@@ -26,6 +26,8 @@ interface PackCacheEntry {
   scheme: 'light' | 'dark';
   preview: [string, string, string];
   showInMenu?: boolean;
+  /** 版式变量（圆角/字体/阴影），首屏应用字体时用 */
+  style?: Record<string, string>;
   css: string;
 }
 
@@ -129,7 +131,14 @@ export function buildThemePackCss(packs: ValidatedThemePack[]): string {
         .map(([name, value]) => `  ${name}: ${value};`)
         .join('\n');
       const shadows = pack.scheme === 'dark' ? DARK_SHADOWS : LIGHT_SHADOWS;
-      return `:root[data-theme="${pack.selectionId}"] {\n  color-scheme: ${pack.scheme};\n${tokens}\n  ${shadows}\n}`;
+      // 主题包自带版式变量时，覆盖默认阴影（其余 style 项直接追加）
+      const hasShadowOverride = Object.keys(pack.style ?? {}).some((key) => key.startsWith('--shadow'));
+      const styleLines = Object.entries(pack.style ?? {})
+        .map(([name, value]) => `  ${name}: ${value};`)
+        .join('\n');
+      const shadowBlock = hasShadowOverride ? '' : `  ${shadows}\n`;
+      const styleBlock = styleLines ? `${styleLines}\n` : '';
+      return `:root[data-theme="${pack.selectionId}"] {\n  color-scheme: ${pack.scheme};\n${tokens}\n${shadowBlock}${styleBlock}}`;
     })
     .join('\n\n');
 }
@@ -163,6 +172,7 @@ function toMeta(pack: ValidatedThemePack): ThemeMeta {
     excalidrawTheme: pack.scheme,
     source: 'pack',
     filePath: pack.filePath,
+    style: pack.style,
     showInMenu: !isHiddenInMenu(pack.selectionId),
     previewCode: codeBg && codeText ? [codeBg, codeText] : undefined,
   };
@@ -178,6 +188,7 @@ function writeCache(dir: string | null, packs: ValidatedThemePack[]): void {
       scheme: pack.scheme,
       preview: [pack.preview.bg, pack.preview.accent, pack.preview.accent],
       showInMenu: !isHiddenInMenu(pack.selectionId),
+      style: pack.style,
       css: '',
     }));
     const cache: PackCache = { v: 1, dir, css, entries };
@@ -206,6 +217,7 @@ export function bootstrapThemePackCacheSync(): void {
       preview: entry.preview,
       excalidrawTheme: entry.scheme,
       source: 'pack',
+      style: entry.style,
       showInMenu: entry.showInMenu !== false && !isHiddenInMenu(entry.id),
     }));
     registerExternalThemes(metas);
