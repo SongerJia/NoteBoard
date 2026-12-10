@@ -2,10 +2,10 @@
 // 主题包是纯声明式 JSON；详见 docs/主题插件通道设计.md
 
 import { useEffect, useRef, useState } from 'react';
-import { FolderOpen, FolderSearch, RefreshCw, AlertTriangle, Check, Package, Trash2, ChevronDown, ChevronRight } from 'lucide-react';
+import { FolderOpen, FolderSearch, FilePlus, RefreshCw, AlertTriangle, Check, Package, Trash2, ChevronDown, ChevronRight } from 'lucide-react';
 import { showToast } from '../../stores/toastStore';
 import * as ipc from '../../core/ipc/commands';
-import { pickThemePackDir } from './themePackService';
+import { defaultThemePackDir, importThemePackFiles, pickThemePackDir, pickThemePackFiles } from './themePackService';
 import type { ThemePackScanResult } from './themePackTypes';
 import {
   getThemePackDir,
@@ -64,6 +64,23 @@ export function ThemePackSection() {
     }
   };
 
+  const handleImport = async () => {
+    try {
+      const files = await pickThemePackFiles();
+      if (!files.length) return;
+      const copied = await importThemePackFiles(files);
+      // 导入目标固定为应用数据目录；若当前指向别处则切回，保证导入可见
+      const target = await defaultThemePackDir();
+      setThemePackDir(target);
+      setDir(target);
+      await refreshThemePacks();
+      showToast(`已导入 ${copied.length} 个主题包`, 'success');
+    } catch (error) {
+      console.error('导入主题包失败:', error);
+      showToast(error instanceof Error ? error.message : '导入主题包失败', 'error');
+    }
+  };
+
   const handleRefresh = async () => {
     await refreshThemePacks();
     showToast('已重新扫描主题包目录', 'info');
@@ -115,6 +132,15 @@ export function ThemePackSection() {
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          className="nb-btn nb-btn-primary"
+          onClick={handleImport}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+        >
+          <FilePlus size={14} />
+          导入主题包
+        </button>
         <button
           type="button"
           className="nb-btn nb-btn-secondary"

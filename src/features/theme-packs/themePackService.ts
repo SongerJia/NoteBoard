@@ -1,6 +1,7 @@
-// 主题包文件访问：选目录、列文件、读文本
-// 复用现有 ipc（read_dir / read_preview_file），不新增 Rust 命令
+// 主题包文件访问：默认目录、选目录、导入、列文件、读文本
+// 默认目录与导入走 Rust 命令（theme_pack_dir / theme_pack_import），其余复用现有 ipc
 
+import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import * as ipc from '../../core/ipc/commands';
 import { THEME_PACK_FILE_SUFFIX } from './themePackTypes';
@@ -9,6 +10,27 @@ export interface ThemePackSourceFile {
   path: string;
   name: string;
   text: string;
+}
+
+/** 应用数据目录下的固定主题包目录（不存在时由 Rust 侧创建） */
+export async function defaultThemePackDir(): Promise<string> {
+  return invoke<string>('theme_pack_dir');
+}
+
+/** 选择 .nbtheme.json 文件（可多选） */
+export async function pickThemePackFiles(): Promise<string[]> {
+  const selected = await open({
+    multiple: true,
+    title: '导入主题包',
+    filters: [{ name: 'NoteBoard 主题包', extensions: ['json'] }],
+  });
+  if (!selected) return [];
+  return Array.isArray(selected) ? selected : [selected];
+}
+
+/** 把选中的主题包复制进固定目录，返回复制后的路径 */
+export async function importThemePackFiles(paths: string[]): Promise<string[]> {
+  return invoke<string[]>('theme_pack_import', { paths });
 }
 
 /** 选择一个存放主题包的目录（本机对话框） */

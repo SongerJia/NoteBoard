@@ -9,7 +9,7 @@ import {
   registerExternalThemes,
   type ThemeMeta,
 } from '../../core/theme/themes';
-import { listThemePackFiles, trashThemePackFile } from './themePackService';
+import { defaultThemePackDir, listThemePackFiles, trashThemePackFile } from './themePackService';
 import { parseAndValidateThemePack } from './themePackValidate';
 import type { ThemePackIssue, ThemePackScanResult, ValidatedThemePack } from './themePackTypes';
 
@@ -217,7 +217,17 @@ function normalizeSelection(): void {
 
 /** 重新扫描主题包目录：校验 → 注册 → 注入 → 缓存 */
 export async function refreshThemePacks(): Promise<ThemePackScanResult> {
-  const dir = getThemePackDir();
+  let dir = getThemePackDir();
+
+  // 未指定目录时回落到应用数据目录下的固定位置（Rust 侧负责创建）
+  if (!dir) {
+    try {
+      dir = await defaultThemePackDir();
+      setThemePackDir(dir);
+    } catch {
+      dir = null;
+    }
+  }
 
   if (isThemePacksDisabled() || !dir) {
     clearExternalThemes();
