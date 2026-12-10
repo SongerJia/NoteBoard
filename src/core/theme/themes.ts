@@ -24,6 +24,8 @@ export interface ThemeMeta {
   source?: 'builtin' | 'pack';
   /** 主题包来源文件（内置为空） */
   filePath?: string;
+  /** 主题包声明的版式变量（圆角/字体/阴影） */
+  style?: Record<string, string>;
   /** 主题包是否在标题栏菜单中展示 */
   showInMenu?: boolean;
 }

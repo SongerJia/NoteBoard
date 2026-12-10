@@ -2,7 +2,9 @@
 // 固定目录：<appData>/theme-packs，避免用户每次手动选目录
 // 内置主题包首次运行落盘；导入支持“先报冲突、再确认覆盖”
 
-use std::collections::BTreeSet;
+use std::collections::hash_map::DefaultHasher;
+use std::collections::BTreeMap;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use crate::app_dirs::app_data_dir;
@@ -16,6 +18,8 @@ const BUNDLED_PACKS: &[(&str, &str)] = &[
     ("graphite.nbtheme.json", include_str!("../../examples/theme-packs/graphite.nbtheme.json")),
     ("terra.nbtheme.json", include_str!("../../examples/theme-packs/terra.nbtheme.json")),
     ("indigo.nbtheme.json", include_str!("../../examples/theme-packs/indigo.nbtheme.json")),
+    ("morandi.nbtheme.json", include_str!("../../examples/theme-packs/morandi.nbtheme.json")),
+    ("editorial.nbtheme.json", include_str!("../../examples/theme-packs/editorial.nbtheme.json")),
 ];
 
 /// 播种标记：逐行记录“已经播种过的文件名”，只补从未播种过的
@@ -36,45 +40,61 @@ fn marker_path(dir: &Path) -> PathBuf {
     dir.join(SEED_MARKER)
 }
 
-/// 读取已播种名单；旧版标记内容为 "1" 时，视为已播种当前这批内置包
-fn read_seeded(dir: &Path) -> BTreeSet<String> {
+/// 读取标记：每行「文件名\t内容哈希」；旧格式（纯文件名或 "1"）视为未知哈希
+fn read_marker(dir: &Path) -> BTreeMap<String, u64> {
     let raw = std::fs::read_to_string(marker_path(dir)).unwrap_or_default();
-    let trimmed = raw.trim();
-    if trimmed == "1" {
-        return BUNDLED_PACKS
-            .iter()
-            .map(|(name, _)| (*name).to_string())
-            .collect();
-    }
-    trimmed
-        .lines()
-        .map(|line| line.trim().to_string())
-        .filter(|line| !line.is_empty())
-        .collect()
-}
-
-/// 增量播种：只写入从未播种过的内置包，用户删掉的不会被复活
-fn seed_bundled_packs(dir: &Path) {
-    let legacy_marker = std::fs::read_to_string(marker_path(dir))
-        .map(|raw| raw.trim() == "1")
-        .unwrap_or(false);
-    let mut seeded = read_seeded(dir);
-    let mut changed = legacy_marker;
-
-    for (name, content) in BUNDLED_PACKS {
-        if seeded.contains(*name) {
+    let mut out = BTreeMap::new();
+    for line in raw.lines() {
+        let line = line.trim();
+        if line.is_empty() || line == "1" {
             continue;
         }
-        let target = dir.join(name);
-        if !target.exists() {
-            let _ = std::fs::write(target, content);
+        match line.split_once('\t') {
+            Some((name, hash)) => {
+                if let Ok(value) = hash.trim().parse::<u64>() {
+                    out.insert(name.trim().to_string(), value);
+                }
+            }
+            None => {
+                out.insert(line.to_string(), 0);
+            }
         }
-        seeded.insert((*name).to_string());
+    }
+    out
+}
+
+fn content_hash(content: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    content.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// 增量播种：内置包内容随版本更新（哈希变化即覆盖），但用户删掉的不复活
+fn seed_bundled_packs(dir: &Path) {
+    let mut marker = read_marker(dir);
+    let mut changed = false;
+
+    for (name, content) in BUNDLED_PACKS {
+        let hash = content_hash(content);
+        let previous = marker.get(*name).copied();
+        if previous == Some(hash) {
+            continue;
+        }
+        // 曾播种过但文件已被用户删除：不复活
+        if previous.is_some() && !dir.join(name).exists() {
+            continue;
+        }
+        let _ = std::fs::write(dir.join(name), content);
+        marker.insert((*name).to_string(), hash);
         changed = true;
     }
 
-    if changed {
-        let body = seeded.into_iter().collect::<Vec<_>>().join("\n");
+    if changed || !marker_path(dir).exists() {
+        let body = marker
+            .iter()
+            .map(|(name, hash)| format!("{}\t{}", name, hash))
+            .collect::<Vec<_>>()
+            .join("\n");
         let _ = std::fs::write(marker_path(dir), body);
     }
 }

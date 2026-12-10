@@ -23,6 +23,7 @@ import {
   resolveTheme,
   applyTheme,
   applyTypography,
+  applyThemePackFonts,
   startSystemThemeListener,
   stopSystemThemeListener,
 } from '../core/theme/applyTheme';
@@ -261,6 +262,8 @@ function resolveAndApply(s: Settings): ThemeSelection {
   const resolved = resolveTheme(s.appearance.themeMode);
   applyTheme(resolved);
   applyTypography(s.typography);
+  // 主题包字体最后应用：覆盖排版设置写下的内联变量
+  applyThemePackFonts(resolved);
   return resolved;
 }
 

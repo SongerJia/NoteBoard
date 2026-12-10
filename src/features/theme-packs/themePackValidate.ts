@@ -15,6 +15,90 @@ const COLOR_RE = /^#[0-9a-fA-F]{3,8}$|^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{
 const UNSAFE_RE = /url\s*\(|@import|expression\s*\(|javascript:|[;{}]|\/\*|<\s*script/i;
 const SAFE_VALUE_RE = /^[#a-zA-Z0-9(),.%\s/-]+$/;
 
+/** 主题包可覆盖的版式变量白名单：只开放圆角、字体、阴影 */
+const STYLE_KEYS = new Set([
+  '--radius-sm',
+  '--radius-md',
+  '--radius-lg',
+  '--radius-xl',
+  '--ui-font-family',
+  '--content-font-family',
+  '--shadow-sm',
+  '--shadow-md',
+  '--shadow-lg',
+  '--format-icon-mix',
+]);
+const RADIUS_RE = /^(0|[0-9]{1,2}(?:\.[0-9])?)(px|rem)$/;
+const FONT_RE = /^[A-Za-z0-9\u4e00-\u9fa5 ,'._-]+$/;
+const SHADOW_RE = /^(none|[-#a-zA-Z0-9(),.%\s/]+)$/;
+const PERCENT_RE = /^[0-9]{1,3}%$/;
+
+function isPercentValue(value: string): boolean {
+  const trimmed = value.trim();
+  return PERCENT_RE.test(trimmed) && Number.parseInt(trimmed, 10) <= 100;
+}
+
+function isRadiusValue(value: string): boolean {
+  const matched = RADIUS_RE.exec(value.trim());
+  if (!matched) return false;
+  const number = Number(matched[1]);
+  return matched[2] === 'px' ? number <= 24 : number <= 1.5;
+}
+
+function isFontValue(value: string): boolean {
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed.length <= 160 && FONT_RE.test(trimmed);
+}
+
+function isShadowValue(value: string): boolean {
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed.length <= 200 && SHADOW_RE.test(trimmed) && !UNSAFE_RE.test(trimmed);
+}
+
+/** 校验可选 style 段；非法键与非法值都汇总成一条 issue */
+function validateStyle(style: unknown, issues: ThemePackIssue[]): Record<string, string> {
+  if (style === undefined) return {};
+  if (!style || typeof style !== 'object' || Array.isArray(style)) {
+    issues.push(issue('style-invalid', 'style 必须是对象'));
+    return {};
+  }
+
+  const result: Record<string, string> = {};
+  const unknownKeys: string[] = [];
+  const badValues: string[] = [];
+
+  for (const [key, raw] of Object.entries(style as Record<string, unknown>)) {
+    if (!STYLE_KEYS.has(key)) {
+      unknownKeys.push(key);
+      continue;
+    }
+    if (typeof raw !== 'string') {
+      badValues.push(`${key}（不是字符串）`);
+      continue;
+    }
+    const valid = key.startsWith('--radius')
+      ? isRadiusValue(raw)
+      : key.includes('font')
+        ? isFontValue(raw)
+        : key === '--format-icon-mix'
+          ? isPercentValue(raw)
+          : isShadowValue(raw);
+    if (!valid) {
+      badValues.push(`${key}=${raw}`);
+      continue;
+    }
+    result[key] = raw.trim();
+  }
+
+  if (unknownKeys.length) {
+    issues.push(issue('style-invalid', `style 含不支持的键：${unknownKeys.join('、')}`, unknownKeys));
+  }
+  if (badValues.length) {
+    issues.push(issue('style-invalid', `style 值不合法：${badValues.join('、')}`, badValues));
+  }
+  return result;
+}
+
 /** preview 用：必须是合法颜色 */
 export function isValidColorValue(value: unknown): value is string {
   return typeof value === 'string' && COLOR_RE.test(value.trim());
@@ -68,6 +152,8 @@ export function validateThemePack(raw: unknown, filePath: string): ThemePackVali
   if (!preview || typeof preview !== 'object' || !isValidColorValue(preview.bg) || !isValidColorValue(preview.accent)) {
     issues.push(issue('preview', 'preview.bg 与 preview.accent 必须是合法颜色'));
   }
+
+  const styleVars = validateStyle(pack.style, issues);
 
   const tokens = pack.tokens;
   if (!tokens || typeof tokens !== 'object' || Array.isArray(tokens)) {
@@ -136,6 +222,7 @@ export function validateThemePack(raw: unknown, filePath: string): ThemePackVali
       scheme: scheme as 'light' | 'dark',
       preview: { bg: preview!.bg.trim(), accent: preview!.accent.trim() },
       tokens: { ...(tokens as Record<string, string>) },
+      style: styleVars,
       filePath,
     },
   };

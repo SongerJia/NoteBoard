@@ -18,6 +18,8 @@ export interface ThemePackFile {
   preview: { bg: string; accent: string };
   /** 键必须为 --kebab-case；值只允许颜色 */
   tokens: Record<string, string>;
+  /** 可选：版式类变量（圆角、阴影、字体），键必须在白名单内 */
+  style?: Record<string, string>;
 }
 
 /** 校验失败条目 */
@@ -32,6 +34,7 @@ export interface ThemePackIssue {
     | 'tokens-missing'
     | 'tokens-extra'
     | 'value-invalid'
+    | 'style-invalid'
     | 'contrast'
     | 'duplicate';
   message: string;
@@ -50,6 +53,8 @@ export interface ValidatedThemePack {
   scheme: 'light' | 'dark';
   preview: { bg: string; accent: string };
   tokens: Record<string, string>;
+  /** 版式类变量（圆角/阴影/字体），可为空 */
+  style: Record<string, string>;
   filePath: string;
 }
 

@@ -3,7 +3,7 @@
 // 详见 docs/06-主题与设计规范.md §9
 
 import type { ThemeId, ThemeSelection, ThemeMode, TypographySettings, ContentWidth } from '../ipc/types';
-import { isKnownTheme } from './themes';
+import { getThemeMeta, isKnownTheme } from './themes';
 
 // localStorage 键名
 const THEME_RESOLVED_KEY = 'nb.theme.resolved';
@@ -332,4 +332,19 @@ export function stopSystemThemeListener(): void {
     mediaQueryUnlisten();
     mediaQueryUnlisten = null;
   }
+}
+
+/**
+ * 主题包若声明了字体，覆盖排版设置写下的内联变量。
+ * 必须在 applyTypography 之后调用（两者都写内联样式，后写的生效）。
+ */
+export function applyThemePackFonts(themeId: ThemeSelection): void {
+  if (typeof document === 'undefined') return;
+  const style = getThemeMeta(themeId)?.style;
+  if (!style) return;
+  const root = document.documentElement;
+  const ui = style['--ui-font-family'];
+  const content = style['--content-font-family'];
+  if (ui) root.style.setProperty('--ui-font-family', ui);
+  if (content) root.style.setProperty('--content-font-family', content);
 }

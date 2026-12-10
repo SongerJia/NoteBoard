@@ -22,6 +22,7 @@ function fakePack(): ValidatedThemePack {
     scheme: 'light',
     preview: { bg: '#ffffff', accent: '#3b82f6' },
     tokens: { '--editor-bg': '#ffffff', '--editor-text': '#111111' },
+    style: {},
     filePath: 'demo.nbtheme.json',
   };
 }
