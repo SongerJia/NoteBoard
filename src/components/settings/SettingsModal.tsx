@@ -7,6 +7,7 @@ import { X, Palette, Type, Keyboard, Info, Check, FileText, FileCode, Folder, La
 import { AUTO_SAVE_DELAY_MAX_MS, AUTO_SAVE_DELAY_MIN_MS, DEFAULT_SETTINGS, clampAutoSaveDelayMs, useSettingsStore, useTitleBarButtons } from '../../stores/settingsStore';
 import { ConfirmDialog } from '../../features/sync/SyncControls';
 import { ThemeSection } from '../../features/theme-packs/ThemeSection';
+import { PackSection } from '../../features/packs/PackSection';
 import { contentWidthToPercent, CONTENT_WIDTH_PERCENT_MAP } from '../../core/theme/applyTheme';
 import { FontSelect } from './FontSelect';
 import * as ipc from '../../core/ipc/commands';
@@ -360,6 +361,8 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
             {shownTab === 'appearance' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                 <ThemeSection />
+
+                <PackSection />
 
                 {/* 标题栏按钮：可选入口是否展示（移动端没有标题栏，不展示） */}
                 {!IS_MOBILE_UI && (

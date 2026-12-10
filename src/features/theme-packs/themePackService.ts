@@ -1,5 +1,5 @@
 // 主题包文件访问：默认目录、选目录、导入、列文件、读文本
-// 默认目录与导入走 Rust 命令（theme_pack_dir / theme_pack_import），其余复用现有 ipc
+// 默认目录与导入走通用包命令（pack_dir / pack_import，category=theme），其余复用现有 ipc
 
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -21,7 +21,7 @@ export interface ThemePackImportResult {
 
 /** 应用数据目录下的固定主题包目录（不存在时由 Rust 侧创建） */
 export async function defaultThemePackDir(): Promise<string> {
-  return invoke<string>('theme_pack_dir');
+  return invoke<string>('pack_dir', { category: 'theme' });
 }
 
 /** 选择 .nbtheme.json 文件（可多选） */
@@ -43,7 +43,7 @@ export async function importThemePackFiles(
   paths: string[],
   overwrite = false,
 ): Promise<ThemePackImportResult> {
-  return invoke<ThemePackImportResult>('theme_pack_import', { paths, overwrite });
+  return invoke<ThemePackImportResult>('pack_import', { category: 'theme', paths, overwrite });
 }
 
 /** 选择一个存放主题包的目录（本机对话框） */

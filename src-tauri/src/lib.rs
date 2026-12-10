@@ -311,8 +311,8 @@ pub fn run() {
             #[cfg(desktop)]
             local_search::commands::local_search_drives,
             // 主题包（固定目录 + 导入）
-            theme_packs::theme_pack_dir,
-            theme_packs::theme_pack_import,
+            theme_packs::pack_dir,
+            theme_packs::pack_import,
         ])
         .on_window_event(|window, event| {
             #[cfg(desktop)]

@@ -27,6 +27,7 @@ import {
   startSystemThemeListener,
   stopSystemThemeListener,
 } from '../core/theme/applyTheme';
+import { applyTypographyPack, refreshPacks, setActivePackId } from '../features/packs/packHost';
 import { useFontPackStore } from './fontPackStore';
 import { useLayoutStore } from './layoutStore';
 import { refreshThemePacks } from '../features/theme-packs/themePackStore';
@@ -264,6 +265,8 @@ function resolveAndApply(s: Settings): ThemeSelection {
   applyTypography(s.typography);
   // 主题包字体最后应用：覆盖排版设置写下的内联变量
   applyThemePackFonts(resolved);
+  // 排版预设同样在排版设置之后应用
+  applyTypographyPack();
   return resolved;
 }
 
@@ -299,6 +302,10 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
       set({ settings: loaded, resolvedTheme: resolved, initialized: true });
       // 主题包：文件为准，启动后异步扫描一次并刷新注册表（首屏已由 localStorage 缓存放行）
       void refreshThemePacks();
+      // 扩展包（排版预设 / 代码高亮 / 画布风格 / 文档模板）
+      for (const category of ['typography', 'highlight', 'canvas', 'template'] as const) {
+        void refreshPacks(category);
+      }
       // 开启“左侧栏自动关闭”时，启动默认不展开左侧栏（后续选择打开文件夹时仍会展开）
       if (loaded.layout?.autoCloseExplorer) {
         useLayoutStore.getState().setExplorerVisible(false);
@@ -361,6 +368,9 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
       typography: { ...current.typography, ...patch },
     };
     applyTypography(updated.typography);
+    // 手动改排版时取消排版预设，否则预设会持续覆盖手调值
+    setActivePackId('typography', null);
+    applyTypographyPack();
     set({ settings: updated });
     try {
       await ipc.saveSettings(updated);

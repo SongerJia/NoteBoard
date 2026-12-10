@@ -8,6 +8,7 @@ import './styles/globals.css';
 import './styles/scrollbar.css';
 import { applyCachedTheme, applyCachedTypography } from './core/theme/applyTheme';
 import { bootstrapThemePackCacheSync } from './features/theme-packs/themePackStore';
+import { bootstrapPackCacheSync } from './features/packs/packHost';
 import { perfMark } from './core/perf/perfMarks';
 import { IS_MOBILE_UI, IS_WEB } from './core/platform';
 import { installInputModalityTracking } from './core/inputModality';
@@ -23,6 +24,8 @@ perfMark('js_entry', { htmlTs: (window as unknown as { __nbHtmlTs?: number }).__
 // 🔴 防首屏闪烁：先由缓存注册主题包元信息并注入其 CSS，再应用缓存主题；
 // 顺序不能颠倒，否则 pack:<id> 会被当成未知主题而回退到内置主题。
 bootstrapThemePackCacheSync();
+// 扩展包（排版/高亮/画布/模板）同样先注入缓存，避免首屏颜色跳变
+bootstrapPackCacheSync();
 
 if (!applyCachedTheme()) {
   // 没有缓存，默认使用系统主题
