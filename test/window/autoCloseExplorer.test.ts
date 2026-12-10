@@ -64,6 +64,7 @@ vi.mock('@/core/theme/applyTheme', () => ({
   resolveTheme: vi.fn().mockReturnValue('chen-guang'),
   applyTheme: vi.fn(),
   applyTypography: vi.fn(),
+  applyThemePackFonts: vi.fn(),
   startSystemThemeListener: vi.fn(),
   stopSystemThemeListener: vi.fn(),
 }));

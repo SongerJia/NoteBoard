@@ -384,7 +384,7 @@ export async function refreshPacks(category: PackCategory): Promise<PackScanResu
 }
 
 function toResult(category: PackCategory): PackScanResult {
-  const current = state.get(category)!;
+  const current = state.get(category) ?? blankState();
   return {
     category,
     dir: current.dir,
