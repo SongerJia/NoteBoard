@@ -1,0 +1,77 @@
+# Fork 专用发布流水线：只构建 Windows 安装包与便携版，并发布到本仓库 Release
+# 不依赖签名密钥、CNB、winget 等上游 secrets，任何 fork 都能直接跑
+#
+# 触发方式：推送 nb-v* 标签，例如
+#   git tag nb-v0.9.7.1 && git push origin nb-v0.9.7.1
+# 产物：NoteBoard_<version>_x64-setup.exe（安装版）、NoteBoard_<version>_portable.exe（便携版）
+
+name: Fork Release (Windows)
+
+on:
+  push:
+    tags:
+      - 'nb-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布的标签名（如 nb-v0.9.7.1）'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v5
+        with:
+          version: 11
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build (installer + app)
+        run: pnpm exec tauri build
+
+      - name: Collect release assets
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $portable = "src-tauri/target/release/NoteBoard_${version}_portable.exe"
+          Copy-Item "src-tauri/target/release/noteboard.exe" $portable
+          $installer = Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter '*-setup.exe' | Select-Object -First 1
+          if (-not $installer) { throw '未找到安装包产物' }
+          Write-Host "安装包: $($installer.FullName)"
+          Write-Host "便携版: $portable"
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: NoteBoard ${{ inputs.tag || github.ref_name }}
+          prerelease: true
+          generate_release_notes: true
+          files: |
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+            src-tauri/target/release/NoteBoard_*_portable.exe
