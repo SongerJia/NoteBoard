@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "handwriting",
+  "name": "手写阅读",
+  "description": "衬线正文、略大字号、宽松行高，适合长时间阅读长文",
+  "author": "NoteBoard",
+  "version": "1.0.0",
+  "typography": {
+    "contentFontFamily": "'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'SimSun', serif",
+    "contentFontFamilyZh": "'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'SimSun', serif",
+    "monoFontFamily": "'JetBrains Mono', 'Cascadia Code', Consolas, monospace",
+    "monoFontFamilyZh": "'JetBrains Mono', 'Maple Mono Normal NF CN', monospace",
+    "contentFontSize": 17,
+    "monoFontSize": 14,
+    "contentLineHeight": 1.85,
+    "contentParagraphSpacing": 18,
+    "contentWidth": "wide",
+    "monoContentWidth": "full",
+    "monoLineHeight": 1.7,
+    "monoPaddingY": 20,
+    "monoPaddingX": 26,
+    "explorerFontFamily": "'Noto Sans SC', 'PingFang SC', sans-serif",
+    "explorerFontFamilyZh": "'Noto Sans SC', 'PingFang SC', sans-serif",
+    "explorerFontSize": 13,
+    "explorerLineHeight": 26,
+    "uiFontFamily": "'Noto Sans SC', 'PingFang SC', sans-serif",
+    "uiFontFamilyZh": "'Noto Sans SC', 'PingFang SC', sans-serif",
+    "uiFontSize": 13
+  }
+}

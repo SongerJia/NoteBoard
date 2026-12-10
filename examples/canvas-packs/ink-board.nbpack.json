@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "ink-board",
+  "name": "墨纸画布",
+  "description": "白板/Drawio/脑图的画布底与面板统一成墨纸灰调，绘制时更专注",
+  "author": "NoteBoard",
+  "version": "1.0.0",
+  "colors": {
+    "--board-canvas-bg": "#f4f3f1",
+    "--board-panel-bg": "#fbfbfa",
+    "--board-panel-border": "#e2e0db",
+    "--board-icon-fg": "#56524c",
+    "--board-button-hover-bg": "#efece6",
+    "--board-button-active-bg": "#e6e1d9",
+    "--board-selection-outline": "#3f5a6b",
+    "--board-grid-line": "#e6e3dd",
+    "--board-draw-stroke": "#2f3438",
+    "--board-draw-fill": "#e8e4dd"
+  }
+}

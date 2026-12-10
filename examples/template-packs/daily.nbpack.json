@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "id": "daily",
+  "name": "每日记录",
+  "description": "带日期分节的每日记录骨架",
+  "author": "NoteBoard",
+  "version": "1.0.0",
+  "template": "# {{title}}\n\n## {{date}}\n\n- \n\n## 明日\n\n- \n"
+}

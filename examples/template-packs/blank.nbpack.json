@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "id": "blank",
+  "name": "空白文档",
+  "description": "最简新建模板：一个标题与正文占位",
+  "author": "NoteBoard",
+  "version": "1.0.0",
+  "template": "# {{title}}\n\n\n"
+}

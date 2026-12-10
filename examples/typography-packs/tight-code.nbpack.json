@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "tight-code",
+  "name": "紧凑代码",
+  "description": "正文紧凑、代码小号高行数密度，适合写大量代码与笔记混排",
+  "author": "NoteBoard",
+  "version": "1.0.0",
+  "typography": {
+    "contentFontFamily": "'Noto Sans SC', 'PingFang SC', sans-serif",
+    "contentFontFamilyZh": "'Noto Sans SC', 'PingFang SC', sans-serif",
+    "monoFontFamily": "'JetBrains Mono', 'Cascadia Code', Consolas, monospace",
+    "monoFontFamilyZh": "'JetBrains Mono', 'Maple Mono Normal NF CN', monospace",
+    "contentFontSize": 15,
+    "monoFontSize": 13,
+    "contentLineHeight": 1.55,
+    "contentParagraphSpacing": 12,
+    "contentWidth": "standard",
+    "monoContentWidth": "wide",
+    "monoLineHeight": 1.5,
+    "monoPaddingY": 14,
+    "monoPaddingX": 20,
+    "explorerFontSize": 12,
+    "explorerLineHeight": 22,
+    "uiFontSize": 12
+  }
+}

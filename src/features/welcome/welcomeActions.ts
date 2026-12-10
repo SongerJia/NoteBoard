@@ -150,12 +150,17 @@ function createUntitledDocument(
     | 'infographic'
     | 'json'
     | 'sql',
+  contentOverride?: string,
 ): void {
   const key = nextUntitledKey(type);
   let kind: DocumentKind = 'code';
   let language: LanguageId = 'plaintext';
   let displayName = '未命名.txt';
   let initialContent = '';
+  // 扩展包模板可注入初始内容
+  if (typeof contentOverride === 'string' && contentOverride.length) {
+    initialContent = contentOverride;
+  }
 
   // 根据新建类型决定文档模型、语言标识与默认文件名
   if (type === 'markdown') {
@@ -249,6 +254,11 @@ function createUntitledDocument(
 /** 新建 Markdown 文档 */
 export function newMarkdown(): void {
   createUntitledDocument('markdown');
+}
+
+/** 用模板内容新建 Markdown 文档 */
+export function newMarkdownWithTemplate(content: string): void {
+  createUntitledDocument('markdown', content);
 }
 
 /** 新建思维导图文档 */
