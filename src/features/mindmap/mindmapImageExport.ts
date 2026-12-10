@@ -15,6 +15,7 @@ import { boldWeight, splitStyledRuns } from './mindmapRichText';
 import type { MindmapTheme } from './mindmapTheme';
 import { fileLinkName } from './mindmapAttachments';
 import { readableTextOn } from './mindmapNodeColors';
+import { getResolvedScheme } from '../../core/theme/themes';
 import {
   computeMindmapLayout,
   titleBlockHeight,
@@ -387,7 +388,7 @@ function drawNode(
   // 文字颜色：节点设置优先；只设背景色时自动取对比色；主题表面上的自定义文字色在深色主题下提亮（与画布显示一致）
   const customText = n.node.textColor;
   const textColor = customText
-    ? !customFill && !isRoot && typeof document !== 'undefined' && document.documentElement.dataset.theme === 'mo-ye'
+    ? !customFill && !isRoot && typeof document !== 'undefined' && getResolvedScheme() === 'dark'
       ? mixColors(customText, '#ffffff', 68)
       : customText
     : customFill

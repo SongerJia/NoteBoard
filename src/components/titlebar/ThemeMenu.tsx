@@ -7,47 +7,8 @@ import { Tooltip } from '../Tooltip';
 import { on, off } from '../../core/emitter';
 import { useLayoutStore } from '../../stores/layoutStore';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { buildThemeOptions } from '../../features/theme-packs/themeMenuOptions';
 import type { ThemeMode } from '../../core/ipc/types';
-
-// 主题快捷选项定义
-interface ThemeOption {
-  id: ThemeMode;
-  label: string;
-  desc: string;
-  previewBg: string;
-  previewAccent: string;
-}
-
-const THEME_OPTIONS: ThemeOption[] = [
-  {
-    id: 'system',
-    label: '跟随系统',
-    desc: '自动跟随系统明暗设置',
-    previewBg: 'linear-gradient(135deg, #ffffff 50%, #111113 50%)',
-    previewAccent: '#8b5cf6',
-  },
-  {
-    id: 'chen-guang',
-    label: '晨光',
-    desc: '清新明亮 · 晨曦蓝调',
-    previewBg: '#ffffff',
-    previewAccent: '#3b82f6',
-  },
-  {
-    id: 'hu-po',
-    label: '琥珀',
-    desc: '温暖纸质 · 琥珀赤陶',
-    previewBg: '#FAF9F5',
-    previewAccent: '#D97757',
-  },
-  {
-    id: 'mo-ye',
-    label: '墨夜',
-    desc: '墨色沉静 · 纯黑护眼',
-    previewBg: '#111113',
-    previewAccent: '#60a5fa',
-  },
-];
 
 export function ThemeMenu() {
   const [isOpen, setIsOpen] = useState(false);
@@ -196,7 +157,7 @@ export function ThemeMenu() {
           </div>
 
           {/* 主题列表选项 */}
-          {THEME_OPTIONS.map((opt) => {
+          {buildThemeOptions().map((opt) => {
             const isSelected = currentMode === opt.id;
 
             return (
