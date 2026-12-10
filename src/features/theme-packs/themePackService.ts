@@ -12,6 +12,13 @@ export interface ThemePackSourceFile {
   text: string;
 }
 
+export interface ThemePackImportResult {
+  /** 成功复制到主题包目录的绝对路径 */
+  copied: string[];
+  /** 与目录中已有文件同名的条目（overwrite=false 时只返回、不写入） */
+  conflicts: string[];
+}
+
 /** 应用数据目录下的固定主题包目录（不存在时由 Rust 侧创建） */
 export async function defaultThemePackDir(): Promise<string> {
   return invoke<string>('theme_pack_dir');
@@ -28,9 +35,15 @@ export async function pickThemePackFiles(): Promise<string[]> {
   return Array.isArray(selected) ? selected : [selected];
 }
 
-/** 把选中的主题包复制进固定目录，返回复制后的路径 */
-export async function importThemePackFiles(paths: string[]): Promise<string[]> {
-  return invoke<string[]>('theme_pack_import', { paths });
+/**
+ * 把选中的主题包复制进固定目录。
+ * overwrite=false 时若存在同名文件，只返回 conflicts，不覆盖任何文件。
+ */
+export async function importThemePackFiles(
+  paths: string[],
+  overwrite = false,
+): Promise<ThemePackImportResult> {
+  return invoke<ThemePackImportResult>('theme_pack_import', { paths, overwrite });
 }
 
 /** 选择一个存放主题包的目录（本机对话框） */
@@ -60,30 +73,39 @@ async function readThemePackText(path: string): Promise<string> {
   return decoder.decode(bytes);
 }
 
+export interface ThemePackListing {
+  /** 目录指纹：文件名 + 大小 + 修改时间，用于跳过无变化的重扫 */
+  signature: string;
+  items: Array<ThemePackSourceFile | { path: string; name: string; error: string }>;
+}
+
 /**
  * 读取目录下所有 *.nbtheme.json 的文本内容。
  * 单个文件读失败不影响其余文件，失败以 error 字段返回，由调用方汇总展示。
  */
-export async function listThemePackFiles(
-  dir: string,
-): Promise<Array<ThemePackSourceFile | { path: string; name: string; error: string }>> {
+export async function listThemePackFiles(dir: string): Promise<ThemePackListing> {
   const nodes = await ipc.readDir(dir, false);
   const targets = nodes.filter(
     (node) => !node.isDir && node.name.toLowerCase().endsWith(THEME_PACK_FILE_SUFFIX),
   );
 
-  const results: Array<ThemePackSourceFile | { path: string; name: string; error: string }> = [];
+  const signature = targets
+    .map((node) => `${node.name}:${node.size ?? 0}:${node.mtime ?? 0}`)
+    .sort()
+    .join('|');
+
+  const items: ThemePackListing['items'] = [];
   for (const node of targets) {
     try {
       const text = await readThemePackText(node.path);
-      results.push({ path: node.path, name: node.name, text });
+      items.push({ path: node.path, name: node.name, text });
     } catch (error) {
-      results.push({
+      items.push({
         path: node.path,
         name: node.name,
         error: error instanceof Error ? error.message : String(error),
       });
     }
   }
-  return results;
+  return { signature, items };
 }

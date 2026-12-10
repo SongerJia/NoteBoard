@@ -12,6 +12,7 @@ import {
   getThemePackScan,
   isHiddenInMenu,
   isThemePacksDisabled,
+  refreshMenuVisibility,
   refreshThemePacks,
   removeThemePack,
   setHiddenInMenu,
@@ -42,6 +43,8 @@ export function ThemePackSection() {
   // 删除需点两次：第一次进入待确认，4 秒内再点才执行
   const [confirmPath, setConfirmPath] = useState<string | null>(null);
   const [expandedPath, setExpandedPath] = useState<string | null>(null);
+  // 导入遇到同名包时，暂存待覆盖的文件与冲突清单
+  const [pendingImport, setPendingImport] = useState<{ files: string[]; conflicts: string[] } | null>(null);
   const confirmTimer = useRef<number | null>(null);
 
   useEffect(() => subscribeThemePacks((next) => setState(next)), []);
@@ -66,20 +69,43 @@ export function ThemePackSection() {
     }
   };
 
+  const finishImport = async (copiedCount: number) => {
+    // 导入目标固定为应用数据目录；若当前指向别处则切回，保证导入可见
+    const target = await defaultThemePackDir();
+    setThemePackDir(target);
+    setDir(target);
+    await refreshThemePacks();
+    showToast(`已导入 ${copiedCount} 个主题包`, 'success');
+  };
+
+  const runImport = async (files: string[], overwrite: boolean) => {
+    const result = await importThemePackFiles(files, overwrite);
+    if (result.conflicts.length > 0 && !overwrite) {
+      setPendingImport({ files, conflicts: result.conflicts });
+      return;
+    }
+    setPendingImport(null);
+    await finishImport(result.copied.length);
+  };
+
   const handleImport = async () => {
     try {
       const files = await pickThemePackFiles();
       if (!files.length) return;
-      const copied = await importThemePackFiles(files);
-      // 导入目标固定为应用数据目录；若当前指向别处则切回，保证导入可见
-      const target = await defaultThemePackDir();
-      setThemePackDir(target);
-      setDir(target);
-      await refreshThemePacks();
-      showToast(`已导入 ${copied.length} 个主题包`, 'success');
+      await runImport(files, false);
     } catch (error) {
       console.error('导入主题包失败:', error);
       showToast(error instanceof Error ? error.message : '导入主题包失败', 'error');
+    }
+  };
+
+  const handleConfirmOverwrite = async () => {
+    if (!pendingImport) return;
+    try {
+      await runImport(pendingImport.files, true);
+    } catch (error) {
+      console.error('覆盖导入失败:', error);
+      showToast(error instanceof Error ? error.message : '覆盖导入失败', 'error');
     }
   };
 
@@ -96,8 +122,8 @@ export function ThemePackSection() {
   const handleMenuVisibility = (id: string) => {
     const nextHidden = !isHiddenInMenu(id);
     setHiddenInMenu(id, nextHidden);
-    // 重扫只为让注册表带上最新的 showInMenu
-    void refreshThemePacks();
+    // 只重注册元信息，不重读磁盘
+    refreshMenuVisibility();
     showToast(nextHidden ? '已在标题栏菜单中隐藏' : '已恢复在标题栏菜单显示', 'info');
   };
 
@@ -197,6 +223,32 @@ export function ThemePackSection() {
       <div style={{ fontSize: 12, color: 'var(--editor-text-secondary)', wordBreak: 'break-all' }}>
         当前目录：{dir ?? '未选择'}
       </div>
+
+      {pendingImport && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            flexWrap: 'wrap',
+            padding: '8px 10px',
+            borderRadius: 'var(--radius-sm)',
+            border: '1px solid var(--warning-500)',
+            background: 'var(--editor-bg)',
+            fontSize: 12,
+          }}
+        >
+          <span style={{ flex: 1, minWidth: 200, wordBreak: 'break-all' }}>
+            以下 {pendingImport.conflicts.length} 个同名主题包将被覆盖：{pendingImport.conflicts.join('、')}
+          </span>
+          <button type="button" className="nb-btn nb-btn-secondary" onClick={() => void handleConfirmOverwrite()}>
+            覆盖导入
+          </button>
+          <button type="button" className="nb-btn nb-btn-soft" onClick={() => setPendingImport(null)}>
+            取消
+          </button>
+        </div>
+      )}
 
       {!enabled && (
         <div style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>

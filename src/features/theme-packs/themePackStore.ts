@@ -42,6 +42,8 @@ interface ThemePackListener {
 
 let scanning = false;
 let lastScan: ThemePackScanResult = { dir: null, packs: [], failures: [], scannedAt: 0 };
+/** 上次扫描的目录指纹（文件名+大小+mtime），用于跳过无变化的重扫 */
+let lastSignature = '';
 const listeners = new Set<ThemePackListener>();
 
 // ── 本地存储 ──
@@ -280,8 +282,17 @@ export async function refreshThemePacks(): Promise<ThemePackScanResult> {
   const seen = new Map<string, string>();
 
   try {
-    const files = await listThemePackFiles(dir);
-    for (const file of files) {
+    const listing = await listThemePackFiles(dir);
+
+    // 目录内容没变（文件名/大小/mtime 全一致）且本会话已扫过，直接复用结果
+    if (listing.signature === lastSignature && lastScan.dir === dir && lastScan.packs.length > 0) {
+      scanning = false;
+      notify();
+      return lastScan;
+    }
+    lastSignature = listing.signature;
+
+    for (const file of listing.items) {
       if ('error' in file) {
         failures.push({
           filePath: file.path,
@@ -321,6 +332,14 @@ export async function refreshThemePacks(): Promise<ThemePackScanResult> {
   scanning = false;
   notify();
   return lastScan;
+}
+
+/** 只刷新菜单可见性：不重读磁盘、不重建 CSS，仅重注册元信息并更新缓存 */
+export function refreshMenuVisibility(): void {
+  if (!lastScan.packs.length) return;
+  registerExternalThemes(lastScan.packs.map(toMeta));
+  writeCache(lastScan.dir, lastScan.packs);
+  notify();
 }
 
 // ── 删除（移入回收站） ──
