@@ -16,6 +16,7 @@ import type { ThemePackIssue, ThemePackScanResult, ValidatedThemePack } from './
 const DIR_KEY = 'nb.themePacks.dir';
 const CACHE_KEY = 'nb.themePacks.cache';
 const DISABLED_KEY = 'nb.themePacks.disabled';
+const HIDDEN_MENU_KEY = 'nb.themePacks.menuHidden';
 const STYLE_ID = 'nb-theme-packs';
 
 interface PackCacheEntry {
@@ -24,6 +25,7 @@ interface PackCacheEntry {
   description: string;
   scheme: 'light' | 'dark';
   preview: [string, string, string];
+  showInMenu?: boolean;
   css: string;
 }
 
@@ -56,6 +58,32 @@ export function setThemePackDir(dir: string | null): void {
   try {
     if (dir) localStorage.setItem(DIR_KEY, dir);
     else localStorage.removeItem(DIR_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+/** 标题栏菜单里被隐藏的主题包 id（只影响菜单，不影响选择与设置页） */
+export function getHiddenMenuIds(): string[] {
+  try {
+    const raw = localStorage.getItem(HIDDEN_MENU_KEY);
+    const list = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function isHiddenInMenu(id: string): boolean {
+  return getHiddenMenuIds().includes(id);
+}
+
+export function setHiddenInMenu(id: string, hidden: boolean): void {
+  try {
+    const current = new Set(getHiddenMenuIds());
+    if (hidden) current.add(id);
+    else current.delete(id);
+    localStorage.setItem(HIDDEN_MENU_KEY, JSON.stringify([...current]));
   } catch {
     // ignore
   }
@@ -133,7 +161,7 @@ function toMeta(pack: ValidatedThemePack): ThemeMeta {
     excalidrawTheme: pack.scheme,
     source: 'pack',
     filePath: pack.filePath,
-    showInMenu: true,
+    showInMenu: !isHiddenInMenu(pack.selectionId),
     previewCode: codeBg && codeText ? [codeBg, codeText] : undefined,
   };
 }
@@ -147,6 +175,7 @@ function writeCache(dir: string | null, packs: ValidatedThemePack[]): void {
       description: pack.description,
       scheme: pack.scheme,
       preview: [pack.preview.bg, pack.preview.accent, pack.preview.accent],
+      showInMenu: !isHiddenInMenu(pack.selectionId),
       css: '',
     }));
     const cache: PackCache = { v: 1, dir, css, entries };
@@ -175,7 +204,7 @@ export function bootstrapThemePackCacheSync(): void {
       preview: entry.preview,
       excalidrawTheme: entry.scheme,
       source: 'pack',
-      showInMenu: true,
+      showInMenu: entry.showInMenu !== false && !isHiddenInMenu(entry.id),
     }));
     registerExternalThemes(metas);
     applyThemePackCss(cache.css);

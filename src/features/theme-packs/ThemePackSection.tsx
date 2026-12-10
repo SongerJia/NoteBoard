@@ -10,9 +10,11 @@ import type { ThemePackScanResult } from './themePackTypes';
 import {
   getThemePackDir,
   getThemePackScan,
+  isHiddenInMenu,
   isThemePacksDisabled,
   refreshThemePacks,
   removeThemePack,
+  setHiddenInMenu,
   setThemePackDir,
   setThemePacksDisabled,
   subscribeThemePacks,
@@ -89,6 +91,14 @@ export function ThemePackSection() {
   const handleToggle = async (disabled: boolean) => {
     setThemePacksDisabled(disabled);
     await refreshThemePacks();
+  };
+
+  const handleMenuVisibility = (id: string) => {
+    const nextHidden = !isHiddenInMenu(id);
+    setHiddenInMenu(id, nextHidden);
+    // 重扫只为让注册表带上最新的 showInMenu
+    void refreshThemePacks();
+    showToast(nextHidden ? '已在标题栏菜单中隐藏' : '已恢复在标题栏菜单显示', 'info');
   };
 
   const handleRemove = async (filePath: string) => {
@@ -223,10 +233,13 @@ export function ThemePackSection() {
               boxShadow: `0 0 0 1.5px ${pack.preview.accent}55`,
             }}
           />
-          <span style={{ fontSize: 13, fontWeight: 500 }}>{pack.name}</span>
-          <span style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>
-            {pack.scheme === 'dark' ? '深色' : '浅色'} · {pack.selectionId}
-          </span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+            <span style={{ fontSize: 13, fontWeight: 500 }}>{pack.name}</span>
+            <span style={{ fontSize: 11, color: 'var(--editor-text-muted)', wordBreak: 'break-all' }}>
+              {pack.scheme === 'dark' ? '深色' : '浅色'} · {pack.author || '未署名'} · v{pack.version || '1.0.0'} ·{' '}
+              {Object.keys(pack.tokens).length} token
+            </span>
+          </div>
           <span
             style={{
               marginLeft: 'auto',
@@ -240,6 +253,15 @@ export function ThemePackSection() {
             <Check size={13} />
             已加载
           </span>
+          <button
+            type="button"
+            className="nb-btn nb-btn-soft"
+            onClick={() => handleMenuVisibility(pack.selectionId)}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}
+            title="控制是否出现在标题栏快捷菜单"
+          >
+            {isHiddenInMenu(pack.selectionId) ? '菜单已隐藏' : '菜单显示中'}
+          </button>
           <button
             type="button"
             className="nb-btn nb-btn-soft"
