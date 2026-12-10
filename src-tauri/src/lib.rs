@@ -35,6 +35,8 @@ pub mod clipboard;
 pub mod ipc_body;
 // 本地文件搜索（文件名与内容索引）
 pub mod local_search;
+// 主题包目录与导入（主题插件通道）
+pub mod theme_packs;
 
 use state::AppState;
 use std::sync::Mutex;
@@ -308,6 +310,9 @@ pub fn run() {
             local_search::commands::local_search_content,
             #[cfg(desktop)]
             local_search::commands::local_search_drives,
+            // 主题包（固定目录 + 导入）
+            theme_packs::theme_pack_dir,
+            theme_packs::theme_pack_import,
         ])
         .on_window_event(|window, event| {
             #[cfg(desktop)]
