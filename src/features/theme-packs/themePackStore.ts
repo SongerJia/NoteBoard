@@ -248,14 +248,15 @@ function normalizeSelection(): void {
 export async function refreshThemePacks(): Promise<ThemePackScanResult> {
   let dir = getThemePackDir();
 
-  // 未指定目录时回落到应用数据目录下的固定位置（Rust 侧负责创建）
-  if (!dir) {
-    try {
-      dir = await defaultThemePackDir();
-      setThemePackDir(dir);
-    } catch {
-      dir = null;
+  // 每次都触达一次固定目录：Rust 会在首次运行时把内置主题包落盘
+  try {
+    const defaultDir = await defaultThemePackDir();
+    if (!dir) {
+      dir = defaultDir;
+      setThemePackDir(defaultDir);
     }
+  } catch {
+    // 命令不可用时保留已有目录设置
   }
 
   if (isThemePacksDisabled() || !dir) {
