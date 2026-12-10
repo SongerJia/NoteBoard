@@ -2,8 +2,9 @@
 // 主题包是纯声明式 JSON；详见 docs/主题插件通道设计.md
 
 import { useEffect, useRef, useState } from 'react';
-import { FolderOpen, RefreshCw, AlertTriangle, Check, Package, Trash2, ChevronDown, ChevronRight } from 'lucide-react';
+import { FolderOpen, FolderSearch, RefreshCw, AlertTriangle, Check, Package, Trash2, ChevronDown, ChevronRight } from 'lucide-react';
 import { showToast } from '../../stores/toastStore';
+import * as ipc from '../../core/ipc/commands';
 import { pickThemePackDir } from './themePackService';
 import type { ThemePackScanResult } from './themePackTypes';
 import {
@@ -122,6 +123,20 @@ export function ThemePackSection() {
         >
           <FolderOpen size={14} />
           选择目录
+        </button>
+        <button
+          type="button"
+          className="nb-btn nb-btn-soft"
+          onClick={() => {
+            if (!dir) return;
+            void ipc.revealInExplorer(dir).catch(() => showToast('无法打开该目录', 'error'));
+          }}
+          disabled={!dir}
+          title="在文件管理器中打开主题包目录"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+        >
+          <FolderSearch size={14} />
+          打开目录
         </button>
         <button
           type="button"
