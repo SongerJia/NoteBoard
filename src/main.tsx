@@ -7,6 +7,7 @@ import App from './App';
 import './styles/globals.css';
 import './styles/scrollbar.css';
 import { applyCachedTheme, applyCachedTypography } from './core/theme/applyTheme';
+import { bootstrapThemePackCacheSync } from './features/theme-packs/themePackStore';
 import { perfMark } from './core/perf/perfMarks';
 import { IS_MOBILE_UI, IS_WEB } from './core/platform';
 import { installInputModalityTracking } from './core/inputModality';
@@ -19,7 +20,10 @@ import { installMobileFocusGuard } from './mobile/focusGuard';
 // head 中 __nbHtmlTs 记录了 HTML 解析的更早点，两者差值可估算入口依赖求值开销。
 perfMark('js_entry', { htmlTs: (window as unknown as { __nbHtmlTs?: number }).__nbHtmlTs ?? -1 });
 
-// 🔴 防首屏闪烁：在 React 渲染之前同步注入主题
+// 🔴 防首屏闪烁：先由缓存注册主题包元信息并注入其 CSS，再应用缓存主题；
+// 顺序不能颠倒，否则 pack:<id> 会被当成未知主题而回退到内置主题。
+bootstrapThemePackCacheSync();
+
 if (!applyCachedTheme()) {
   // 没有缓存，默认使用系统主题
   const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;

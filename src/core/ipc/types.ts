@@ -11,7 +11,11 @@ export type ViewMode = 'visual' | 'source';
 export type Encoding = 'utf8' | 'utf8-bom' | 'gbk';
 export type Eol = 'crlf' | 'lf';
 export type ThemeId = 'chen-guang' | 'hu-po' | 'mo-ye';
-export type ThemeMode = ThemeId | 'system';
+/** 主题包命名空间：`data-theme` 上写作 pack:<id>，与内置主题不会冲突 */
+export type ThemePackId = `pack:${string}`;
+/** 实际生效的主题：内置三套或已加载的主题包 */
+export type ThemeSelection = ThemeId | ThemePackId;
+export type ThemeMode = ThemeSelection | 'system';
 // 编辑区宽度：预设档位或自定义百分比字符串（如 '75%'）
 export type ContentWidth = 'narrow' | 'standard' | 'wide' | 'full' | (string & {});
 

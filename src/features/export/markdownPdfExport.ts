@@ -14,7 +14,7 @@ import { isTauri } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
 import * as ipc from '../../core/ipc/commands';
 import { TARGET_PLATFORM } from '../../core/platform';
-import { THEMES } from '../../core/theme/themes';
+import { getThemeScheme } from '../../core/theme/themes';
 import type { ThemeId } from '../../core/ipc/types';
 import type { ExportedFile } from '../../stores/exportResultStore';
 import { activateWithin } from '../editor-md/viewportActivation';
@@ -523,7 +523,7 @@ function cleanupClone(clone: HTMLElement): void {
  */
 function applyPrintPalette(root: HTMLElement): void {
   const currentTheme = document.documentElement.dataset.theme as ThemeId | undefined;
-  if (!currentTheme || THEMES[currentTheme]?.scheme !== 'dark') return;
+  if (!currentTheme || getThemeScheme(currentTheme) !== 'dark') return;
 
   const lightSelector = `:root[data-theme="${LIGHT_THEME_ID}"]`;
   const inlineRootStyle = document.documentElement.style;

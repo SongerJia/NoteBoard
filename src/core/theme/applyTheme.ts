@@ -2,8 +2,8 @@
 // 写 data-theme + 注入排版 CSS 变量
 // 详见 docs/06-主题与设计规范.md §9
 
-import type { ThemeId, ThemeMode, TypographySettings, ContentWidth } from '../ipc/types';
-import { THEMES } from './themes';
+import type { ThemeId, ThemeSelection, ThemeMode, TypographySettings, ContentWidth } from '../ipc/types';
+import { isKnownTheme } from './themes';
 
 // localStorage 键名
 const THEME_RESOLVED_KEY = 'nb.theme.resolved';
@@ -20,7 +20,7 @@ export const SYSTEM_DARK_THEME: ThemeId = 'mo-ye';
  * 解析实际生效的主题 ID
  * 如果 themeMode === 'system'，根据 prefers-color-scheme 返回晨光或墨夜
  */
-export function resolveTheme(themeMode: ThemeMode): ThemeId {
+export function resolveTheme(themeMode: ThemeMode): ThemeSelection {
   if (themeMode !== 'system') {
     return themeMode;
   }
@@ -34,7 +34,7 @@ export function resolveTheme(themeMode: ThemeMode): ThemeId {
  * 应用主题到 documentElement
  * 写 data-theme 属性 + 缓存到 localStorage
  */
-export function applyTheme(themeId: ThemeId): void {
+export function applyTheme(themeId: ThemeSelection): void {
   const root = document.documentElement;
   root.dataset.theme = themeId;
   // 缓存到 localStorage，供 main.tsx 防首屏闪烁读取
@@ -289,8 +289,8 @@ export function applyCachedTypography(): void {
  */
 export function applyCachedTheme(): boolean {
   try {
-    const cached = localStorage.getItem(THEME_RESOLVED_KEY) as ThemeId | null;
-    if (cached && cached in THEMES) {
+    const cached = localStorage.getItem(THEME_RESOLVED_KEY);
+    if (cached && isKnownTheme(cached)) {
       document.documentElement.dataset.theme = cached;
       return true;
     }
