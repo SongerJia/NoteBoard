@@ -2,7 +2,7 @@
 // 无 tab 时的欢迎页：直接展示的新建格式卡片 + 更多格式展开（布局由设置「全局 → 新建入口」配置）
 // 详见 docs/07-UI布局与交互规范.md §11
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   FolderOpen,
   FileSearch,
@@ -12,6 +12,7 @@ import {
   Archive,
   Star,
   FolderSync,
+  Clock,
 } from 'lucide-react';
 import { useSyncStore } from '../stores/syncStore';
 import { formatShortcut } from '../core/shortcuts';
@@ -20,6 +21,8 @@ import { useCreateFormats } from '../features/welcome/useCreateFormats';
 import { useLayoutStore } from '../stores/layoutStore';
 import { Tooltip } from './Tooltip';
 import { CodeBadge } from './CodeBadge';
+import { openDocument } from '../features/editor-code/orchestration/openDocument';
+import { loadRecentDocs, type RecentDoc } from '../features/recent/recentDocs';
 
 interface WelcomeScreenProps {
   onOpenFile?: () => void;
@@ -125,6 +128,12 @@ export function WelcomeScreen({
 
   // 常用新建操作列表（直接展示的格式，排入 3 列网格）
   const primaryCreateActions = createFormats.primary.map(toCreateAction);
+
+  // 最近文档：欢迎页顶部快速继续上次的工作（读取 Rust 侧最近记录）
+  const [recent, setRecent] = useState<RecentDoc[]>([]);
+  useEffect(() => {
+    void loadRecentDocs(12).then(setRecent);
+  }, []);
 
   // 打开与常用操作列表（4 个操作，2x2 网格）
   // 颜色全部从主题变量派生：切换主题时这一屏会跟着变，不再写死色值
@@ -313,6 +322,48 @@ export function WelcomeScreen({
           </Tooltip>
         ))}
       </div>
+      )}
+
+      {/* 最近文档：打开过的文档，点击即可继续 */}
+      {recent.length > 0 && (
+        <div
+          style={{
+            width: '100%',
+            maxWidth: 840,
+            marginTop: primaryCreateActions.length > 0 ? 12 : 0,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+            <Clock size={14} color="var(--editor-text-muted)" />
+            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--editor-text-secondary)' }}>最近文档</span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 6 }}>
+            {recent.slice(0, 8).map((doc) => (
+              <Tooltip key={doc.path} content={doc.dir || '根目录'} side="top" sideOffset={4}>
+                <button
+                  type="button"
+                  onClick={() => void openDocument(doc.path)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '7px 10px',
+                    borderRadius: 'var(--radius-sm)',
+                    border: '1px solid var(--editor-border)',
+                    background: 'var(--editor-surface)',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <FileSearch size={13} color="var(--editor-text-muted)" style={{ flexShrink: 0 }} />
+                  <span style={{ fontSize: 12, color: 'var(--editor-text)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {doc.name}
+                  </span>
+                </button>
+              </Tooltip>
+            ))}
+          </div>
+        </div>
       )}
 
       {/* 第二部分：横在中间的“更多格式”折叠通栏按钮（没有收进更多的格式时不渲染） */}

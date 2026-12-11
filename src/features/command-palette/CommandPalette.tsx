@@ -12,6 +12,7 @@ import { useLayoutStore } from '../../stores/layoutStore';
 import { useLocalSearchStore } from '../localSearch/localSearchStore';
 import { useTagsStore } from '../tags/tagsStore';
 import { useTasksStore } from '../tasks/tasksStore';
+import { loadRecentDocs, type RecentDoc } from '../recent/recentDocs';
 import { useCommandPaletteStore } from './commandPaletteStore';
 import { getAllThemes } from '../../core/theme/themes';
 
@@ -73,6 +74,16 @@ export function CommandPalette() {
   }, [open]);
 
   const actions = useMemo(() => buildActions(), []);
+  const [recentDocs, setRecentDocs] = useState<RecentDoc[]>([]);
+
+  // 每次打开面板时读取最近记录
+  useEffect(() => {
+    if (!open) {
+      setRecentDocs([]);
+      return;
+    }
+    void loadRecentDocs(6).then(setRecentDocs);
+  }, [open]);
 
   // 文档搜索：输入变化后防抖查询本地索引
   useEffect(() => {
@@ -99,7 +110,20 @@ export function CommandPalette() {
 
   const items = useMemo<PaletteItem[]>(() => {
     const text = query.trim().toLowerCase();
-    if (!text) return actions;
+    if (!text) {
+      const recentItems: PaletteItem[] = recentDocs.slice(0, 6).map((doc) => ({
+        id: `recent-${doc.path}`,
+        group: '最近',
+        title: doc.name,
+        subtitle: doc.dir || undefined,
+        icon: FileText,
+        keywords: `${doc.name} ${doc.dir}`,
+        run: () => {
+          void openSearchResult(doc.path, false);
+        },
+      }));
+      return [...recentItems, ...actions];
+    }
 
     const matchedActions = actions.filter((item) =>
       `${item.title} ${item.subtitle ?? ''} ${item.keywords}`.toLowerCase().includes(text),
@@ -118,7 +142,7 @@ export function CommandPalette() {
     }));
 
     return [...docItems, ...matchedActions];
-  }, [query, actions, docs]);
+  }, [query, actions, docs, recentDocs]);
 
   useEffect(() => {
     if (activeIndex >= items.length) setActiveIndex(Math.max(0, items.length - 1));
