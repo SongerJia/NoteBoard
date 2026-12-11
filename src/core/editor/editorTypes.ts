@@ -83,6 +83,12 @@ export interface CodeOpsCapabilities {
   isColumnEditActive?(): boolean;
 }
 
+/** 光标位置（行、列均从 1 开始） */
+export interface CursorPosition {
+  line: number;
+  column: number;
+}
+
 /**
  * 编辑器实例能力：每个挂载中的编辑器注册一份，实例卸载后随之失效。
  * 注册表按键（docKey）查询；实例以 instanceId 代际区分，
@@ -93,6 +99,11 @@ export interface EditorCapabilities {
   instanceId: string;
   /** 当前内容版本号（每次真实内容修改递增；撤销/重做的内容变化同样递增） */
   getRevision(): number;
+  /**
+   * 当前光标位置（行、列从 1 开始）；不可用的编辑器（画板/思维导图等）返回 null。
+   * 状态栏据此显示真实光标，替代写死的占位。
+   */
+  getCursorPosition?(): CursorPosition | null;
   /**
    * 统一异步 flush 屏障：捕获某个确切 revision 的权威内容快照。
    * 可以异步等待（如 iframe 回包），但不得以滞后镜像假装成功；

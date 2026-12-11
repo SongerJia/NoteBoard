@@ -5,6 +5,7 @@
 
 import type {
   CodeOpsCapabilities,
+  CursorPosition,
   EditorCapabilities,
   FlushReason,
   SearchCapabilities,
@@ -146,6 +147,31 @@ export function createMarkdownEditorCapabilities(
     },
     focus: () => focusActiveEditor(currentTarget(docKey)),
     getSelectedText: () => getSelectedText(currentTarget(docKey)),
+    /**
+     * 光标位置：visual 用 TipTap 选区换算行/列，source 用 CodeMirror lineAt。
+     * 无内核实例时返回 null（状态栏显示占位）。
+     */
+    getCursorPosition: (): CursorPosition | null => {
+      if (currentMode(docKey) === 'source') {
+        const view = getMdSourceView(docKey);
+        if (!view) return null;
+        const { head } = view.state.selection.main;
+        const line = view.state.doc.lineAt(head);
+        return { line: line.number, column: head - line.from + 1 };
+      }
+      const editor = getMdTipTapEditor(docKey);
+      if (!editor) return null;
+      const { head } = editor.state.selection;
+      const doc = editor.state.doc;
+      // TipTap 的 doc 运行时可能不是 ProseMirror Doc 实例（无 lineAt），
+      // 改用 textBetween 统计换行计算行列；行内文本位置与 doc 位置一致。
+      const textBefore = doc.textBetween(0, head, "\n");
+      const newlineCount = (textBefore.match(/\n/g) || []).length;
+      const line = newlineCount + 1;
+      const lastNl = textBefore.lastIndexOf("\n");
+      const column = (lastNl >= 0 ? textBefore.slice(lastNl + 1).length : textBefore.length) + 1;
+      return { line, column };
+    },
     // 🔴 N01：可迁移类型的真实视图捕获——`?? null` 的缺省不再让迁移载荷
     //    假装带上了 Markdown 视图（选区/滚动随迁移传递，目标侧经 saveViewState 恢复）
     captureViewState: () => {

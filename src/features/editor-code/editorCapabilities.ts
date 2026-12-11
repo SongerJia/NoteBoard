@@ -6,6 +6,7 @@ import type { EditorView } from '@codemirror/view';
 import { foldState } from '@codemirror/language';
 import type {
   CodeOpsCapabilities,
+  CursorPosition,
   EditorCapabilities,
   SearchCapabilities,
   TextSearchOptions,
@@ -90,6 +91,12 @@ export function createCodeEditorCapabilities(
     getSelectedText: () => {
       const sel = view.state.selection.main;
       return sel.empty ? '' : view.state.sliceDoc(sel.from, sel.to);
+    },
+    /** 光标位置：CodeMirror 选区换算行/列 */
+    getCursorPosition: (): CursorPosition | null => {
+      const { head } = view.state.selection.main;
+      const line = view.state.doc.lineAt(head);
+      return { line: line.number, column: head - line.from + 1 };
     },
     // 🔴 S11：Code/文本为已验证可回收类型（选区/滚动/折叠捕获恢复；统一历史在
     //    documentHistory 模块，内容经 flush 进 store——重挂载不清历史）

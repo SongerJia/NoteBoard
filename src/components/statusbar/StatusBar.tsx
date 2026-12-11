@@ -2,11 +2,14 @@
 // 底部状态栏：光标位置、字数/行数、编码、行尾符、类型、保存状态
 // 详见 docs/07-UI布局与交互规范.md §8
 
+import { useEffect, useState } from 'react';
 import { useWindowStore } from '../../stores/windowStore';
 import { useDocumentStore } from '../../stores/documentStore';
 import { useLayoutStore } from '../../stores/layoutStore';
 import { saveDocument } from '../../features/editor-code/orchestration/saveDocument';
 import { emit } from '../../core/emitter';
+import { getEditorCapabilities } from '../../core/editor/editorRegistry';
+import type { CursorPosition } from '../../core/editor/editorTypes';
 import { Eye, Code } from 'lucide-react';
 import { Tooltip } from '../Tooltip';
 import { isSharedPath } from '../../features/account/accountState';
@@ -18,6 +21,26 @@ export function StatusBar() {
   const doc = useDocumentStore((s) => (activeKey ? s.documents.get(activeKey) : undefined));
   // 极窄模式只保留字数、类型与保存状态，光标位置、编码与行尾符收起
   const compactMode = useLayoutStore((s) => s.compactMode);
+
+  // 真实光标位置：从活动编辑器能力读取，通过 selectionchange/keyup 订阅刷新
+  const [cursor, setCursor] = useState<CursorPosition | null>(null);
+  useEffect(() => {
+    if (!activeKey || compactMode) {
+      setCursor(null);
+      return;
+    }
+    const readCursor = () => {
+      const caps = getEditorCapabilities(activeKey);
+      setCursor(caps?.getCursorPosition?.() ?? null);
+    };
+    readCursor();
+    document.addEventListener('selectionchange', readCursor);
+    document.addEventListener('keyup', readCursor);
+    return () => {
+      document.removeEventListener('selectionchange', readCursor);
+      document.removeEventListener('keyup', readCursor);
+    };
+  }, [activeKey, compactMode]);
 
   if (!doc) {
     return (
@@ -119,7 +142,9 @@ export function StatusBar() {
       {!compactMode && (
         <>
           <div style={sectionStyle}>
-            <span>行 1, 列 1</span>
+            <span>
+              {cursor ? `行 ${cursor.line}, 列 ${cursor.column}` : '—'}
+            </span>
           </div>
           <div style={dividerStyle} />
         </>
