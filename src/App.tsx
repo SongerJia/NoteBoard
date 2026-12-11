@@ -42,6 +42,7 @@ import { startSyncEffects } from './features/sync/syncEffects';
 import { useSyncStore } from './stores/syncStore';
 import { installAnchorNavigationGuard } from './core/anchorNavigation';
 import { SUPPORTS_LOCAL_SEARCH, useLocalSearchStore } from './features/localSearch/localSearchStore';
+import { useCommandPaletteStore } from './features/command-palette/commandPaletteStore';
 
 // 🔴 S05：全局弹窗首次触发才装载（E 节 6）——未打开时不渲染即不加载，
 //    装载后保持挂载以保留关闭动画；安全关闭保护（UnsavedGuardDialog）仍轻量常驻
@@ -68,6 +69,10 @@ const SyncUpdateDialog = lazy(() => import('./features/sync/SyncUpdateDialog').t
 const ShareDialogHost = lazy(() => import('./features/account/ShareDialog').then((m) => ({ default: m.ShareDialogHost })));
 // 本地文件搜索面板（Ctrl + Shift + F 首次打开时装载）
 const LocalSearchPanel = lazy(() => import('./features/localSearch/LocalSearchPanel').then((m) => ({ default: m.LocalSearchPanel })));
+// 命令面板（Ctrl/Cmd + K 首次打开时装载）
+const CommandPalette = lazy(() =>
+  import('./features/command-palette/CommandPalette').then((m) => ({ default: m.CommandPalette })),
+);
 // 移动端界面独立分包：桌面构建入口不加载移动端外壳
 const MobileShell = lazy(() =>
   import('./mobile/MobileShell').then((m) => ({ default: m.MobileShell })),
@@ -219,6 +224,17 @@ export default function App() {
       })
       : () => {};
 
+    // Ctrl/Cmd+K 命令面板（Mac 上 Command 映射为 Ctrl）
+    const unregCommandPalette = registerShortcut({
+      key: 'Ctrl+K',
+      action: () => {
+        useLayoutStore.getState().setSettingsModalVisible(false);
+        useCommandPaletteStore.getState().toggle();
+      },
+      scope: 'global',
+      description: '命令面板',
+    });
+
     return () => {
       disposed = true;
       stopAutoUpdate();
@@ -234,6 +250,7 @@ export default function App() {
       unregOpenFile();
       unregOpenFolder();
       unregLocalSearch();
+      unregCommandPalette();
     };
   }, [init, initAutoUpdateTimer, bootRetryAttempt]);
 
@@ -249,6 +266,7 @@ export default function App() {
   const syncUpdatePending = useSyncStore((s) => !!s.status?.updateConfirmation);
   const shareDialogOpen = useShareStore((s) => !!s.dialogPath);
   const localSearchEverOpened = useEverOpened(useLocalSearchStore((s) => s.open));
+  const commandPaletteEverOpened = useEverOpened(useCommandPaletteStore((s) => s.open));
   // 网页多用户：启动后读取自己已共享的路径，资源管理器据此显示共享标记
   useEffect(() => {
     if (IS_WEB && isMultiUser()) void useShareStore.getState().refresh().catch(() => undefined);
@@ -398,6 +416,8 @@ export default function App() {
           )}
           {shareDialogOpen && <Suspense fallback={null}><ShareDialogHost /></Suspense>}
           {localSearchEverOpened && <Suspense fallback={null}><LocalSearchPanel /></Suspense>}
+          {/* 命令面板：全局入口（Ctrl/Cmd+K） */}
+          {commandPaletteEverOpened && <Suspense fallback={null}><CommandPalette /></Suspense>}
         </div>
       </TooltipProvider>
     </ErrorBoundary>
