@@ -159,15 +159,15 @@
     "--warning-600": "#d97706"
   },
   "style": {
-    "--radius-sm": "8px",
-    "--radius-md": "12px",
-    "--radius-lg": "16px",
-    "--radius-xl": "20px",
+    "--radius-sm": "14px",
+    "--radius-md": "18px",
+    "--radius-lg": "22px",
+    "--radius-xl": "24px",
     "--ui-font-family": "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei UI', sans-serif",
     "--content-font-family": "'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'SimSun', serif",
-    "--shadow-sm": "0 1px 2px 0 rgb(61 58 56 / .06)",
-    "--shadow-md": "0 6px 16px -4px rgb(61 58 56 / .12)",
-    "--shadow-lg": "0 16px 32px -8px rgb(61 58 56 / .16)",
+    "--shadow-sm": "0 1px 2px 0 rgb(15 23 42 / .08)",
+    "--shadow-md": "0 4px 10px -2px rgb(15 23 42 / .12)",
+    "--shadow-lg": "0 12px 24px -4px rgb(15 23 42 / .15)",
     "--format-icon-mix": "55%"
   }
 }

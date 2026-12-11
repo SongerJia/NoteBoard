@@ -157,5 +157,17 @@
     "--toolbar-hover": "#1c2226",
     "--warning-500": "#f59e0b",
     "--warning-600": "#d97706"
+  },
+  "style": {
+    "--radius-sm": "2px",
+    "--radius-md": "3px",
+    "--radius-lg": "4px",
+    "--radius-xl": "5px",
+    "--shadow-sm": "none",
+    "--shadow-md": "none",
+    "--shadow-lg": "none",
+    "--ui-font-family": "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei UI', sans-serif",
+    "--content-font-family": "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei UI', sans-serif",
+    "--format-icon-mix": "0%"
   }
 }
