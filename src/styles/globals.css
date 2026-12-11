@@ -6833,3 +6833,10 @@ button.nb-callout-icon:active {
 [data-compact='true'] .nb-chart-export-btn:has(> svg) > span {
   display: none;
 }
+
+/* 主题切换过渡（由 applyTheme 加临时类触发） */
+.theme-transitioning,
+.theme-transitioning * {
+  transition: background-color 0.26s ease, color 0.26s ease, border-color 0.26s ease, box-shadow 0.26s ease !important;
+}
+

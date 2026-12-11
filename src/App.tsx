@@ -43,6 +43,8 @@ import { useSyncStore } from './stores/syncStore';
 import { installAnchorNavigationGuard } from './core/anchorNavigation';
 import { SUPPORTS_LOCAL_SEARCH, useLocalSearchStore } from './features/localSearch/localSearchStore';
 import { useCommandPaletteStore } from './features/command-palette/commandPaletteStore';
+import { useTagsStore } from './features/tags/tagsStore';
+import { useTasksStore } from './features/tasks/tasksStore';
 
 // 🔴 S05：全局弹窗首次触发才装载（E 节 6）——未打开时不渲染即不加载，
 //    装载后保持挂载以保留关闭动画；安全关闭保护（UnsavedGuardDialog）仍轻量常驻
@@ -73,6 +75,9 @@ const LocalSearchPanel = lazy(() => import('./features/localSearch/LocalSearchPa
 const CommandPalette = lazy(() =>
   import('./features/command-palette/CommandPalette').then((m) => ({ default: m.CommandPalette })),
 );
+// 标签管理与任务中心弹窗
+const TagManagerModal = lazy(() => import('./features/tags/TagManagerModal').then((m) => ({ default: m.TagManagerModal })));
+const TasksPanel = lazy(() => import('./features/tasks/TasksPanel').then((m) => ({ default: m.TasksPanel })));
 // 移动端界面独立分包：桌面构建入口不加载移动端外壳
 const MobileShell = lazy(() =>
   import('./mobile/MobileShell').then((m) => ({ default: m.MobileShell })),
@@ -267,6 +272,10 @@ export default function App() {
   const shareDialogOpen = useShareStore((s) => !!s.dialogPath);
   const localSearchEverOpened = useEverOpened(useLocalSearchStore((s) => s.open));
   const commandPaletteEverOpened = useEverOpened(useCommandPaletteStore((s) => s.open));
+  const tagsManagerOpen = useTagsStore((s) => s.managerOpen);
+  const tasksPanelOpen = useTasksStore((s) => s.panelOpen);
+  const tagsManagerEverOpened = useEverOpened(tagsManagerOpen);
+  const tasksPanelEverOpened = useEverOpened(tasksPanelOpen);
   // 网页多用户：启动后读取自己已共享的路径，资源管理器据此显示共享标记
   useEffect(() => {
     if (IS_WEB && isMultiUser()) void useShareStore.getState().refresh().catch(() => undefined);
@@ -418,6 +427,18 @@ export default function App() {
           {localSearchEverOpened && <Suspense fallback={null}><LocalSearchPanel /></Suspense>}
           {/* 命令面板：全局入口（Ctrl/Cmd+K） */}
           {commandPaletteEverOpened && <Suspense fallback={null}><CommandPalette /></Suspense>}
+          {/* 标签管理弹窗 */}
+          {tagsManagerEverOpened && (
+            <Suspense fallback={null}>
+              <TagManagerModal isOpen={tagsManagerOpen} onClose={() => useTagsStore.getState().setManagerOpen(false)} />
+            </Suspense>
+          )}
+          {/* 任务中心弹窗 */}
+          {tasksPanelEverOpened && (
+            <Suspense fallback={null}>
+              <TasksPanel isOpen={tasksPanelOpen} onClose={() => useTasksStore.getState().setPanelOpen(false)} />
+            </Suspense>
+          )}
         </div>
       </TooltipProvider>
     </ErrorBoundary>

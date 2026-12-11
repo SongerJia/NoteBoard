@@ -2,7 +2,7 @@
 // 键盘：↑↓ 选择，Enter 执行，Esc 关闭
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, FileText, FilePlus2, FolderOpen, Palette, Settings, CornerDownLeft, X } from 'lucide-react';
+import { Search, FileText, FilePlus2, FolderOpen, Palette, Settings, CornerDownLeft, X, Tag, CheckSquare } from 'lucide-react';
 import * as ipc from '../../core/ipc/commands';
 import type { LocalSearchNameHit } from '../../core/ipc/types';
 import { openSearchResult } from '../localSearch/openResult';
@@ -10,6 +10,8 @@ import { openFileDialog, openFolderDialog, newMarkdown, newText, newBoard, newMi
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useLayoutStore } from '../../stores/layoutStore';
 import { useLocalSearchStore } from '../localSearch/localSearchStore';
+import { useTagsStore } from '../tags/tagsStore';
+import { useTasksStore } from '../tasks/tasksStore';
 import { useCommandPaletteStore } from './commandPaletteStore';
 import { getAllThemes } from '../../core/theme/themes';
 
@@ -46,6 +48,8 @@ function buildActions(): PaletteItem[] {
     })),
     { id: 'open-settings', group: '设置', title: '打开设置', icon: Settings, keywords: '设置 偏好 外观', run: () => useLayoutStore.getState().setSettingsModalVisible(true) },
     { id: 'open-local-search', group: '设置', title: '打开本地文件搜索', subtitle: 'Ctrl+Shift+F', icon: Search, keywords: '搜索 文件 全盘', run: () => useLocalSearchStore.getState().setOpen(true) },
+    { id: 'open-tags', group: '组织', title: '管理标签', subtitle: '给文档打标签、整理标签', icon: Tag, keywords: '标签 tag 管理', run: () => useTagsStore.getState().setManagerOpen(true) },
+    { id: 'open-tasks', group: '组织', title: '打开任务中心', icon: CheckSquare, keywords: '任务 待办 todo 清单', run: () => useTasksStore.getState().setPanelOpen(true) },
   ];
 }
 

@@ -36,6 +36,8 @@ export function resolveTheme(themeMode: ThemeMode): ThemeSelection {
  */
 export function applyTheme(themeId: ThemeSelection): void {
   const root = document.documentElement;
+  // 主题切换过渡：切换期间给根元素加临时类，让颜色类变量有淡入效果
+  root.classList.add('theme-transitioning');
   root.dataset.theme = themeId;
   // 缓存到 localStorage，供 main.tsx 防首屏闪烁读取
   try {
@@ -43,6 +45,7 @@ export function applyTheme(themeId: ThemeSelection): void {
   } catch {
     // ignore
   }
+  window.setTimeout(() => root.classList.remove('theme-transitioning'), 280);
 }
 
 // ── 排版变量注入 ──
