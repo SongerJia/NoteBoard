@@ -89,6 +89,14 @@ export interface CursorPosition {
   column: number;
 }
 
+/** 内容统计：字数（去除空白后的字符数）与行数 */
+export interface ContentStats {
+  /** 去除空白后的字符数（"字数"） */
+  charCount: number;
+  /** 总行数（含末行） */
+  lineCount: number;
+}
+
 /**
  * 编辑器实例能力：每个挂载中的编辑器注册一份，实例卸载后随之失效。
  * 注册表按键（docKey）查询；实例以 instanceId 代际区分，
@@ -104,6 +112,11 @@ export interface EditorCapabilities {
    * 状态栏据此显示真实光标，替代写死的占位。
    */
   getCursorPosition?(): CursorPosition | null;
+  /**
+   * 实时内容统计（字数、行数）；从内核当前内容读取，不受 store 防抖镜像滞后影响。
+   * 不可用的编辑器返回 null，状态栏回退到 store 镜像。
+   */
+  getContentStats?(): ContentStats | null;
   /**
    * 统一异步 flush 屏障：捕获某个确切 revision 的权威内容快照。
    * 可以异步等待（如 iframe 回包），但不得以滞后镜像假装成功；

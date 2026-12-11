@@ -9,7 +9,7 @@ import { useLayoutStore } from '../../stores/layoutStore';
 import { saveDocument } from '../../features/editor-code/orchestration/saveDocument';
 import { emit } from '../../core/emitter';
 import { getEditorCapabilities } from '../../core/editor/editorRegistry';
-import type { CursorPosition } from '../../core/editor/editorTypes';
+import type { ContentStats, CursorPosition } from '../../core/editor/editorTypes';
 import { Eye, Code } from 'lucide-react';
 import { Tooltip } from '../Tooltip';
 import { isSharedPath } from '../../features/account/accountState';
@@ -41,6 +41,27 @@ export function StatusBar() {
       document.removeEventListener('keyup', readCursor);
     };
   }, [activeKey, compactMode]);
+
+  // 实时内容统计：优先从编辑器内核读取（不受 store 防抖镜像滞后影响），
+  // 无编辑器能力时回退到 store 镜像
+  const [stats, setStats] = useState<ContentStats | null>(null);
+  useEffect(() => {
+    if (!activeKey) {
+      setStats(null);
+      return;
+    }
+    const readStats = () => {
+      const caps = getEditorCapabilities(activeKey);
+      setStats(caps?.getContentStats?.() ?? null);
+    };
+    readStats();
+    document.addEventListener('selectionchange', readStats);
+    document.addEventListener('keyup', readStats);
+    return () => {
+      document.removeEventListener('selectionchange', readStats);
+      document.removeEventListener('keyup', readStats);
+    };
+  }, [activeKey]);
 
   if (!doc) {
     return (
@@ -150,11 +171,11 @@ export function StatusBar() {
         </>
       )}
 
-      {/* 字数/行数 */}
+      {/* 字数/行数：优先实时统计，无编辑器时回退 store 镜像 */}
       <div style={sectionStyle}>
         <span>
-          {doc.content?.length.toLocaleString() ?? 0} 字
-          {!compactMode && <> · {(doc.content?.split('\n').length ?? 0).toLocaleString()} 行</>}
+          {(stats?.charCount ?? (doc.content?.replace(/\s/g, "").length ?? 0)).toLocaleString()} 字
+          {!compactMode && <> · {(stats?.lineCount ?? (doc.content?.split('\n').length ?? 0)).toLocaleString()} 行</>}
         </span>
       </div>
       <div style={dividerStyle} />

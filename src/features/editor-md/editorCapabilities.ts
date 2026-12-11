@@ -5,6 +5,7 @@
 
 import type {
   CodeOpsCapabilities,
+  ContentStats,
   CursorPosition,
   EditorCapabilities,
   FlushReason,
@@ -171,6 +172,24 @@ export function createMarkdownEditorCapabilities(
       const lastNl = textBefore.lastIndexOf("\n");
       const column = (lastNl >= 0 ? textBefore.slice(lastNl + 1).length : textBefore.length) + 1;
       return { line, column };
+    },
+    /**
+     * 实时内容统计：从内核当前内容读取，不受 store 防抖镜像滞后影响。
+     * 字数去除空白（含换行），行数含末行。
+     */
+    getContentStats: (): ContentStats | null => {
+      if (currentMode(docKey) === 'source') {
+        const view = getMdSourceView(docKey);
+        if (!view) return null;
+        const text = view.state.doc.toString();
+        return { charCount: text.replace(/\s/g, "").length, lineCount: text.split("\n").length };
+      }
+      const editor = getMdTipTapEditor(docKey);
+      if (!editor) return null;
+      // TipTap 的 textBetween 拼接各文本节点，空白在序列化时保留；
+      // 直接用 getText 更可靠地拿到纯文本内容
+      const text = editor.getText();
+      return { charCount: text.replace(/\s/g, "").length, lineCount: text.split("\n").length };
     },
     // 🔴 N01：可迁移类型的真实视图捕获——`?? null` 的缺省不再让迁移载荷
     //    假装带上了 Markdown 视图（选区/滚动随迁移传递，目标侧经 saveViewState 恢复）
