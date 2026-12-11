@@ -63,9 +63,22 @@ export function TagManagerModal({ isOpen, onClose }: { isOpen: boolean; onClose:
             <Tag size={15} color="var(--accent-strong)" />
             标签管理
           </span>
-          <button type="button" className="nb-btn nb-btn-soft" onClick={onClose} style={{ fontSize: 12 }}>
-            关闭
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button
+              type="button"
+              className="nb-btn nb-btn-soft"
+              onClick={() => {
+                useTagsStore.getState().setManagerOpen(false);
+                useTagsStore.getState().setBrowseOpen(true);
+              }}
+              style={{ fontSize: 12 }}
+            >
+              浏览文档
+            </button>
+            <button type="button" className="nb-btn nb-btn-soft" onClick={onClose} style={{ fontSize: 12 }}>
+              关闭
+            </button>
+          </div>
         </div>
 
         <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, overflowY: 'auto' }}>

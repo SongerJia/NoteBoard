@@ -50,6 +50,7 @@ function buildActions(): PaletteItem[] {
     { id: 'open-settings', group: '设置', title: '打开设置', icon: Settings, keywords: '设置 偏好 外观', run: () => useLayoutStore.getState().setSettingsModalVisible(true) },
     { id: 'open-local-search', group: '设置', title: '打开本地文件搜索', subtitle: 'Ctrl+Shift+F', icon: Search, keywords: '搜索 文件 全盘', run: () => useLocalSearchStore.getState().setOpen(true) },
     { id: 'open-tags', group: '组织', title: '管理标签', subtitle: '给文档打标签、整理标签', icon: Tag, keywords: '标签 tag 管理', run: () => useTagsStore.getState().setManagerOpen(true) },
+    { id: 'browse-tags', group: '组织', title: '按标签浏览文档', subtitle: '按标签聚合、点击即打开', icon: Tag, keywords: '标签 tag 浏览 文档', run: () => useTagsStore.getState().setBrowseOpen(true) },
     { id: 'open-tasks', group: '组织', title: '打开任务中心', icon: CheckSquare, keywords: '任务 待办 todo 清单', run: () => useTasksStore.getState().setPanelOpen(true) },
   ];
 }

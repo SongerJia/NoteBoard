@@ -36,12 +36,15 @@ interface TagsState {
   tags: Tag[];
   docTags: Record<string, string[]>;
   managerOpen: boolean;
+  /** 按标签浏览面板开关 */
+  browseOpen: boolean;
   addTag: (name: string, color: string) => Tag;
   updateTag: (id: string, patch: Partial<Omit<Tag, 'id'>>) => void;
   removeTag: (id: string) => void;
   setDocTags: (path: string, tagIds: string[]) => void;
   getDocTags: (path: string) => Tag[];
   setManagerOpen: (open: boolean) => void;
+  setBrowseOpen: (open: boolean) => void;
 }
 
 function createTag(name: string, color: string): Tag {
@@ -58,8 +61,10 @@ export const useTagsStore = create<TagsState>((set, get) => ({
   tags: initial.tags,
   docTags: initial.docTags,
   managerOpen: false,
+  browseOpen: false,
 
   setManagerOpen: (open) => set({ managerOpen: open }),
+  setBrowseOpen: (open) => set({ browseOpen: open }),
 
   addTag: (name, color) => {
     const tag = createTag(name.trim(), color);

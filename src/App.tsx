@@ -77,6 +77,7 @@ const CommandPalette = lazy(() =>
 );
 // 标签管理与任务中心弹窗
 const TagManagerModal = lazy(() => import('./features/tags/TagManagerModal').then((m) => ({ default: m.TagManagerModal })));
+const TagBrowsePanel = lazy(() => import('./features/tags/TagBrowsePanel').then((m) => ({ default: m.TagBrowsePanel })));
 const TasksPanel = lazy(() => import('./features/tasks/TasksPanel').then((m) => ({ default: m.TasksPanel })));
 // 移动端界面独立分包：桌面构建入口不加载移动端外壳
 const MobileShell = lazy(() =>
@@ -273,8 +274,10 @@ export default function App() {
   const localSearchEverOpened = useEverOpened(useLocalSearchStore((s) => s.open));
   const commandPaletteEverOpened = useEverOpened(useCommandPaletteStore((s) => s.open));
   const tagsManagerOpen = useTagsStore((s) => s.managerOpen);
+  const tagsBrowseOpen = useTagsStore((s) => s.browseOpen);
   const tasksPanelOpen = useTasksStore((s) => s.panelOpen);
   const tagsManagerEverOpened = useEverOpened(tagsManagerOpen);
+  const tagsBrowseEverOpened = useEverOpened(tagsBrowseOpen);
   const tasksPanelEverOpened = useEverOpened(tasksPanelOpen);
   // 网页多用户：启动后读取自己已共享的路径，资源管理器据此显示共享标记
   useEffect(() => {
@@ -431,6 +434,12 @@ export default function App() {
           {tagsManagerEverOpened && (
             <Suspense fallback={null}>
               <TagManagerModal isOpen={tagsManagerOpen} onClose={() => useTagsStore.getState().setManagerOpen(false)} />
+            </Suspense>
+          )}
+          {/* 按标签浏览面板 */}
+          {tagsBrowseEverOpened && (
+            <Suspense fallback={null}>
+              <TagBrowsePanel isOpen={tagsBrowseOpen} onClose={() => useTagsStore.getState().setBrowseOpen(false)} />
             </Suspense>
           )}
           {/* 任务中心弹窗 */}
