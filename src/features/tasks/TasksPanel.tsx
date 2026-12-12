@@ -2,14 +2,18 @@
 //
 // 体验升级（S23）：逾期/今天优先排序、优先级标记、已完成折叠、点击「文档」图标跳回原文。
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CheckSquare, Trash2, ListChecks, Plus, Check, ChevronDown, ChevronRight, CalendarDays } from 'lucide-react';
 import { useTasksStore, isDueToday, isOverdue, type Task, type TaskPriority } from './tasksStore';
 import { useWindowStore } from '../../stores/windowStore';
 import { useDocumentStore } from '../../stores/documentStore';
+import { useLayoutStore } from '../../stores/layoutStore';
+import { useSharedReadonly } from '../account/sharedReadonly';
 import { openSearchResult } from '../localSearch/openResult';
 import { extractDocTasks } from './docTasks';
 import { revealDocTask } from './revealDocTask';
+import { toggleDocTask } from './toggleDocTask';
+import { showToast } from '../../stores/toastStore';
 
 const PRIORITY_LABEL: Record<TaskPriority, string> = { low: '低', normal: '中', high: '高' };
 const PRIORITY_COLOR: Record<TaskPriority, string> = {
@@ -38,19 +42,43 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
   const activeKey = useWindowStore((s) => s.activeKey);
   // 当前文档正文（用于聚合 `- [ ]` 待办）：取 store 镜像，避免每次订阅编辑器内核
   const activeContent = useDocumentStore((s) => (activeKey ? s.getDocument(activeKey)?.content ?? '' : ''));
+  // 只读场景（文件只读 / 网页共享只读 / 沉浸阅读）不允许回写正文
+  const docReadonly = useDocumentStore((s) => (activeKey ? s.getDocument(activeKey)?.readonly ?? false : false));
+  const readingMode = useLayoutStore((s) => s.readingMode);
+  const sharedReadonly = useSharedReadonly(activeKey ?? '');
+  const readOnly = docReadonly || readingMode || sharedReadonly;
 
   const [text, setText] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('normal');
   const [dueDate, setDueDate] = useState('');
   const [showDone, setShowDone] = useState(false);
+  // 勾选正文待办后的乐观隐藏（正文镜像有 500ms 防抖，先让列表立即响应）
+  const [pendingDoneKeys, setPendingDoneKeys] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    // 正文更新（含自动保存/外部重载）后清空乐观状态，回到真实内容
+    setPendingDoneKeys(new Set());
+  }, [activeContent]);
 
   const now = useMemo(() => new Date(), [tasks]);
 
   // 正文里的未完成待办（仅 Markdown 文档）；最多列 50 条，避免超长文档刷屏
   const docOpenTasks = useMemo(() => {
     if (!activeKey || activeDoc?.kind !== 'markdown') return [];
-    return extractDocTasks(activeContent).filter((item) => !item.done).slice(0, 50);
-  }, [activeKey, activeDoc?.kind, activeContent]);
+    return extractDocTasks(activeContent)
+      .filter((item) => !item.done && !pendingDoneKeys.has(`${item.line}:${item.text}`))
+      .slice(0, 50);
+  }, [activeKey, activeDoc?.kind, activeContent, pendingDoneKeys]);
+
+const toggleDocItem = (line: number, text: string) => {
+    if (!activeKey || readOnly) return;
+    const ok = toggleDocTask(activeKey, line, text);
+    if (!ok) {
+      showToast('无法写入正文：编辑器尚未就绪，请稍后重试', 'warning');
+      return;
+    }
+    setPendingDoneKeys((prev) => new Set(prev).add(`${line}:${text}`));
+  };
 
   const jumpToDocTask = (line: number, text: string) => {
     if (!activeKey) return;
@@ -188,18 +216,15 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
             </button>
           </div>
 
-          {/* 正文里的待办（`- [ ]`）：只读聚合 + 点击定位 */}
+{/* 正文里的待办（`- [ ]`）：勾选写回正文，点击文本定位 */}
           {docOpenTasks.length > 0 && (
             <>
               <div style={{ marginTop: 4, fontSize: 12, fontWeight: 600, color: 'var(--editor-text-secondary)' }}>
                 本文待办 · {docOpenTasks.length}
               </div>
               {docOpenTasks.map((item, index) => (
-                <button
+                <div
                   key={`${item.line}-${index}`}
-                  type="button"
-                  onClick={() => jumpToDocTask(item.line, item.text)}
-                  title="定位到正文中的这一行"
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -209,25 +234,49 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
                     borderRadius: 'var(--radius-sm)',
                     background: 'var(--editor-bg)',
                     border: '1px solid var(--editor-border)',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    width: '100%',
                   }}
                 >
-                  <span
+                  <button
+                    type="button"
+                    onClick={() => toggleDocItem(item.line, item.text)}
+                    disabled={readOnly}
+                    aria-label={readOnly ? '只读状态不可勾选' : '在正文里标记为已完成'}
+                    title={readOnly ? '只读状态不可勾选' : '在正文里标记为已完成'}
                     style={{
-                      width: 12,
-                      height: 12,
+                      width: 14,
+                      height: 14,
                       borderRadius: 3,
                       border: '1px solid var(--editor-border)',
+                      background: 'transparent',
+                      cursor: readOnly ? 'not-allowed' : 'pointer',
+                      opacity: readOnly ? 0.5 : 1,
                       flexShrink: 0,
+                      padding: 0,
                     }}
                   />
-                  <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'var(--editor-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => jumpToDocTask(item.line, item.text)}
+                    title="定位到正文中的这一行"
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      fontSize: 13,
+                      color: 'var(--editor-text)',
+                      background: 'transparent',
+                      border: 'none',
+                      padding: 0,
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
                     {item.text}
-                  </span>
+                  </button>
                   <span style={{ fontSize: 10, color: 'var(--editor-text-muted)', flexShrink: 0 }}>L{item.line}</span>
-                </button>
+                </div>
               ))}
             </>
           )}
