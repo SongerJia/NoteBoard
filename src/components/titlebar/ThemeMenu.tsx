@@ -156,62 +156,92 @@ export function ThemeMenu() {
             <Sparkles size={12} color="var(--accent-strong)" />
           </div>
 
-          {/* 主题列表选项 */}
-          {buildThemeOptions().map((opt) => {
-            const isSelected = currentMode === opt.id;
-
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => handleSelectTheme(opt.id)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '7px 8px',
-                  borderRadius: 'var(--radius-sm)',
-                  border: 'none',
-                  background: isSelected ? 'var(--editor-selection)' : 'transparent',
-                  color: isSelected ? 'var(--accent-strong)' : 'var(--editor-text)',
-                  cursor: 'pointer',
-                  fontSize: 13,
-                  textAlign: 'left',
-                  transition: 'background var(--transition-fast), color var(--transition-fast)',
-                }}
-                onMouseEnter={(e) => {
-                  if (!isSelected) {
-                    e.currentTarget.style.background = 'var(--toolbar-hover)';
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (!isSelected) {
-                    e.currentTarget.style.background = 'transparent';
-                  }
-                }}
-              >
-                {/* 左侧：色块预览 + 主题名称 */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  {/* 主题预览色块圆点 */}
+          {/* 主题列表选项（按气质分组） */}
+          {(() => {
+            const options = buildThemeOptions();
+            const groups = new Map<string, typeof options>();
+            for (const opt of options) {
+              const bucket = groups.get(opt.group) ?? [];
+              bucket.push(opt);
+              groups.set(opt.group, bucket);
+            }
+            const order = ['basic', 'light-paper', 'light-screen', 'dark-quiet', 'dark-warm', 'special', 'custom'];
+            const labels: Record<string, string> = {
+              basic: '基础',
+              'light-paper': '浅色 · 纸感',
+              'light-screen': '浅色 · 屏幕',
+              'dark-quiet': '深色 · 静谧',
+              'dark-warm': '深色 · 暖夜',
+              special: '特殊用途',
+              custom: '自定义',
+            };
+            return order
+              .filter((group) => (groups.get(group) ?? []).length > 0)
+              .map((group) => (
+                <div key={group}>
                   <div
                     style={{
-                      width: 14,
-                      height: 14,
-                      borderRadius: '50%',
-                      background: opt.previewBg,
-                      border: '1px solid var(--editor-border)',
-                      boxShadow: `0 0 0 1.5px ${opt.previewAccent}40`,
-                      flexShrink: 0,
+                      padding: '6px 8px 2px',
+                      fontSize: 10,
+                      letterSpacing: '.04em',
+                      color: 'var(--editor-text-muted)',
                     }}
-                  />
-                  <span style={{ fontWeight: isSelected ? 600 : 400 }}>{opt.label}</span>
+                  >
+                    {labels[group] ?? group}
+                  </div>
+                  {(groups.get(group) ?? []).map((opt) => {
+                    const isSelected = currentMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleSelectTheme(opt.id)}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '7px 8px',
+                          borderRadius: 'var(--radius-sm)',
+                          border: 'none',
+                          background: isSelected ? 'var(--editor-selection)' : 'transparent',
+                          color: isSelected ? 'var(--accent-strong)' : 'var(--editor-text)',
+                          cursor: 'pointer',
+                          fontSize: 13,
+                          textAlign: 'left',
+                          transition: 'background var(--transition-fast), color var(--transition-fast)',
+                        }}
+                        onMouseEnter={(e) => {
+                          if (!isSelected) {
+                            e.currentTarget.style.background = 'var(--toolbar-hover)';
+                          }
+                        }}
+                        onMouseLeave={(e) => {
+                          if (!isSelected) {
+                            e.currentTarget.style.background = 'transparent';
+                          }
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <div
+                            style={{
+                              width: 14,
+                              height: 14,
+                              borderRadius: '50%',
+                              background: opt.previewBg,
+                              border: '1px solid var(--editor-border)',
+                              boxShadow: `0 0 0 1.5px ${opt.previewAccent}40`,
+                              flexShrink: 0,
+                            }}
+                          />
+                          <span style={{ fontWeight: isSelected ? 600 : 400 }}>{opt.label}</span>
+                        </div>
+                        {isSelected && <Check size={14} strokeWidth={2.5} color="var(--accent-strong)" />}
+                      </button>
+                    );
+                  })}
                 </div>
-
-                {/* 右侧：选中指示 */}
-                {isSelected && <Check size={14} strokeWidth={2.5} color="var(--accent-strong)" />}
-              </button>
-            );
-          })}
+              ));
+          })()}
         </div>
       )}
     </div>

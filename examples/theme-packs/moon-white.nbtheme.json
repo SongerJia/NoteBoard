@@ -2,13 +2,13 @@
   "schema": 1,
   "id": "moon-white",
   "name": "月白",
-  "description": "月白底配蓝灰冷光，超大圆衬线纯色，月夜清冷",
+  "description": "冷白月白配雾蓝高光，干净利落",
   "author": "NoteBoard",
   "version": "1.0.0",
   "scheme": "light",
   "preview": {
     "bg": "#f8f9fa",
-    "accent": "#6a7a8a"
+    "accent": "#5a7f9e"
   },
   "tokens": {
     "--accent-100": "#dbeafe",
@@ -20,8 +20,8 @@
     "--accent-600": "#2563eb",
     "--accent-700": "#1d4ed8",
     "--accent-800": "#1e40af",
-    "--accent-strong": "#6a7a8a",
-    "--accent-strong-rgb": "106, 122, 138",
+    "--accent-strong": "#5a7f9e",
+    "--accent-strong-rgb": "90, 127, 158",
     "--alert-caution-bg": "rgba(207,34,46,0.10)",
     "--alert-caution-border": "#cf222e",
     "--alert-important-bg": "rgba(130,80,223,0.10)",

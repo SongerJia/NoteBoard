@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "xuan",
   "name": "宣纸",
-  "description": "暖白纸面、朱砂印色，衬线正文字口清晰",
+  "description": "暖白纸面、朱砂印色，直角纸感、零阴影",
   "author": "NoteBoard",
   "version": "1.0.0",
   "scheme": "light",
@@ -159,10 +159,10 @@
     "--warning-600": "#d97706"
   },
   "style": {
-    "--radius-sm": "3px",
-    "--radius-md": "5px",
-    "--radius-lg": "7px",
-    "--radius-xl": "9px",
+    "--radius-sm": "2px",
+    "--radius-md": "3px",
+    "--radius-lg": "4px",
+    "--radius-xl": "6px",
     "--shadow-sm": "0 1px 2px 0 rgb(15 23 42 / .05)",
     "--shadow-md": "none",
     "--shadow-lg": "none",

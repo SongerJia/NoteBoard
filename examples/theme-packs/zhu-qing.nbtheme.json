@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "zhu-qing",
   "name": "竹青",
-  "description": "晨光配色的竹青强调色示例主题包",
+  "description": "清亮竹青 · 直角硬边 · 图标不混色",
   "author": "NoteBoard",
   "version": "1.0.0",
   "scheme": "light",
@@ -69,8 +69,8 @@
     "--diff-modify-border": "#f59e0b",
     "--editor-accent": "#3c6154",
     "--editor-bg": "#ffffff",
-    "--editor-border": "#e5e7eb",
-    "--editor-border-focus": "#3b82f6",
+    "--editor-border": "#c9d6cf",
+    "--editor-border-focus": "#3c6154",
     "--editor-code-bg": "#f8fafc",
     "--editor-heading": "#0f172a",
     "--editor-link": "#2f6b5d",
@@ -159,15 +159,15 @@
     "--warning-600": "#d97706"
   },
   "style": {
-    "--radius-sm": "4px",
-    "--radius-md": "6px",
-    "--radius-lg": "8px",
-    "--radius-xl": "10px",
-    "--shadow-sm": "0 1px 2px 0 rgb(15 23 42 / .05)",
+    "--radius-sm": "1px",
+    "--radius-md": "2px",
+    "--radius-lg": "3px",
+    "--radius-xl": "4px",
+    "--shadow-sm": "none",
     "--shadow-md": "none",
     "--shadow-lg": "none",
     "--ui-font-family": "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei UI', sans-serif",
     "--content-font-family": "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei UI', sans-serif",
-    "--format-icon-mix": "55%"
+    "--format-icon-mix": "0%"
   }
 }
