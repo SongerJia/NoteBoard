@@ -28,6 +28,7 @@ import { useLocalSearchStore } from './localSearchStore';
 import { IS_WEB } from '../../core/platform';
 import { canManageInstance } from '../account/accountState';
 import { openSearchResult, revealSearchResult } from './openResult';
+import { loadSearchHistory, pushSearchHistory } from './searchHistory';
 import './localSearch.css';
 
 type ResultTab = 'all' | 'names' | 'content';
@@ -129,6 +130,7 @@ function LocalSearchDialog() {
   const [pending, setPending] = useState(false);
   const [tab, setTab] = useState<ResultTab>('all');
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [history, setHistory] = useState<string[]>(() => loadSearchHistory());
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const latestSeq = useRef(0);
@@ -271,8 +273,13 @@ function LocalSearchDialog() {
     virtualizer.scrollToIndex(rows.indexOf(row), { align: 'auto' });
   };
 
-  const openRow = (row: Row | null, snippetIndex?: number) => {
+const openRow = (row: Row | null, snippetIndex?: number) => {
     if (!row || row.type === 'header') return;
+    // 只在打开结果时写入历史，避免输入过程反复写盘
+    if (query.trim()) {
+      pushSearchHistory(query);
+      setHistory(loadSearchHistory());
+    }
     close();
     if (row.type === 'name') {
       void openSearchResult(row.hit.path, row.hit.isDir);
@@ -389,7 +396,38 @@ function LocalSearchDialog() {
               </button>
             </Tooltip>
           )}
-        </div>
+</div>
+
+        {/* 最近搜索：空查询时展示，点击填入 */}
+        {!query.trim() && history.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, padding: '8px 14px 2px' }}>
+            <span style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>最近搜索</span>
+            {history.map((item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => setQuery(item)}
+                title={item}
+                style={{
+                  maxWidth: 180,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  fontSize: 11,
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  border: '1px solid var(--editor-border)',
+                  background: 'transparent',
+                  color: 'var(--editor-text-secondary)',
+                  cursor: 'pointer',
+                }}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className={`nb-ls-progress${pending ? ' is-active' : ''}`} />
 
         {ready && hasQuery && (
