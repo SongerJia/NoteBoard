@@ -1,11 +1,11 @@
 // NoteBoard Markdown 顶部操作栏「导出」下拉菜单
-// PDF 使用已渲染正文，Markdown ZIP 在源码与可视化模式中均可导出。
+// PDF 使用已渲染正文，Markdown ZIP 在源码与可视化模式中均可导出；HTML 为单文件自包含导出。
 
 import React, { useCallback, useState } from 'react';
 import type { Editor } from '@tiptap/core';
-import { Download, FileDown, FileText, Loader2 } from 'lucide-react';
+import { Download, FileDown, FileCode2, FileText, Loader2 } from 'lucide-react';
 import type { Tab } from '../../stores/windowStore';
-import { exportMarkdownPdfForTab, exportNoteArchiveForTab } from '../export/markdownExportActions';
+import { exportHtmlForTab, exportMarkdownPdfForTab, exportNoteArchiveForTab } from '../export/markdownExportActions';
 import { ToolbarButton, ToolbarDropdown, ToolbarDropdownItem } from './ToolbarComponents';
 
 interface MarkdownExportMenuProps {
@@ -24,7 +24,9 @@ export function MarkdownExportMenu({ tab, editor: propEditor }: MarkdownExportMe
     setExporting(true);
     try {
       await exportNoteArchiveForTab(tab);
-    } finally { setExporting(false); }
+    } finally {
+      setExporting(false);
+    }
   };
 
   const handleExportPdf = useCallback(async () => {
@@ -33,6 +35,17 @@ export function MarkdownExportMenu({ tab, editor: propEditor }: MarkdownExportMe
     setExporting(true);
     try {
       await exportMarkdownPdfForTab(tab, propEditor);
+    } finally {
+      setExporting(false);
+    }
+  }, [exporting, propEditor, tab]);
+
+  const handleExportHtml = useCallback(async () => {
+    setOpen(false);
+    if (exporting) return;
+    setExporting(true);
+    try {
+      await exportHtmlForTab(tab, propEditor);
     } finally {
       setExporting(false);
     }
@@ -64,6 +77,11 @@ export function MarkdownExportMenu({ tab, editor: propEditor }: MarkdownExportMe
         icon={<FileText size={14} />}
         label="导出 PDF"
         onClick={() => void handleExportPdf()}
+      />
+      <ToolbarDropdownItem
+        icon={<FileCode2 size={14} />}
+        label="导出 HTML"
+        onClick={() => void handleExportHtml()}
       />
     </ToolbarDropdown>
   );

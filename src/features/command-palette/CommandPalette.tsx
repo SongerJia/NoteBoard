@@ -24,6 +24,7 @@ import {
 History,
   Download,
   FileDown,
+  FileCode2,
   Info,
   Keyboard,
   ListTree,
@@ -50,7 +51,7 @@ import { loadRecentDocs, type RecentDoc } from '../recent/recentDocs';
 import { useCommandPaletteStore } from './commandPaletteStore';
 import { getAllThemes } from '../../core/theme/themes';
 import { reopenLastClosedTab } from '../session/reopenClosedTab';
-import { exportMarkdownPdfForTab, exportNoteArchiveForTab } from '../export/markdownExportActions';
+import { exportHtmlForTab, exportMarkdownPdfForTab, exportNoteArchiveForTab } from '../export/markdownExportActions';
 import { rankByQuery } from './paletteMatching';
 import { loadRecentCommandIds, pushRecentCommandId } from './paletteRecents';
 
@@ -203,6 +204,18 @@ function buildActions(): PaletteItem[] {
       run: () => {
         const tab = useWindowStore.getState().activeTab();
         if (tab?.kind === 'markdown') void exportMarkdownPdfForTab(tab);
+      },
+    },
+    {
+      id: 'export-html',
+      group: '文档',
+      title: '导出当前文档为 HTML',
+      icon: FileCode2,
+      keywords: '导出 html 网页 单文件 share',
+      source: 'action',
+      run: () => {
+        const tab = useWindowStore.getState().activeTab();
+        if (tab?.kind === 'markdown') void exportHtmlForTab(tab);
       },
     },
     {
