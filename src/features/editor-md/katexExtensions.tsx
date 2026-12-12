@@ -12,14 +12,14 @@
 
 import { useState, useEffect, useRef, useCallback, type MouseEvent as ReactMouseEvent } from 'react';
 import { ReactNodeViewRenderer, NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
-import 'katex/dist/katex.min.css';
+import { loadKatex } from './katexLoader';
 import { observe } from './viewportActivation';
 import { cancelTask, scheduleTask } from './viewportWorkScheduler';
 import { MathInlineCore, MathBlockCore } from './mathCore';
 import { consumeBlockEditFocus } from './blockEditFocus';
 import { stopAtomBlockControlEvent } from './BlockHeightResizeHandle';
 
-// KaTeX 生成的 HTML 依赖官方字体与布局样式；随 Markdown 编辑器分包加载，避免首屏额外开销。
+// KaTeX 生成的 HTML 依赖官方字体与布局样式；JS 与 CSS 均由 katexLoader 在首次渲染公式时按需加载。
 
 // ── LRU 缓存 ──
 
@@ -60,21 +60,6 @@ class LRUCache<K, V> {
 
 /** KaTeX 渲染结果缓存（LRU 200） */
 const renderCache = new LRUCache<string, { html: string; error?: string }>(200);
-
-/** KaTeX 模块延迟加载 */
-let katexModule: typeof import('katex') | null = null;
-let katexLoading: Promise<typeof import('katex')> | null = null;
-
-async function loadKatex(): Promise<typeof import('katex')> {
-  if (katexModule) return katexModule;
-  if (katexLoading) return katexLoading;
-
-  katexLoading = import('katex').then((mod) => {
-    katexModule = mod;
-    return mod;
-  });
-  return katexLoading;
-}
 
 /** 渲染 LaTeX 为 HTML */
 async function renderLatex(latex: string, displayMode: boolean): Promise<{ html: string; error?: string }> {

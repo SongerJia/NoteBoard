@@ -14,9 +14,8 @@ import { ALERT_META, type AlertKind } from '../editor-md/alertExtension';
 import { sanitizeRenderedMarkdown } from '../editor-md/rawHtmlRender';
 import { resolveDocumentImageSrc } from '../editor-md/rawHtmlBlockView';
 import { handleLinkClick } from '../editor-md/linkHandler';
+import { loadKatex } from '../editor-md/katexLoader';
 import { useWindowStore } from '../../stores/windowStore';
-// 公式排版样式（KaTeX 运行时本身按需懒加载）
-import 'katex/dist/katex.min.css';
 
 /** 单元格/卡片内的紧凑模式与侧栏的常规模式，仅影响排版密度 */
 export type MarkdownDensity = 'compact' | 'normal';
@@ -369,18 +368,7 @@ export function renderBitableMarkdown(source: string, resolveSrc?: (src: string)
   }
 }
 
-/** KaTeX 懒加载：只有出现公式的单元格才拉取公式运行时 */
-let katexLoading: Promise<typeof import('katex')> | null = null;
-function loadKatex(): Promise<typeof import('katex')> {
-  if (!katexLoading) {
-    katexLoading = import('katex').catch((error) => {
-      // 加载失败允许下次重试
-      katexLoading = null;
-      throw error;
-    });
-  }
-  return katexLoading;
-}
+/** KaTeX 懒加载：只有出现公式的单元格才拉取公式运行时（JS 与样式同源，见 katexLoader） */
 
 /** 公式渲染缓存：同一张表里重复出现的公式只排版一次 */
 const katexCache = new Map<string, string>();
