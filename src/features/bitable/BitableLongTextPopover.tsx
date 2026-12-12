@@ -2,10 +2,12 @@
 // 单元格空间不足以承载多行内容，双击后在此弹层中编辑：
 // 采用「草稿 + 显式提交」而非实时写入，保证一次编辑只产生一条撤销记录
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { BitableColumn, LongTextConfig } from './bitableTypes';
-import { BitableRichTextEditor, type RichTextMode } from './BitableRichTextEditor';
+// 🔴 富文本编辑器按需加载：弹层打开时才开始拉取约 600 KiB 的 Markdown 编辑器链路（见 docs/performance/S21）
+import type { RichTextMode } from './BitableRichTextEditor';
+import { loadBitableRichText } from './bitableRichTextLoader';
 import { X, Check } from 'lucide-react';
 import { Tooltip } from '../../components/Tooltip';
 import { KEYBOARD_SCOPE_ATTR, stopReactPropagation } from './bitableUtils';
@@ -25,6 +27,12 @@ interface LongTextPopoverProps {
 
 // 容纳与笔记本一致的完整工具栏不折行；窄窗口由 maxWidth 兜底
 const PANEL_WIDTH = 720;
+
+/** 惰性富文本编辑器：加载期间以同高占位保持弹层布局稳定 */
+const BitableRichTextEditor = lazy(async () => {
+  const mod = await loadBitableRichText();
+  return { default: mod.BitableRichTextEditor };
+});
 
 /** 事件来自编辑器节点内部的输入框（图表/公式源码、代码块语言、折叠块标题等），而非正文本身 */
 function isNestedEditorTarget(target: EventTarget | null): boolean {
@@ -200,15 +208,17 @@ export function BitableLongTextPopover({
           }
         >
           {config.markdown ? (
-            <BitableRichTextEditor
-              value={draft}
-              onChange={setDraft}
-              mode={mode}
-              onModeChange={setMode}
-              onEscape={handleEditorEscape}
-              autoFocus
-              minHeight={220}
-            />
+            <Suspense fallback={<div aria-busy="true" style={{ flex: 1, minHeight: 220 }} />}>
+              <BitableRichTextEditor
+                value={draft}
+                onChange={setDraft}
+                mode={mode}
+                onModeChange={setMode}
+                onEscape={handleEditorEscape}
+                autoFocus
+                minHeight={220}
+              />
+            </Suspense>
           ) : (
             <textarea
               value={draft}

@@ -3,7 +3,7 @@
 // 单选/多选单元格通过双击或选中后按空格唤出 Portal 选项面板，单击仅选中单元格
 // 多行文本沿用相同编辑入口，只读展示按列配置的显示模式（只显示第一行 / 全显示）
 
-import React, { useState, useRef, useEffect, useImperativeHandle } from 'react';
+import React, { Suspense, lazy, useState, useRef, useEffect, useImperativeHandle } from 'react';
 import {
   isDateTimeFieldType,
   type BitableColumn,
@@ -15,12 +15,21 @@ import { OptionBadge, SelectOptionsPanel } from './BitableOptions';
 import { getAnchorRect, type AnchorRect } from './BitableFloating';
 import { areCellValuesEqual, createId, previewLongText, resolveLongTextConfig } from './bitableUtils';
 import { BitableMarkdown } from './BitableMarkdown';
-import { BitableRichTextEditor, type RichTextMode } from './BitableRichTextEditor';
+// 🔴 富文本编辑器复用了整条 Markdown 编辑器链路（约 600 KiB），只在编辑 Markdown 长文本时才需要：
+//    这里用 React.lazy 拆包，打开多维表格本身不再为它付费（见 docs/performance/S21）。
+import type { RichTextMode } from './BitableRichTextEditor';
+import { loadBitableRichText, prefetchBitableRichText } from './bitableRichTextLoader';
 import { BitableLongTextPopover } from './BitableLongTextPopover';
 import { DateTimeFieldEditor } from './BitableDateTimePicker';
 import { Star, Check, ExternalLink } from 'lucide-react';
 import { handleLinkClick } from '../editor-md/linkHandler';
 import { useWindowStore } from '../../stores/windowStore';
+
+/** 惰性富文本编辑器：模块加载前显示同高占位，避免布局跳动 */
+const BitableRichTextEditor = lazy(async () => {
+  const mod = await loadBitableRichText();
+  return { default: mod.BitableRichTextEditor };
+});
 
 /** 超链接字段统一走文档链接路由：网页唤起系统浏览器，本地 HTML 遵循全局打开方式。 */
 function openCellLink(event: React.MouseEvent<HTMLAnchorElement>): void {
@@ -223,6 +232,8 @@ export function BitableCellEditor({
       setInputValue(String(value ?? ''));
       setEditing(true);
     } else if (column.type === 'longText') {
+      // 预热：用户点开编辑的瞬间开始加载富文本链路，覆盖双开/切换模式的空档
+      prefetchBitableRichText();
       setLongTextEditorOpen(true);
     } else if (column.type === 'select' || column.type === 'multiSelect') {
       openSelectPanel();
@@ -348,16 +359,25 @@ export function BitableCellEditor({
               background: 'var(--editor-bg, #ffffff)',
             }}
           >
-            <BitableRichTextEditor
-              value={inputValue}
-              onChange={setInputValue}
-              // 失焦即落库：inputValue 已由 onChange 同步到最新，此时提交不会丢字
-              onBlurCommit={() => onChange(inputValue)}
-              mode={richMode}
-              onModeChange={setRichMode}
-              // 全显示模式给足高度，只在首行模式下保持紧凑
-              minHeight={config.displayMode === 'full' ? 200 : 120}
-            />
+            <Suspense
+              fallback={
+                <div
+                  aria-busy="true"
+                  style={{ minHeight: config.displayMode === 'full' ? 200 : 120 }}
+                />
+              }
+            >
+              <BitableRichTextEditor
+                value={inputValue}
+                onChange={setInputValue}
+                // 失焦即落库：inputValue 已由 onChange 同步到最新，此时提交不会丢字
+                onBlurCommit={() => onChange(inputValue)}
+                mode={richMode}
+                onModeChange={setRichMode}
+                // 全显示模式给足高度，只在首行模式下保持紧凑
+                minHeight={config.displayMode === 'full' ? 200 : 120}
+              />
+            </Suspense>
           </div>
         );
       }
