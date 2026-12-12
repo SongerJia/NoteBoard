@@ -31,7 +31,7 @@ const STYLE_KEYS = new Set([
   '--code-block-radius',
   '--code-block-border-width',
   '--code-block-border-color',
-  '--code-block-header-bg',
+  // 注意：代码块顶栏底色归「高亮包」(code-block-bg) 所有，主题不再开放该键
   '--inline-code-radius',
   '--blockquote-bar-width',
   '--blockquote-bar-color',

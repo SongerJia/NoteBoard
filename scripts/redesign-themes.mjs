@@ -696,6 +696,8 @@ const LAYOUT_EXTRAS = {
 for (const [id, style] of Object.entries(LAYOUT_EXTRAS)) {
   const pack = read(id);
   applyStyle(pack, style);
+  // 顶栏底色归「高亮包」所有（code-block-bg）；主题不重复控制，避免切高亮包时不一致
+  delete pack.style['--code-block-header-bg'];
   write(id, pack);
 }
 console.log('完成：4 套新增 + 9 套校准 + 6 套版式细节');

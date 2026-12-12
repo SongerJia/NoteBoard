@@ -172,7 +172,6 @@
     "--code-block-radius": "0px",
     "--code-block-border-width": "2px",
     "--code-block-border-color": "#8a8a8a",
-    "--code-block-header-bg": "#0b0b0c",
     "--inline-code-radius": "0px",
     "--blockquote-bar-width": "4px",
     "--blockquote-bar-color": "#4ea1ff",

@@ -20,8 +20,7 @@ describe('版式细节变量', () => {
     const result = withStyle({
       '--code-block-radius': '10px',
       '--code-block-border-width': '2px',
-      '--code-block-border-color': '#d9d9d9',
-      '--code-block-header-bg': '#ffffff',
+'--code-block-border-color': '#d9d9d9',
       '--inline-code-radius': '4px',
       '--blockquote-bar-width': '4px',
       '--blockquote-bar-color': 'var(--editor-accent)',
@@ -38,5 +37,9 @@ describe('版式细节变量', () => {
     expect(withStyle({ '--link-decoration': 'wavy' }).ok).toBe(false);
     expect(withStyle({ '--code-block-border-color': 'url(http://x)' }).ok).toBe(false);
     expect(withStyle({ '--code-block-radius': '99px' }).ok).toBe(false);
+  });
+
+  it('代码块顶栏底色不开放给主题（归高亮包所有）', () => {
+    expect(withStyle({ '--code-block-header-bg': '#ffffff' }).ok).toBe(false);
   });
 });

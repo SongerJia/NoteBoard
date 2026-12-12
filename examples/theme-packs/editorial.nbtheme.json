@@ -171,7 +171,6 @@
     "--code-block-radius": "0px",
     "--code-block-border-width": "1px",
     "--code-block-border-color": "#d9d9d9",
-    "--code-block-header-bg": "#ffffff",
     "--inline-code-radius": "0px",
     "--blockquote-bar-width": "1px",
     "--blockquote-bar-color": "#111111",
