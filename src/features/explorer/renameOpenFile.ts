@@ -5,7 +5,7 @@ import { useDocumentStore } from '../../stores/documentStore';
 import { useWindowStore } from '../../stores/windowStore';
 import { drainDocumentWrites, flushDocument, migrateDocumentSession, submitCapturedContent } from '../session/documentSession';
 import { flushPendingSourceSnapshot, flushPendingVisualSnapshot } from '../editor-md/visualSnapshot';
-import { getBaseline, removeBaseline } from '../editor-md/serialize';
+import { getBaseline, removeBaseline } from '../editor-md/baseline';
 import { moveDocumentHistory } from '../history/documentHistory';
 import { dirnameOf, sameKey } from './pathUtils';
 

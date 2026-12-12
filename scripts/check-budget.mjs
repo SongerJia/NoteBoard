@@ -54,11 +54,15 @@ const FORBIDDEN_PACKAGES = [
 ];
 
 // 🔴 N10.1 可配置字节预算：入口静态闭包的硬上限（KiB，minified）。
-//    当前实测约 1006 KiB（JS）/ 68 KiB（CSS）；预算留约 20% 余量，超限即回归。
+//    留约 20% 余量，超限即回归；数值必须以实测为依据，不得为「通过」随意放宽。
 //    v0.4.9：分栏、高亮块、HTML 块与主题化输入弹窗样式并入 globals.css，CSS 实测约 137 KiB，预算上调至 160 KiB。
+//    v0.9.8（2026-12-12）：S16 首屏解耦 TipTap 运行时后 JS 实测 831.4 KiB（上限 1200 保留余量）；
+//      CSS 在 fork 与上游 main 上实测均为 176.8–176.9 KiB——160 KiB 自 v0.4.9 起未跟进上游增长，
+//      且 Tailwind v4 扫描全部源码（含懒加载组件的工具类），懒加载组件无法削减首屏 CSS，
+//      故按实测 + 约 7% 余量把 CSS 上限更新为 190 KiB。
 const BUDGET = {
   initialJsKiB: 1200,
-  initialCssKiB: 160,
+  initialCssKiB: 190,
 };
 
 /** 从产物 HTML 提取首屏必执行 JS 与 CSS */

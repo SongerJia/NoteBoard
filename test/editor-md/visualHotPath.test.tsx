@@ -46,13 +46,20 @@ vi.mock('@/features/editor-md/LinkModal', () => ({ LinkModal: () => null }));
 vi.mock('@/features/editor-md/markdownAutoSave', () => ({ autoSaveDocument: vi.fn() }));
 vi.mock('@/features/editor-md/imagePaste', () => ({ handlePastedImageFile: vi.fn() }));
 // 🔴 J2：mock 纯适配器按暂存 doc 快照序列化（快照携带其文本），记录调用次数
-vi.mock('@/features/editor-md/serialize', async (original) => ({
-  ...await original<typeof import('@/features/editor-md/serialize')>(),
-  serializeMarkdownFromDoc: (_m: unknown, _s: unknown, doc: { __text: string }) => {
-    serializeCalls.push(doc.__text);
-    return doc.__text;
-  },
-}));
+vi.mock('@/features/editor-md/serialize', async (original) => {
+  const mocked = {
+    ...await original<typeof import('@/features/editor-md/serialize')>(),
+    serializeMarkdownFromDoc: (_m: unknown, _s: unknown, doc: { __text: string }) => {
+      serializeCalls.push(doc.__text);
+      return doc.__text;
+    },
+  };
+  // 🔴 启动链解耦后，visualSnapshot 经 serializeRegistry 取实现：mock 必须一并注册，
+  //    否则会落到真实实现（pending.manager 为空会抛错）。
+  const { registerMarkdownSerializer } = await import('@/features/editor-md/serializeRegistry');
+  registerMarkdownSerializer(mocked as unknown as Parameters<typeof registerMarkdownSerializer>[0]);
+  return mocked;
+});
 
 const key = 'C:/t/j2-hotpath.md';
 

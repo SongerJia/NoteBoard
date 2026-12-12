@@ -12,7 +12,7 @@ import type { DocumentPayload } from '../../core/ipc/types';
 import { useDocumentStore } from '../../stores/documentStore';
 import { useWindowStore } from '../../stores/windowStore';
 import { getEditorCapabilities } from '../../core/editor/editorRegistry';
-import { getBaseline } from '../editor-md/serialize';
+import { getBaseline } from '../editor-md/baseline';
 import {
   applyDocumentContentAsChange,
   clearDocumentHistory,

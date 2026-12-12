@@ -8,7 +8,16 @@ import { disposeDocumentSession } from '@/features/session/documentSession';
 import { getBaseline } from '@/features/editor-md/serialize';
 import { stagePendingSourceSnapshot, flushPendingSourceSnapshot, stagePendingVisualSnapshot, flushPendingVisualSnapshot } from '@/features/editor-md/visualSnapshot';
 import { clearAllDocumentHistories, initializeDocumentHistory, recordDocumentChange, registerDocumentHistoryAdapter, registerHistoryMaterializeHook, undoDocumentHistory, getCurrentDocumentHistoryContent } from '@/features/history/documentHistory';
-vi.mock('@/features/editor-md/serialize', async original => ({ ...await original<typeof import('@/features/editor-md/serialize')>(), serializeMarkdownFromDoc: (_m: unknown, _s: unknown, doc: { text: string }) => doc.text }));
+vi.mock('@/features/editor-md/serialize', async (original) => {
+  const mocked = {
+    ...await original<typeof import('@/features/editor-md/serialize')>(),
+    serializeMarkdownFromDoc: (_m: unknown, _s: unknown, doc: { text: string }) => doc.text,
+  };
+  // 🔴 启动链解耦：visualSnapshot 经 serializeRegistry 取实现，mock 需同步注册
+  const { registerMarkdownSerializer } = await import('@/features/editor-md/serializeRegistry');
+  registerMarkdownSerializer(mocked as unknown as Parameters<typeof registerMarkdownSerializer>[0]);
+  return mocked;
+});
 
 // 只创建内存中的文件状态，假路径不参与真实文件 I/O。
 function seed(key: string, text: string): void {

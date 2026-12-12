@@ -33,7 +33,7 @@ import type { LanguageId } from '../../core/ipc/types';
 import { useDocumentStore } from '../../stores/documentStore';
 import { useWindowStore } from '../../stores/windowStore';
 import { getAutoSaveDelayMs, useSettingsStore } from '../../stores/settingsStore';
-import { normalizeEol } from '../editor-md/serialize';
+import { normalizeEol } from '../editor-md/baseline';
 import {
   bumpDocumentRevision,
   getDocumentRevision,

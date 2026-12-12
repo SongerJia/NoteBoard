@@ -23,7 +23,7 @@ import { useDocumentStore } from '../../stores/documentStore';
 import { useWindowStore } from '../../stores/windowStore';
 import { getAutoSaveDelayMs } from '../../stores/settingsStore';
 import * as ipc from '../../core/ipc/commands';
-import { getBaseline, normalizeEol } from '../editor-md/serialize';
+import { getBaseline, normalizeEol } from '../editor-md/baseline';
 import { onDocumentSaved } from '../staging/stagingManager';
 // 🔴 S14：写盘后登记自身写入（目录 watcher 忽略自身原子替换事件，防自触发循环）
 import { noteSelfWrite } from '../explorer/directoryWatcher';

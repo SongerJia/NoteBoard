@@ -54,10 +54,16 @@ vi.mock('@/features/editor-code/setup', () => ({
 }));
 vi.mock('@/features/editor-code/theme', () => ({ nbEditorTheme: {} }));
 vi.mock('@/features/editor-code/highlightStyle', () => ({ nbSyntaxHighlighting: {} }));
-vi.mock('@/features/editor-md/serialize', async (original) => ({
-  ...await original<typeof import('@/features/editor-md/serialize')>(),
-  serializeMarkdown: () => 'serialized-visual',
-}));
+vi.mock('@/features/editor-md/serialize', async (original) => {
+  const mocked = {
+    ...await original<typeof import('@/features/editor-md/serialize')>(),
+    serializeMarkdown: () => 'serialized-visual',
+  };
+  // 🔴 启动链解耦：visualSnapshot 经 serializeRegistry 取实现，mock 需同步注册
+  const { registerMarkdownSerializer } = await import('@/features/editor-md/serializeRegistry');
+  registerMarkdownSerializer(mocked as unknown as Parameters<typeof registerMarkdownSerializer>[0]);
+  return mocked;
+});
 vi.mock('@/features/editor-md/MarkdownModeToggle', () => ({ MarkdownModeToggle: () => null }));
 vi.mock('@/features/editor-md/ExternalChangeBanner', () => ({ ExternalChangeBanner: () => null }));
 vi.mock('@tiptap/react', () => ({ useEditor: () => null, EditorContent: () => null }));

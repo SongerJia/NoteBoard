@@ -20,13 +20,12 @@
 //      调用方据此中止（R3-01 步骤 3——不得先 delete 再 catch 继续导航）。
 
 import type { Node as ProsemirrorNode } from '@tiptap/pm/model';
-import {
-  serializeMarkdownFromDoc,
-  serializeMarkdown,
-  normalizeEol,
-  getBaseline,
-  type MarkdownManagerLike,
-} from './serialize';
+// 🔴 启动链解耦（gate:budget）：本模块在保存/会话首屏路径上，
+//    只能依赖纯逻辑（baseline）与序列化能力注册表；不得静态 import serialize.ts
+//    （其运行时带入 @tiptap + prosemirror 约 489 KiB）。实现由 Markdown 编辑器分包注册。
+import type { MarkdownManagerLike } from './serialize';
+import { getMarkdownSerializer } from './serializeRegistry';
+import { getBaseline, normalizeEol } from './baseline';
 import { recordDocumentChange, type DocumentHistorySelection } from '../history/documentHistory';
 import { useDocumentStore } from '../../stores/documentStore';
 import { useWindowStore } from '../../stores/windowStore';
@@ -114,13 +113,15 @@ export function flushPendingVisualSnapshot(docKey: string): string | null {
   // 🔴 J2：序列化读取暂存的不可变 doc 快照（不是此刻的 editor.state.doc）；
   //    无纯适配器配置（测试替身/扩展未装配）时降级读当前编辑器实例（旧语义）
   let content: string;
-  if (pending.manager && pending.schema) {
+  const serializer = getMarkdownSerializer();
+  if (pending.manager && pending.schema && serializer) {
     // 🔴 R3-01：序列化异常向上抛出（调用方中止）——pending 尚未消费（保留待重试）
-    content = serializeMarkdownFromDoc(pending.manager, pending.schema, pending.doc);
+    content = serializer.serializeMarkdownFromDoc(pending.manager, pending.schema, pending.doc);
   } else {
     const editor = getMdTipTapEditor(docKey);
-    if (!editor) return null;
-    content = serializeMarkdown(editor);
+    // 可视化实现未注册（编辑器分包未加载）按「无编辑器」语义处理：保留 pending 待下次
+    if (!editor || !serializer) return null;
+    content = serializer.serializeMarkdown(editor);
   }
 
   // 成功才消费 pending（副作用与消费原子）

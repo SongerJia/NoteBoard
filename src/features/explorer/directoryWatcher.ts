@@ -21,7 +21,7 @@ import { drainDocumentWrites, getSessionGeneration } from '../session/documentSe
 import { applyReloadedDocumentPayload } from '../external/externalChangeActions';
 import { hasPendingSnapshot } from '../editor-md/visualSnapshot';
 import { isRecreateOnSaveAllowed } from '../external/missingFileGuard';
-import { normalizeEol } from '../editor-md/serialize';
+import { normalizeEol } from '../editor-md/baseline';
 
 /** 目录监听记录 */
 interface WatchRecord {

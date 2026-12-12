@@ -37,7 +37,7 @@ vi.mock('@/features/editor-md/VisualKernel', () => ({
 
 vi.mock('@/features/editor-md/serialize', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/editor-md/serialize')>();
-  return {
+  const mocked = {
     ...actual,
     parseMarkdown: (_editor: Editor, content: string) => {
       // 替身无法真实解析：只记录程序化设置的内容
@@ -48,6 +48,10 @@ vi.mock('@/features/editor-md/serialize', async (importOriginal) => {
       return parseCalls[parseCalls.length - 1] ?? '';
     },
   };
+  // 🔴 启动链解耦：visualSnapshot 经 serializeRegistry 取实现，mock 需同步注册
+  const { registerMarkdownSerializer } = await import('@/features/editor-md/serializeRegistry');
+  registerMarkdownSerializer(mocked as unknown as Parameters<typeof registerMarkdownSerializer>[0]);
+  return mocked;
 });
 
 // CM 源码视图的修改内容经 documentStore 镜像读取：保留真实实现即可（协调器从

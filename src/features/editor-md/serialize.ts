@@ -7,6 +7,12 @@
 
 import type { Editor, JSONContent, MarkdownToken } from '@tiptap/core';
 import { Selection } from '@tiptap/pm/state';
+// 🔴 启动链解耦：换行规整与基线管理是纯逻辑，实体在 ./baseline，
+//    保存/会话/资源管理器等首屏路径直接引用它，不得经本文件拉入编辑器运行时。
+import { normalizeEol } from './baseline';
+
+export { BaselineManager, getBaseline, normalizeEol, removeBaseline } from './baseline';
+import { registerMarkdownSerializer } from './serializeRegistry';
 import { textWouldFormInlineMath } from './mathSyntax';
 import { beginRawSegmentSession, emitRawSegment, endRawSegmentSession, restoreRawSegments } from './rawMarkdownSegments';
 import { formatWikiLinkMarkdown } from '../wikilink/wikiLinkSyntax';
@@ -1366,16 +1372,9 @@ export function parseMarkdown(
   }
 }
 
-// ── 换行符规整工具 ──
-
-/**
- * 规范化文本换行符（将 CRLF 转换为 LF）
- * 用于跨平台/跨编辑器引擎进行语义级无害内容比对，避免因换行符差异误标脏
- */
-export function normalizeEol(text: string | null | undefined): string {
-  if (text == null) return '';
-  return text.replace(/\r\n/g, '\n');
-}
+// ── 换行符规整与基线管理 ──
+// 实体已迁至 ./baseline（纯逻辑、无编辑器运行时依赖）；此处保留既有导出路径兼容，
+// 并让序列化侧继续复用同一份换行规整实现（避免两套口径漂移）。
 
 /**
  * 判断源码文本是否真的不同于当前可视化文档。
@@ -1383,77 +1382,6 @@ export function normalizeEol(text: string | null | undefined): string {
  */
 export function hasMarkdownContentChanged(editor: Editor, markdown: string): boolean {
   return normalizeEol(markdown) !== normalizeEol(serializeMarkdown(editor));
-}
-
-// ── 基线管理 ──
-
-/**
- * 基线内容：打开文件时的原始 Markdown 文本
- * 用于判断"切模式后内容是否变了"
- *
- * 关键流程：
- * 1. 打开文件 → baseline = 文件内容
- * 2. 切 visual → editor 从 markdown 解析
- * 3. 编辑 → onUpdate 触发
- * 4. 切 source → serializeMarkdown(editor) → 如果 === baseline，不标脏
- * 5. 切回 visual → 从 source 文本重新解析
- *
- * 不变式 I-14 的保障：
- * 打开 → visual → source → serialize → 如果 === baseline → 不脏
- */
-export class BaselineManager {
-  private baseline: string | null = null;
-  private docKey: string;
-
-  constructor(docKey: string) {
-    this.docKey = docKey;
-  }
-
-  /** 设置基线（打开文件或保存后） */
-  setBaseline(content: string): void {
-    this.baseline = content;
-  }
-
-  /** 获取基线 */
-  getBaseline(): string | null {
-    return this.baseline;
-  }
-
-  /** 判断当前内容是否与基线一致（不脏，支持自动规整行尾符） */
-  isClean(currentContent: string): boolean {
-    if (this.baseline === null) return false;
-    // 统一规整换行符后进行内容比对，防止 Windows CRLF 导致假脏态
-    return normalizeEol(currentContent) === normalizeEol(this.baseline);
-  }
-
-  /** 更新基线（保存成功后调用） */
-  updateBaseline(content: string): void {
-    this.baseline = content;
-  }
-
-  /** 清除基线 */
-  clear(): void {
-    this.baseline = null;
-  }
-}
-
-// ── 全局基线管理器实例 ──
-
-const baselines = new Map<string, BaselineManager>();
-
-/** 获取或创建文档的基线管理器 */
-export function getBaseline(docKey: string): BaselineManager {
-  let mgr = baselines.get(docKey);
-  if (!mgr) {
-    mgr = new BaselineManager(docKey);
-    baselines.set(docKey, mgr);
-  }
-  return mgr;
-}
-
-/** 删除文档的基线管理器 */
-export function removeBaseline(docKey: string): void {
-  baselines.delete(docKey);
 }
 
 // ── 往返保真测试辅助 ──
@@ -1479,3 +1407,7 @@ export function roundtripMarkdown(
     isIdentical: markdown === output,
   };
 }
+
+// 🔴 启动链解耦（gate:budget）：本分包加载即注册序列化能力，
+//    保存/会话链（visualSnapshot）通过 serializeRegistry 取用，不再静态依赖本文件。
+registerMarkdownSerializer({ serializeMarkdown, serializeMarkdownFromDoc });
