@@ -255,7 +255,7 @@ export function buildCoreExtensions(options?: CoreExtensionsOptions): Extensions
     MarkdownBlockSpacing,
     MarkdownTrailingNode,
     FormattedParagraph,
-    FormattedHeading,
+FormattedHeading,
 
     // 列表项（续段缩进与列表标记等宽）
     MarkdownListItem,

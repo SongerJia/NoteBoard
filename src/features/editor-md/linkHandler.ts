@@ -120,6 +120,10 @@ export async function handleLinkClick(rawHref: string, currentDocKey: string): P
     const targetElement = document.getElementById(anchorId);
     if (targetElement) {
       targetElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      // 标题没有 DOM id 时，按 slug 在当前可视化文档里查找并滚动（TOC 链接依赖此处）
+      const { scrollToHeadingBySlug } = await import('./anchorScroll');
+      scrollToHeadingBySlug(currentDocKey, anchorId);
     }
     return true;
   }

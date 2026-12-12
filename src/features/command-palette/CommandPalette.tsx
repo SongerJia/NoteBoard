@@ -26,6 +26,7 @@ History,
   FileDown,
   Info,
   Keyboard,
+  ListTree,
 } from 'lucide-react';
 import * as ipc from '../../core/ipc/commands';
 import type { LocalSearchNameHit } from '../../core/ipc/types';
@@ -38,6 +39,8 @@ import { useTagsStore } from '../tags/tagsStore';
 import { useTasksStore } from '../tasks/tasksStore';
 import { useDocumentPropertiesStore } from '../documentInfo/documentPropertiesStore';
 import { useShortcutCheatSheetStore } from '../help/shortcutCheatSheetStore';
+import { insertTableOfContents } from '../editor-md/tocInsert';
+import { showToast } from '../../stores/toastStore';
 import { useWindowStore } from '../../stores/windowStore';
 import { useSearchStore } from '../../stores/searchStore';
 import { getEditorCapabilities } from '../../core/editor/editorRegistry';
@@ -139,6 +142,27 @@ function buildActions(): PaletteItem[] {
       },
     },
 {
+      id: 'insert-toc',
+      group: '文档',
+      title: '插入目录（按标题生成）',
+      icon: ListTree,
+      keywords: '目录 toc 大纲 插入 锚点',
+      source: 'action',
+      run: () => {
+        const tab = useWindowStore.getState().activeTab();
+        if (!tab || tab.kind !== 'markdown') {
+          showToast('仅 Markdown 文档支持插入目录', 'info');
+          return;
+        }
+        const count = insertTableOfContents(tab.key);
+        if (count === 0) {
+          showToast('未找到 1~4 级标题，或编辑器尚未就绪', 'info');
+        } else {
+          showToast(`已插入目录（${count} 个标题）`, 'success');
+        }
+      },
+    },
+    {
       id: 'shortcut-cheatsheet',
       group: '设置',
       title: '快捷键速查',
