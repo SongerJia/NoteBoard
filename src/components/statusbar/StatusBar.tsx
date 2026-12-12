@@ -15,6 +15,7 @@ import { Tooltip } from '../Tooltip';
 import { isSharedPath } from '../../features/account/accountState';
 import { formatShortcut } from '../../core/shortcuts';
 import { isOverdue, useTasksStore } from '../../features/tasks/tasksStore';
+import { extractDocTasks } from '../../features/tasks/docTasks';
 
 export function StatusBar() {
   const activeKey = useWindowStore((s) => s.activeKey);
@@ -25,6 +26,10 @@ export function StatusBar() {
   // 任务中心入口：未完成数量徽标
   const openTaskCount = useTasksStore((s) => s.tasks.filter((task) => !task.done).length);
   const overdueTaskCount = useTasksStore((s) => s.tasks.filter((task) => isOverdue(task)).length);
+  // 当前 Markdown 正文里的未完成 - [ ] 数量（点击进入任务中心查看）
+  const docTaskCount = activeTab?.kind === 'markdown' && doc?.content
+    ? extractDocTasks(doc.content).filter((item) => !item.done).length
+    : 0;
 
   // 真实光标位置：从活动编辑器能力读取，通过 selectionchange/keyup 订阅刷新
   const [cursor, setCursor] = useState<CursorPosition | null>(null);
@@ -305,6 +310,20 @@ export function StatusBar() {
 
       {/* 任务中心入口（未完成数量；有逾期时变红并提示） */}
       <div style={dividerStyle} />
+
+      {/* 本文待办：Markdown 正文里的 - [ ] 数量，点击进入任务中心 */}
+      {docTaskCount > 0 && (
+        <>
+          <Tooltip content={`本文待办 · ${docTaskCount} 项（点击查看）`} side="top" sideOffset={4}>
+            <div style={{ ...sectionStyle, cursor: 'pointer' }} onClick={() => useTasksStore.getState().setPanelOpen(true)}>
+              <CheckSquare size={12} style={{ marginRight: 4 }} />
+              <span>本文待办 {docTaskCount}</span>
+            </div>
+          </Tooltip>
+          <div style={dividerStyle} />
+        </>
+      )}
+
       <Tooltip
         content={
           overdueTaskCount > 0
