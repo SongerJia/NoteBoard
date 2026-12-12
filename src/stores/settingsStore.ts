@@ -114,6 +114,8 @@ export const DEFAULT_SETTINGS: Settings = {
     showLineEndings: false,
     enableColumnEdit: true,
     codeBlockDefaultExpanded: true,
+    codeBlockLineNumbers: false,
+    codeBlockWrap: false,
     detailsDefaultExpanded: false,
     bitableSubtaskDefaultCollapsed: false,
     mindmapNodeMaxWidth: 280,

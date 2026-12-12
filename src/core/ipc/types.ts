@@ -382,6 +382,10 @@ export interface EditorSettings {
   enableColumnEdit?: boolean;
   // 可视化模式中代码块默认展开（缺省视为 true；仅影响显示，不写入文件）
   codeBlockDefaultExpanded?: boolean;
+  /** Markdown 代码块显示行号（折行/固定高度时自动隐藏） */
+  codeBlockLineNumbers?: boolean;
+  /** Markdown 代码块自动折行 */
+  codeBlockWrap?: boolean;
   // 可视化模式中折叠块 <details> 默认展开（缺省视为 false；源码带 open 属性时始终展开）
   detailsDefaultExpanded?: boolean;
   // 多维表格中子任务默认收起（缺省视为 false，即默认展开；仅影响显示，不写入文件）

@@ -1109,6 +1109,24 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                   />
 
                   <SettingsToggleRow
+                    settingId="codeBlockLineNumbers"
+                    compact
+                    title="代码块显示行号"
+                    description="Markdown 代码块左侧显示行号；开启折行或调整高度后会自动隐藏，避免错位"
+                    checked={settings.editor.codeBlockLineNumbers ?? false}
+                    onChange={(checked) => setEditor({ codeBlockLineNumbers: checked })}
+                  />
+
+                  <SettingsToggleRow
+                    settingId="codeBlockWrap"
+                    compact
+                    title="代码块自动折行"
+                    description="长行在代码块内换行显示，不再横向滚动（与行号互斥）"
+                    checked={settings.editor.codeBlockWrap ?? false}
+                    onChange={(checked) => setEditor({ codeBlockWrap: checked })}
+                  />
+
+                  <SettingsToggleRow
                     settingId="detailsExpanded"
                     compact
                     title="折叠块默认展开"

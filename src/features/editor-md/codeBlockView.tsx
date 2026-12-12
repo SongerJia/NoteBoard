@@ -23,6 +23,9 @@ const LANGUAGES = CODE_LANGUAGES;
 function CodeBlockComponent({ node, editor, getPos, updateAttributes }: NodeViewProps) {
   // 展开/收起只是显示状态，默认值取自设置（默认展开）
   const defaultExpanded = useSettingsStore((s) => s.settings.editor.codeBlockDefaultExpanded ?? true);
+  // 行号/折行：行号在折行与固定高度（内部滚动）时自动隐藏，避免与文本错位
+  const showLineNumbers = useSettingsStore((s) => s.settings.editor.codeBlockLineNumbers ?? false);
+  const codeBlockWrap = useSettingsStore((s) => s.settings.editor.codeBlockWrap ?? false);
   const [expanded, setExpanded] = useCollapsibleState(editor, getPos, node, defaultExpanded);
   const lineCount = node.textContent === '' ? 0 : node.textContent.split('\n').length;
   const [showDropdown, setShowDropdown] = useState(false);
@@ -405,13 +408,40 @@ function CodeBlockComponent({ node, editor, getPos, updateAttributes }: NodeView
       </div>
 
       {/* 代码内容区域（TipTap 可直接输入）；收起时仅隐藏，保持 ProseMirror 内容 DOM 常驻 */}
+      <div style={{ display: expanded ? 'flex' : 'none', alignItems: 'stretch', minWidth: 0 }}>
+        {/* 行号槽：折行或固定高度（内部滚动）时隐藏，避免行号与文本错位 */}
+        {showLineNumbers && !codeBlockWrap && customHeight === null && (
+          <div
+            contentEditable={false}
+            aria-hidden="true"
+            style={{
+              flexShrink: 0,
+              padding: '12px 8px 12px 12px',
+              textAlign: 'right',
+              fontFamily: 'var(--mono-font-family)',
+              fontSize: 'var(--mono-font-size)',
+              lineHeight: 1.5,
+              color: 'var(--editor-text-muted)',
+              userSelect: 'none',
+              borderRight: '1px solid var(--code-block-border-color, var(--editor-border))',
+            }}
+          >
+            {Array.from({ length: Math.max(lineCount, 1) }, (_, index) => (
+              <div key={index}>{index + 1}</div>
+            ))}
+          </div>
+        )}
       <pre
         ref={preRef}
         style={{
+          flex: 1,
+          minWidth: 0,
           display: expanded ? undefined : 'none',
           margin: 0,
           padding: '12px 16px',
-          overflowX: 'auto',
+          overflowX: codeBlockWrap ? 'hidden' : 'auto',
+          whiteSpace: codeBlockWrap ? 'pre-wrap' : 'pre',
+          wordBreak: codeBlockWrap ? 'break-word' : undefined,
           overflowY: customHeight !== null ? 'auto' : undefined,
           height: customHeight ?? undefined,
           borderBottomLeftRadius: 'calc(var(--radius-md) - 1px)',
@@ -425,6 +455,7 @@ function CodeBlockComponent({ node, editor, getPos, updateAttributes }: NodeView
       >
         <NodeViewContent<'code'> as="code" className={`language-${language}`} />
       </pre>
+      </div>
       {expanded && (
         <BlockHeightResizeHandle
           targetRef={preRef}
