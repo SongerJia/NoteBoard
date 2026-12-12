@@ -30,6 +30,12 @@ describe('scoreMatch', () => {
     expect(scoreMatch(save, 'baocundangqianwendang')).toBeGreaterThan(0);
   });
 
+  it('忽略空格差异：输入「新建 Markdown」可命中「新建 Markdown 文档」', () => {
+    const item = { title: '新建 Markdown 文档', keywords: '新建 markdown 文档 create' };
+    expect(scoreMatch(item, '新建 Markdown')).toBeGreaterThan(0);
+    expect(scoreMatch(item, '新建markdown')).toBeGreaterThan(0);
+  });
+
   it('关键词词首命中', () => {
     expect(scoreMatch(save, 'save')).toBeGreaterThan(0);
   });

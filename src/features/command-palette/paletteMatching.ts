@@ -35,8 +35,9 @@ export function scoreMatch(target: MatchTarget, rawQuery: string): number {
   const q = normalize(rawQuery);
   if (!q) return 0;
 
-  const title = target.title.toLowerCase();
-  const subtitle = (target.subtitle ?? '').toLowerCase();
+  // 标题/副标题按「去空白 + 小写」比较：用户输入「新建 Markdown」与标题里空格位置不同也能命中
+  const title = normalize(target.title);
+  const subtitle = normalize(target.subtitle ?? '');
   const words = keywordWords(target.keywords);
 
   if (title === q) return 100;
