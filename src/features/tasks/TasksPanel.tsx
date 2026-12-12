@@ -6,7 +6,10 @@ import { useMemo, useState } from 'react';
 import { CheckSquare, Trash2, ListChecks, Plus, Check, ChevronDown, ChevronRight, CalendarDays } from 'lucide-react';
 import { useTasksStore, isDueToday, isOverdue, type Task, type TaskPriority } from './tasksStore';
 import { useWindowStore } from '../../stores/windowStore';
+import { useDocumentStore } from '../../stores/documentStore';
 import { openSearchResult } from '../localSearch/openResult';
+import { extractDocTasks } from './docTasks';
+import { revealDocTask } from './revealDocTask';
 
 const PRIORITY_LABEL: Record<TaskPriority, string> = { low: '低', normal: '中', high: '高' };
 const PRIORITY_COLOR: Record<TaskPriority, string> = {
@@ -32,6 +35,9 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
 
   const activeDoc = useWindowStore((s) => s.tabs.find((tab) => tab.key === s.activeKey));
   const activePath = activeDoc?.path ?? undefined;
+  const activeKey = useWindowStore((s) => s.activeKey);
+  // 当前文档正文（用于聚合 `- [ ]` 待办）：取 store 镜像，避免每次订阅编辑器内核
+  const activeContent = useDocumentStore((s) => (activeKey ? s.getDocument(activeKey)?.content ?? '' : ''));
 
   const [text, setText] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('normal');
@@ -39,6 +45,20 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
   const [showDone, setShowDone] = useState(false);
 
   const now = useMemo(() => new Date(), [tasks]);
+
+  // 正文里的未完成待办（仅 Markdown 文档）；最多列 50 条，避免超长文档刷屏
+  const docOpenTasks = useMemo(() => {
+    if (!activeKey || activeDoc?.kind !== 'markdown') return [];
+    return extractDocTasks(activeContent).filter((item) => !item.done).slice(0, 50);
+  }, [activeKey, activeDoc?.kind, activeContent]);
+
+  const jumpToDocTask = (line: number, text: string) => {
+    if (!activeKey) return;
+    onClose();
+    const ok = revealDocTask(activeKey, line, text);
+    // 编辑器可能处于懒加载/模式切换中，稍后再试一次
+    if (!ok) window.setTimeout(() => revealDocTask(activeKey, line, text), 260);
+  };
 
   const { openTasks, doneTasks, overdueCount, todayCount } = useMemo(() => {
     const open = tasks.filter((t) => !t.done);
@@ -167,6 +187,50 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
               添加
             </button>
           </div>
+
+          {/* 正文里的待办（`- [ ]`）：只读聚合 + 点击定位 */}
+          {docOpenTasks.length > 0 && (
+            <>
+              <div style={{ marginTop: 4, fontSize: 12, fontWeight: 600, color: 'var(--editor-text-secondary)' }}>
+                本文待办 · {docOpenTasks.length}
+              </div>
+              {docOpenTasks.map((item, index) => (
+                <button
+                  key={`${item.line}-${index}`}
+                  type="button"
+                  onClick={() => jumpToDocTask(item.line, item.text)}
+                  title="定位到正文中的这一行"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '7px 8px',
+                    paddingLeft: 8 + Math.min(item.indent, 12),
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--editor-bg)',
+                    border: '1px solid var(--editor-border)',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    width: '100%',
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 12,
+                      height: 12,
+                      borderRadius: 3,
+                      border: '1px solid var(--editor-border)',
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'var(--editor-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {item.text}
+                  </span>
+                  <span style={{ fontSize: 10, color: 'var(--editor-text-muted)', flexShrink: 0 }}>L{item.line}</span>
+                </button>
+              ))}
+            </>
+          )}
 
           {tasks.length === 0 && (
             <div style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>还没有任务，输入文字回车即可添加。</div>
