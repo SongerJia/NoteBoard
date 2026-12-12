@@ -21,6 +21,7 @@ import {
   CheckSquare,
   Save,
   ArrowLeftRight,
+  History,
 } from 'lucide-react';
 import * as ipc from '../../core/ipc/commands';
 import type { LocalSearchNameHit } from '../../core/ipc/types';
@@ -39,6 +40,7 @@ import { saveDocument } from '../editor-code/orchestration/saveDocument';
 import { loadRecentDocs, type RecentDoc } from '../recent/recentDocs';
 import { useCommandPaletteStore } from './commandPaletteStore';
 import { getAllThemes } from '../../core/theme/themes';
+import { reopenLastClosedTab } from '../session/reopenClosedTab';
 import { rankByQuery } from './paletteMatching';
 import { loadRecentCommandIds, pushRecentCommandId } from './paletteRecents';
 
@@ -102,6 +104,18 @@ function buildActions(): PaletteItem[] {
       run: () => {
         const cur = useWindowStore.getState().activeKey;
         if (cur) useWindowStore.getState().requestCloseTab(cur);
+      },
+    },
+{
+      id: 'reopen-closed',
+      group: '文档',
+      title: '重开最近关闭的标签页',
+      icon: History,
+      keywords: '重开 恢复 关闭 tab reopen restore',
+      shortcut: 'Ctrl+Shift+T',
+      source: 'action',
+      run: () => {
+        void reopenLastClosedTab();
       },
     },
     {

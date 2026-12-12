@@ -41,6 +41,7 @@ import { getEditorCapabilities } from '../core/editor/editorRegistry';
 import { registerShortcut } from '../core/shortcuts';
 import { emit } from '../core/emitter';
 import { saveDocument } from '../features/editor-code/orchestration/saveDocument';
+import { reopenLastClosedTab } from '../features/session/reopenClosedTab';
 import {
   openFileDialog,
   openFolderDialog,
@@ -316,6 +317,16 @@ export function AppShell(_props: { children?: React.ReactNode }) {
       description: '关闭当前标签页',
     });
 
+    // Ctrl+Shift+T 重开最近关闭的标签页
+    const unregReopenTab = registerShortcut({
+      key: 'Ctrl+Shift+T',
+      action: () => {
+        void reopenLastClosedTab();
+      },
+      scope: 'global',
+      description: '重开最近关闭的标签页',
+    });
+
     // Ctrl+/ 切换 Markdown 可视化 / 源码模式：全局只注册一次，按活动标签分发
     // （非 Markdown 标签没有该事件的监听者，按下无副作用）
     const unregToggleMdMode = registerShortcut({
@@ -419,6 +430,7 @@ export function AppShell(_props: { children?: React.ReactNode }) {
       unregCtrlH();
       unregCtrlR();
       unregCtrlW();
+      unregReopenTab();
       unregToggleMdMode();
       unregExpandShiftAltF();
       unregExpandCtrlAltL();

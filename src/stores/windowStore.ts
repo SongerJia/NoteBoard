@@ -62,9 +62,20 @@ export interface Tab {
   lazyStagedPath?: string | null;
 }
 
+/** 最近关闭的标签页（仅内存，用于 Ctrl+Shift+T 重开） */
+export interface ClosedTabInfo {
+  path: string;
+  displayName: string;
+  kind: DocumentKind;
+  language: string;
+  viewMode: 'visual' | 'source' | null;
+}
+
 interface WindowStore {
   tabs: Tab[];
   activeKey: string | null;
+  /** 最近关闭的标签页栈（新→旧，最多 20 条；仅记录带路径的真实文档） */
+  closedTabs: ClosedTabInfo[];
 
   // ── 查询 ──
   activeTab: () => Tab | null;
@@ -88,6 +99,8 @@ interface WindowStore {
   renameTabsDirectory: (oldDir: string, newDir: string) => void;
   // ── 安全关闭拦截操作（若含未保存修改则弹窗确认） ──
   requestCloseTab: (key: string) => void;
+  /** 弹出最近关闭的标签页（供 Ctrl+Shift+T 重开） */
+  popClosedTab: () => ClosedTabInfo | null;
   requestCloseOther: (key: string) => void;
   requestCloseLeft: (key: string) => void;
   requestCloseRight: (key: string) => void;
@@ -219,6 +232,7 @@ function resolveActiveKeyAfterClose(tabs: Tab[], activeKey: string | null, closi
 export const useWindowStore = create<WindowStore>((set, get) => ({
   tabs: [],
   activeKey: null,
+  closedTabs: [],
   isWindowClosing: false,
   pendingCloseKeys: [],
 
@@ -243,6 +257,23 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
   },
 
   closeTab: (key) => {
+    const target = get().tabs.find((t) => t.key === key);
+    // 记录最近关闭（仅带路径的真实文档；工具视图/未命名文档不参与重开，避免重开后内容丢失）
+    const closedPath = target?.path ?? null;
+    if (target && closedPath && !target.toolKind) {
+      set((state) => ({
+        closedTabs: [
+          {
+            path: closedPath,
+            displayName: target.displayName,
+            kind: target.kind,
+            language: target.language,
+            viewMode: target.viewMode,
+          },
+          ...state.closedTabs.filter((c) => c.path !== closedPath),
+        ].slice(0, 20),
+      }));
+    }
     set((state) => {
       const idx = state.tabs.findIndex((t) => t.key === key);
       if (idx < 0) return {};
@@ -309,6 +340,13 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
   },
 
   // ── 安全关闭拦截操作（若含未保存修改则弹窗确认） ──
+
+  popClosedTab: () => {
+    const [first, ...rest] = get().closedTabs;
+    if (!first) return null;
+    set({ closedTabs: rest });
+    return first;
+  },
 
   requestCloseTab: (key) => {
     const { tabs, closeTab } = get();
