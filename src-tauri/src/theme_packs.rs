@@ -30,6 +30,11 @@ const BUNDLED_PACK_DIRECTORIES: &[(&str, &[(&str, &str)])] = &[
             ("indigo.nbtheme.json", include_str!("../../examples/theme-packs/indigo.nbtheme.json")),
             ("morandi.nbtheme.json", include_str!("../../examples/theme-packs/morandi.nbtheme.json")),
             ("editorial.nbtheme.json", include_str!("../../examples/theme-packs/editorial.nbtheme.json")),
+            ("bamboo-shadow.nbtheme.json", include_str!("../../examples/theme-packs/bamboo-shadow.nbtheme.json")),
+            ("dai-blue.nbtheme.json", include_str!("../../examples/theme-packs/dai-blue.nbtheme.json")),
+            ("ink-wash.nbtheme.json", include_str!("../../examples/theme-packs/ink-wash.nbtheme.json")),
+            ("moon-white.nbtheme.json", include_str!("../../examples/theme-packs/moon-white.nbtheme.json")),
+            ("pine-smoke.nbtheme.json", include_str!("../../examples/theme-packs/pine-smoke.nbtheme.json")),
         ],
     ),
     (
