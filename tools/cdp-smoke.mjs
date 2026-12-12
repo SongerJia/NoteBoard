@@ -175,6 +175,33 @@ check('命令面板含保存命令（带快捷键提示）', saveText.includes('
 const welcomeText = await evaluate(`document.body.innerText.slice(0, 200)`);
 check('欢迎页已渲染', welcomeText.length > 0, welcomeText.replace(/\s+/g, ' ').slice(0, 100));
 
+// 8) F1 打开快捷键速查（数据来自运行时注册表）
+async function pressF1() {
+  const base = { code: 'F1', key: 'F1', windowsVirtualKeyCode: 112, nativeVirtualKeyCode: 112 };
+  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+}
+await pressF1();
+await sleep(400);
+let cheatOpen = await evaluate(`!!document.querySelector('[aria-label="快捷键速查"]')`);
+if (!cheatOpen) {
+  await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'F1',code:'F1',bubbles:true}))`);
+  await sleep(400);
+  cheatOpen = await evaluate(`!!document.querySelector('[aria-label="快捷键速查"]')`);
+}
+check('F1 打开快捷键速查', cheatOpen === true);
+if (cheatOpen) {
+  const cheatText = await evaluate(`document.querySelector('[aria-label="快捷键速查"]')?.innerText ?? ''`);
+  check('速查浮层列出分组与按键', cheatText.includes('全局') && cheatText.length > 20, cheatText.slice(0, 100).replace(/\s+/g, ' '));
+  await pressEscape();
+  await sleep(300);
+  check('Esc 关闭速查浮层', (await evaluate(`!document.querySelector('[aria-label="快捷键速查"]')`)) === true);
+}
+
+// 9) 新增命令可检索（文档属性）
+const propsText = await paletteTextFor('属性');
+check('命令面板含「文档属性」', propsText.includes('文档属性'), propsText.slice(0, 100).replace(/\s+/g, ' '));
+
 check('运行期无未捕获异常', exceptions.length === 0, exceptions.slice(0, 2).join(' | '));
 
 const failed = results.filter((r) => !r.ok);
