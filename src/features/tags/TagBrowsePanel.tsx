@@ -4,7 +4,11 @@
 import { useMemo, useState } from 'react';
 import { Tag as TagIcon, X, FileText } from 'lucide-react';
 import { useTagsStore, type Tag } from './tagsStore';
+import { useWindowStore } from '../../stores/windowStore';
 import { openDocument } from '../editor-code/orchestration/openDocument';
+
+/** 虚拟标签：列出已知但没有标签的文档 */
+const UNTAGGED_ID = '__untagged__';
 
 function splitNameDir(path: string): { name: string; dir: string } {
   const normalized = path.replace(/[\\/]/g, '/');
@@ -19,6 +23,7 @@ export function TagBrowsePanel({ isOpen, onClose }: { isOpen: boolean; onClose: 
   const tags = useTagsStore((s) => s.tags);
   const docTags = useTagsStore((s) => s.docTags);
   const setDocTags = useTagsStore((s) => s.setDocTags);
+  const tabs = useWindowStore((s) => s.tabs);
   const [selectedTagId, setSelectedTagId] = useState<string | null>(null);
   const [showDirs, setShowDirs] = useState(true);
 
@@ -42,15 +47,34 @@ export function TagBrowsePanel({ isOpen, onClose }: { isOpen: boolean; onClose: 
     return map;
   }, [docsByTag]);
 
+  // 「未打标签」：已知文档（本地标签记录 + 当前打开的标签页）里没有任何标签的
+  const untaggedDocs = useMemo(() => {
+    const known = new Set<string>(Object.keys(docTags));
+    for (const tab of tabs) {
+      if (tab.path) known.add(tab.path);
+    }
+    const list = [...known].filter((path) => (docTags[path]?.length ?? 0) === 0);
+    list.sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+    return list;
+  }, [docTags, tabs]);
+
   if (!isOpen) return null;
 
   // 选中的标签不存在时（如刚被删除）回退到第一个有文档的标签
   const activeTagId =
-    selectedTagId && countByTag.has(selectedTagId)
-      ? selectedTagId
-      : (countByTag.size > 0 ? [...countByTag.keys()][0] : null);
-  const activeTag: Tag | undefined = tags.find((t) => t.id === activeTagId);
-  const activeDocs = activeTagId ? docsByTag.get(activeTagId) ?? [] : [];
+    selectedTagId === UNTAGGED_ID
+      ? UNTAGGED_ID
+      : selectedTagId && countByTag.has(selectedTagId)
+        ? selectedTagId
+        : (countByTag.size > 0 ? [...countByTag.keys()][0] : null);
+  const activeTag: Tag | undefined = activeTagId === UNTAGGED_ID
+    ? { id: UNTAGGED_ID, name: '未打标签', color: 'var(--editor-text-muted)' }
+    : tags.find((t) => t.id === activeTagId);
+  const activeDocs = activeTagId === UNTAGGED_ID
+    ? untaggedDocs
+    : activeTagId
+      ? docsByTag.get(activeTagId) ?? []
+      : [];
 
   return (
     <div
@@ -123,6 +147,30 @@ export function TagBrowsePanel({ isOpen, onClose }: { isOpen: boolean; onClose: 
               <div style={{ padding: '12px 8px', fontSize: 12, color: 'var(--editor-text-muted)' }}>
                 还没有标签，先在「管理标签」中创建。
               </div>
+            )}
+            {tags.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedTagId(UNTAGGED_ID)}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '7px 8px',
+                  borderRadius: 'var(--radius-sm)',
+                  border: activeTagId === UNTAGGED_ID ? '1px dashed var(--editor-text-muted)' : '1px solid transparent',
+                  background: activeTagId === UNTAGGED_ID ? 'var(--toolbar-hover)' : 'transparent',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                }}
+              >
+                <span style={{ width: 10, height: 10, borderRadius: 3, border: '1px dashed var(--editor-text-muted)', flexShrink: 0 }} />
+                <span style={{ flex: 1, minWidth: 0, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  未打标签
+                </span>
+                <span style={{ fontSize: 10, color: 'var(--editor-text-muted)', flexShrink: 0 }}>{untaggedDocs.length}</span>
+              </button>
             )}
             {tags.map((tag) => {
               const count = countByTag.get(tag.id) ?? 0;
@@ -224,7 +272,8 @@ export function TagBrowsePanel({ isOpen, onClose }: { isOpen: boolean; onClose: 
                               </span>
                             )}
                           </button>
-                          {/* 行内移除当前标签 */}
+{/* 行内移除当前标签（「未打标签」视图无标签可移除） */}
+                          {activeTagId !== UNTAGGED_ID && (
                           <button
                             type="button"
                             onClick={() => {
@@ -243,12 +292,13 @@ export function TagBrowsePanel({ isOpen, onClose }: { isOpen: boolean; onClose: 
                               flexShrink: 0,
                               display: 'inline-flex',
                               alignItems: 'center',
-                              gap: 3,
+                              gap: 4,
                             }}
                           >
                             <X size={10} />
                             {activeTag.name}
                           </button>
+                          )}
                         </div>
                       );
                     })
