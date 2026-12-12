@@ -111,14 +111,17 @@ export function AppShell(_props: { children?: React.ReactNode }) {
     outlineWidth,
     statusBarVisible,
     boardPresentationMode,
-    readingMode,
+readingMode,
     compactMode,
+    focusMode,
+    typewriterMode,
     toggleExplorer,
     toggleOutline,
   } = useLayoutStore(useShallow((s) => ({
     explorerVisible: s.explorerVisible, explorerWidth: s.explorerWidth,
     outlineVisible: s.outlineVisible, outlineWidth: s.outlineWidth, statusBarVisible: s.statusBarVisible,
     boardPresentationMode: s.boardPresentationMode, readingMode: s.readingMode, compactMode: s.compactMode,
+    focusMode: s.focusMode, typewriterMode: s.typewriterMode,
     toggleExplorer: s.toggleExplorer, toggleOutline: s.toggleOutline,
   })));
 
@@ -147,6 +150,30 @@ export function AppShell(_props: { children?: React.ReactNode }) {
   // 沉浸阅读同样接管外壳：隐藏标题栏、侧栏、操作栏与状态栏
   const isReadingMode = readingMode && supportsReadingMode(activeTab);
   const isShellHidden = isBoardPresentationMode || isReadingMode;
+  // 专注写作：仅在有活动文档时生效；隐藏侧栏/工具栏/状态栏，保留标题栏与标签页
+  const focusActive = focusMode && !!activeTab && !isShellHidden;
+
+  // 专注模式：状态写到根节点（便于样式扩展），退出时清理
+  useEffect(() => {
+    document.documentElement.dataset.focusMode = focusActive ? 'on' : 'off';
+    return () => {
+      delete document.documentElement.dataset.focusMode;
+    };
+  }, [focusActive]);
+
+  // 打字机滚动：仅专注模式启用，退出即卸载监听
+  useEffect(() => {
+    if (!focusActive || !typewriterMode) return;
+    let detach: (() => void) | null = null;
+    let cancelled = false;
+    void import('../features/editor-md/typewriterScroll').then((m) => {
+      if (!cancelled) detach = m.attachTypewriterScroll();
+    });
+    return () => {
+      cancelled = true;
+      detach?.();
+    };
+  }, [focusActive, typewriterMode]);
   // 任务到期提醒：启动后一次性提示（每天一次），动态加载避免把任务逻辑放进壳
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -158,7 +185,7 @@ export function AppShell(_props: { children?: React.ReactNode }) {
   // 网页只读共享：隐藏格式操作栏，避免通过工具栏命令改动无法保存的正文
   const sharedReadonlyActive = useSharedReadonly(activeTab?.key ?? '');
   // 极窄模式只保留编辑区：侧栏与大纲按渲染条件隐藏，不改写各自的可见性记忆
-  const showSidePanels = !isShellHidden && !compactMode;
+  const showSidePanels = !isShellHidden && !compactMode && !focusActive;
   // 当前实际挂载的侧栏面板
   const hasExplorerPanel = showSidePanels && explorerVisible;
   const hasOutlinePanel = showSidePanels && outlineVisible && showOutline;
@@ -334,6 +361,17 @@ export function AppShell(_props: { children?: React.ReactNode }) {
       description: '打开快捷键速查',
     });
 
+    // F10 切换专注写作模式
+    const unregFocusMode = registerShortcut({
+      key: 'F10',
+      action: () => {
+        const state = useLayoutStore.getState();
+        state.setFocusMode(!state.focusMode);
+      },
+      scope: 'global',
+      description: '切换专注写作模式',
+    });
+
     // Ctrl+Shift+T 重开最近关闭的标签页
     const unregReopenTab = registerShortcut({
       key: 'Ctrl+Shift+T',
@@ -449,6 +487,7 @@ export function AppShell(_props: { children?: React.ReactNode }) {
       unregCtrlW();
       unregReopenTab();
       unregShortcutHelp();
+      unregFocusMode();
       unregToggleMdMode();
       unregExpandShiftAltF();
       unregExpandCtrlAltL();
@@ -589,7 +628,7 @@ export function AppShell(_props: { children?: React.ReactNode }) {
                 }}
               >
                 {/* 顶部操作栏（针对 Markdown 与代码/纯文本格式，支持多级菜单与收起/悬浮恢复） */}
-                {!isShellHidden && tabs.length > 0 && activeTab && !sharedReadonlyActive && (
+                {!isShellHidden && !focusActive && tabs.length > 0 && activeTab && !sharedReadonlyActive && (
                   <EditorToolbar
                     activeTab={activeTab}
                     activeEditor={activeEditor}
@@ -673,8 +712,32 @@ export function AppShell(_props: { children?: React.ReactNode }) {
         </Group>
       </div>
 
+{/* 专注写作退出提示 */}
+      {focusActive && (
+        <button
+          type="button"
+          onClick={() => useLayoutStore.getState().setFocusMode(false)}
+          style={{
+            position: 'fixed',
+            right: 16,
+            bottom: 16,
+            zIndex: 9000,
+            padding: '4px 10px',
+            borderRadius: 999,
+            border: '1px solid var(--editor-border)',
+            background: 'var(--editor-surface)',
+            color: 'var(--editor-text-muted)',
+            fontSize: 11,
+            boxShadow: 'var(--shadow-sm)',
+            cursor: 'pointer',
+          }}
+        >
+          专注写作{typewriterMode ? ' · 打字机' : ''} · F10 退出
+        </button>
+      )}
+
       {/* 状态栏 */}
-      {!isShellHidden && statusBarVisible && <StatusBar key="app-statusbar" />}
+      {!isShellHidden && !focusActive && statusBarVisible && <StatusBar key="app-statusbar" />}
       <UnsavedGuardDialog
         dirtyTabs={dirtyPendingTabs}
         visible={dirtyPendingTabs.length > 0}

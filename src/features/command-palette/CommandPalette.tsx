@@ -25,6 +25,8 @@ History,
   Download,
   FileDown,
   FileCode2,
+  Focus,
+  MoveVertical,
   Info,
   Keyboard,
   ListTree,
@@ -161,6 +163,32 @@ function buildActions(): PaletteItem[] {
         } else {
           showToast(`已插入目录（${count} 个标题）`, 'success');
         }
+      },
+    },
+    {
+      id: 'toggle-focus-mode',
+      group: '文档',
+      title: '切换专注写作模式',
+      icon: Focus,
+      keywords: '专注 focus 沉浸 写作 全屏',
+      shortcut: 'F10',
+      source: 'action',
+      run: () => {
+        const state = useLayoutStore.getState();
+        state.setFocusMode(!state.focusMode);
+      },
+    },
+    {
+      id: 'toggle-typewriter',
+      group: '文档',
+      title: '切换打字机滚动（专注模式）',
+      icon: MoveVertical,
+      keywords: '打字机 typewriter 光标 居中 滚动',
+      source: 'action',
+      run: () => {
+        const state = useLayoutStore.getState();
+        state.setTypewriterMode(!state.typewriterMode);
+        if (!state.focusMode) state.setFocusMode(true);
       },
     },
     {

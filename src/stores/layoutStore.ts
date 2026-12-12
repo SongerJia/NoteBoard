@@ -32,6 +32,10 @@ interface LayoutStore {
   readingMode: boolean;
   /** 当前窗口是否处于极窄模式；每个窗口独立，仅为临时 UI 状态，不参与布局持久化 */
   compactMode: boolean;
+  /** 专注写作模式：隐藏侧栏/工具栏/状态栏，仅保留编辑区（会话级，不持久化） */
+  focusMode: boolean;
+  /** 打字机滚动：专注模式下让光标保持在视口垂直中部（会话级） */
+  typewriterMode: boolean;
   /** 极窄模式下当前窗口是否置顶；退出极窄模式时自动取消 */
   windowPinned: boolean;
   /** 极窄模式下当前窗口是否开启自动贴边 */
@@ -62,6 +66,8 @@ interface LayoutStore {
   setBoardPresentationMode: (enabled: boolean) => void;
   setReadingMode: (enabled: boolean) => void;
   setCompactMode: (enabled: boolean) => void;
+  setFocusMode: (enabled: boolean) => void;
+  setTypewriterMode: (enabled: boolean) => void;
   setWindowPinned: (pinned: boolean) => void;
   setEdgeDockEnabled: (enabled: boolean) => void;
   setDockedEdge: (edge: LayoutStore['dockedEdge']) => void;
@@ -101,6 +107,8 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
   boardPresentationMode: false,
   readingMode: false,
   compactMode: false,
+  focusMode: false,
+  typewriterMode: false,
   windowPinned: false,
   edgeDockEnabled: false,
   dockedEdge: null,
@@ -127,6 +135,8 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
   setBoardPresentationMode: (enabled) => set({ boardPresentationMode: enabled }),
   setReadingMode: (enabled) => set({ readingMode: enabled }),
   setCompactMode: (enabled) => set({ compactMode: enabled }),
+  setFocusMode: (enabled) => set({ focusMode: enabled }),
+  setTypewriterMode: (enabled) => set({ typewriterMode: enabled }),
   setWindowPinned: (pinned) => set({ windowPinned: pinned }),
   setEdgeDockEnabled: (enabled) => set({ edgeDockEnabled: enabled }),
   setDockedEdge: (edge) => set({ dockedEdge: edge }),
