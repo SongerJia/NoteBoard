@@ -3,7 +3,7 @@
 // 页名与搜索索引见 settingsSearchIndex.ts；详见 docs/06-主题与设计规范.md 及 docs/07-UI布局与交互规范.md
 
 import { useState, useEffect, useRef } from 'react';
-import { X, Palette, Type, Keyboard, Info, Check, FileText, FileCode, Folder, LayoutTemplate, RefreshCw, ExternalLink, Save, Cloud, ChevronRight, Monitor, History, PanelTop, PanelLeft, UserRound, Users, Globe, RotateCcw, Search, RotateCw, Home, FoldHorizontal, Table as TableIcon, type LucideIcon } from 'lucide-react';
+import { X, Palette, Type, Keyboard, Info, FileText, FileCode, Folder, LayoutTemplate, RefreshCw, ExternalLink, Save, Cloud, ChevronRight, Monitor, History, PanelTop, PanelLeft, UserRound, Users, Globe, RotateCcw, Search, RotateCw, Home, FoldHorizontal, Table as TableIcon, type LucideIcon } from 'lucide-react';
 import { AUTO_SAVE_DELAY_MAX_MS, AUTO_SAVE_DELAY_MIN_MS, DEFAULT_SETTINGS, clampAutoSaveDelayMs, useSettingsStore, useTitleBarButtons } from '../../stores/settingsStore';
 import { ConfirmDialog } from '../../features/sync/SyncControls';
 import { ThemeSection } from '../../features/theme-packs/ThemeSection';
@@ -86,7 +86,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   }, [isOpen, settingsTarget]);
   // 关闭后清除一次性定位，普通设置入口沿用上次查看的栏目。
   useEffect(() => { if (!isOpen && settingsTarget) useLayoutStore.setState({settingsTarget:null}); }, [isOpen, settingsTarget]);
-  const { settings, resolvedTheme, setThemeMode, setTypography, setEditor, setFile, setLayout, setSystem } = useSettingsStore();
+  const { settings, setTypography, setEditor, setFile, setLayout, setSystem } = useSettingsStore();
   const titleBarButtons = useTitleBarButtons();
 
   // 使用全局更新状态 Store
@@ -200,8 +200,6 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
       onClick={() => { setSearchQuery(''); setActiveTab(tab); }}
     />
   );
-
-  const currentThemeMode = settings.appearance.themeMode;
 
   return (
     <div

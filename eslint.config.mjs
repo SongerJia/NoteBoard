@@ -42,7 +42,7 @@ export default [
   {
     // 插件测试在 Node 中通过 jsdom 提供浏览器接口，同时保留脚本的 Node 全局声明。
     files: ['plugins/test/**/*.test.mjs'],
-    languageOptions: { globals: globals.browser },
+    languageOptions: { globals: { ...globals.browser, ...globals.node } },
   },
   {
     // TypeScript 由 typescript-eslint 解析器处理，启用其不依赖类型信息的推荐规则。

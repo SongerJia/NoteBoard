@@ -55,8 +55,6 @@ const NUMBER_KEYS = new Set([
   'uiFontSize',
 ]);
 
-const CONTENT_WIDTH_VALUES = ['wide', 'standard', 'full'];
-
 /** 代码高亮方案：代码块、编辑器、diff 相关 token */
 const HIGHLIGHT_KEYS = new Set([
   '--code-inline-bg',

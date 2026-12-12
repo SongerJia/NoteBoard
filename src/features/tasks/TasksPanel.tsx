@@ -12,7 +12,6 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
   const removeTask = useTasksStore((s) => s.removeTask);
   const clearDone = useTasksStore((s) => s.clearDone);
 
-  const activeKey = useWindowStore((s) => s.activeKey);
   const activeDoc = useWindowStore((s) => s.tabs.find((tab) => tab.key === s.activeKey));
   const activePath = activeDoc?.path ?? undefined;
   const [text, setText] = useState('');
