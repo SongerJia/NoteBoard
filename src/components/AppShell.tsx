@@ -147,6 +147,14 @@ export function AppShell(_props: { children?: React.ReactNode }) {
   // 沉浸阅读同样接管外壳：隐藏标题栏、侧栏、操作栏与状态栏
   const isReadingMode = readingMode && supportsReadingMode(activeTab);
   const isShellHidden = isBoardPresentationMode || isReadingMode;
+  // 任务到期提醒：启动后一次性提示（每天一次），动态加载避免把任务逻辑放进壳
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void import('../features/tasks/dueReminder').then((m) => m.maybeShowDueReminder());
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   // 网页只读共享：隐藏格式操作栏，避免通过工具栏命令改动无法保存的正文
   const sharedReadonlyActive = useSharedReadonly(activeTab?.key ?? '');
   // 极窄模式只保留编辑区：侧栏与大纲按渲染条件隐藏，不改写各自的可见性记忆
