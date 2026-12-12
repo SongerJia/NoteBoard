@@ -5,13 +5,8 @@ import React, { useCallback, useState } from 'react';
 import type { Editor } from '@tiptap/core';
 import { Download, FileDown, FileText, Loader2 } from 'lucide-react';
 import type { Tab } from '../../stores/windowStore';
-import { showToast } from '../../stores/toastStore';
-import { showExportError, showExportSuccess } from '../../stores/exportResultStore';
-import { getMdTipTapEditor } from '../editor-md/editorInstances';
-import { defaultPdfPath, exportMarkdownPdf } from '../export/markdownPdfExport';
-import { exportNoteArchive } from '../noteTransfer/noteArchiveExportFlow';
+import { exportMarkdownPdfForTab, exportNoteArchiveForTab } from '../export/markdownExportActions';
 import { ToolbarButton, ToolbarDropdown, ToolbarDropdownItem } from './ToolbarComponents';
-import { useExplorerStore } from '../explorer/explorerStore';
 
 interface MarkdownExportMenuProps {
   tab: Tab;
@@ -28,31 +23,20 @@ export function MarkdownExportMenu({ tab, editor: propEditor }: MarkdownExportMe
     if (exporting) return;
     setExporting(true);
     try {
-      await exportNoteArchive({ kind: 'note', key: tab.key, path: tab.path, displayName: tab.displayName, workspace: useExplorerStore.getState().root });
+      await exportNoteArchiveForTab(tab);
     } finally { setExporting(false); }
   };
 
   const handleExportPdf = useCallback(async () => {
     setOpen(false);
     if (exporting) return;
-
-    // 导出依赖可视化模式已渲染的正文 DOM
-    const editor = propEditor || getMdTipTapEditor(tab.key) || null;
-    if (tab.viewMode === 'source' || !editor || editor.isDestroyed) {
-      showToast('请切换到可视化模式后导出 PDF', 'info');
-      return;
-    }
-
     setExporting(true);
     try {
-      const saved = await exportMarkdownPdf(editor, { defaultPath: defaultPdfPath(tab.displayName, tab.path) });
-      if (saved) showExportSuccess(saved, '已导出 PDF');
-    } catch (error) {
-      showExportError(error, '导出 PDF 失败');
+      await exportMarkdownPdfForTab(tab, propEditor);
     } finally {
       setExporting(false);
     }
-  }, [exporting, propEditor, tab.displayName, tab.key, tab.path, tab.viewMode]);
+  }, [exporting, propEditor, tab]);
 
   return (
     <ToolbarDropdown

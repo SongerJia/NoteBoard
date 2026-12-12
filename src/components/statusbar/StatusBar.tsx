@@ -45,6 +45,32 @@ export function StatusBar() {
     };
   }, [activeKey, compactMode]);
 
+  // 选中字数：仅显示非空白字符数；防抖避免大文档全选时反复取样
+  const [selectionChars, setSelectionChars] = useState(0);
+  useEffect(() => {
+    if (!activeKey) {
+      setSelectionChars(0);
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const readSelection = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        const caps = getEditorCapabilities(activeKey);
+        const text = caps?.getSelectedText?.() ?? '';
+        setSelectionChars(text ? text.replace(/\s/g, '').length : 0);
+      }, 120);
+    };
+    readSelection();
+    document.addEventListener('selectionchange', readSelection);
+    document.addEventListener('keyup', readSelection);
+    return () => {
+      if (timer) clearTimeout(timer);
+      document.removeEventListener('selectionchange', readSelection);
+      document.removeEventListener('keyup', readSelection);
+    };
+  }, [activeKey]);
+
   // 实时内容统计：优先从编辑器内核读取（不受 store 防抖镜像滞后影响），
   // 无编辑器能力时回退到 store 镜像
   const [stats, setStats] = useState<ContentStats | null>(null);
@@ -174,11 +200,14 @@ export function StatusBar() {
         </>
       )}
 
-      {/* 字数/行数：优先实时统计，无编辑器时回退 store 镜像 */}
+{/* 字数/行数：优先实时统计，无编辑器时回退 store 镜像；有选区时额外显示选中字数 */}
       <div style={sectionStyle}>
         <span>
           {(stats?.charCount ?? (doc.content?.replace(/\s/g, "").length ?? 0)).toLocaleString()} 字
           {!compactMode && <> · {(stats?.lineCount ?? (doc.content?.split('\n').length ?? 0)).toLocaleString()} 行</>}
+          {selectionChars > 0 && (
+            <span style={{ color: 'var(--accent-strong)' }}> · 已选 {selectionChars.toLocaleString()} 字</span>
+          )}
         </span>
       </div>
       <div style={dividerStyle} />

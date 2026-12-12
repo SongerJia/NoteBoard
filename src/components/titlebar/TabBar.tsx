@@ -51,6 +51,7 @@ import { useExplorerStore } from '../../features/explorer/explorerStore';
 import { useFavoritesStore } from '../../features/favorites/favoritesStore';
 import { findFavoriteByPath } from '../../features/favorites/favoritesUtils';
 import { moveToNewWindow } from '../../features/window/windowManager';
+import { reopenLastClosedTab } from '../../features/session/reopenClosedTab';
 import { openVersionHistory } from '../../features/versionHistory/versionHistoryStore';
 import { saveDocument, saveAs } from '../../features/editor-code/orchestration/saveDocument';
 import {
@@ -481,6 +482,60 @@ function TabItem({ tab, isActive, onActivate, onClose, nativeDragging, arriving 
             <Trash2 size={13} />
             <span>关闭全部</span>
           </button>
+
+          {/* 误关救援与文件定位 */}
+          <div style={{ height: 1, background: 'var(--editor-border)', margin: '4px 0' }} />
+
+          <button
+            type="button"
+            style={getMenuItemStyle(false)}
+            onClick={() => {
+              setMenuPos(null);
+              void reopenLastClosedTab();
+            }}
+            onMouseEnter={handleMenuItemMouseEnter}
+            onMouseLeave={handleMenuItemMouseLeave}
+            onMouseDown={handleMenuItemMouseDown}
+            onMouseUp={handleMenuItemMouseUp}
+          >
+            <History size={13} />
+            <span>重开最近关闭</span>
+          </button>
+
+          {tab.path && !IS_WEB && (
+            <>
+              <button
+                type="button"
+                style={getMenuItemStyle(false)}
+                onClick={() => {
+                  setMenuPos(null);
+                  if (tab.path) void navigator.clipboard.writeText(tab.path);
+                }}
+                onMouseEnter={handleMenuItemMouseEnter}
+                onMouseLeave={handleMenuItemMouseLeave}
+                onMouseDown={handleMenuItemMouseDown}
+                onMouseUp={handleMenuItemMouseUp}
+              >
+                <Copy size={13} />
+                <span>复制文件路径</span>
+              </button>
+              <button
+                type="button"
+                style={getMenuItemStyle(false)}
+                onClick={() => {
+                  setMenuPos(null);
+                  if (tab.path) void ipc.revealInExplorer(tab.path);
+                }}
+                onMouseEnter={handleMenuItemMouseEnter}
+                onMouseLeave={handleMenuItemMouseLeave}
+                onMouseDown={handleMenuItemMouseDown}
+                onMouseUp={handleMenuItemMouseUp}
+              >
+                <FolderOpen size={13} />
+                <span>在资源管理器中显示</span>
+              </button>
+            </>
+          )}
 
           {/* 桌面所有标签均通过统一迁移入口打开独立窗口。 */}
           {!IS_WEB && !IS_NATIVE_MOBILE && (

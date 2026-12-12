@@ -21,7 +21,9 @@ import {
   CheckSquare,
   Save,
   ArrowLeftRight,
-  History,
+History,
+  Download,
+  FileDown,
 } from 'lucide-react';
 import * as ipc from '../../core/ipc/commands';
 import type { LocalSearchNameHit } from '../../core/ipc/types';
@@ -41,6 +43,7 @@ import { loadRecentDocs, type RecentDoc } from '../recent/recentDocs';
 import { useCommandPaletteStore } from './commandPaletteStore';
 import { getAllThemes } from '../../core/theme/themes';
 import { reopenLastClosedTab } from '../session/reopenClosedTab';
+import { exportMarkdownPdfForTab, exportNoteArchiveForTab } from '../export/markdownExportActions';
 import { rankByQuery } from './paletteMatching';
 import { loadRecentCommandIds, pushRecentCommandId } from './paletteRecents';
 
@@ -129,6 +132,30 @@ function buildActions(): PaletteItem[] {
       run: () => {
         const cur = useWindowStore.getState().activeKey;
         if (cur) emit('toggle-md-view-mode', { key: cur });
+      },
+    },
+{
+      id: 'export-archive',
+      group: '文档',
+      title: '导出当前文档（Markdown 包）',
+      icon: Download,
+      keywords: '导出 打包 markdown zip archive export',
+      source: 'action',
+      run: () => {
+        const tab = useWindowStore.getState().activeTab();
+        if (tab?.kind === 'markdown') void exportNoteArchiveForTab(tab);
+      },
+    },
+    {
+      id: 'export-pdf',
+      group: '文档',
+      title: '导出当前文档为 PDF',
+      icon: FileDown,
+      keywords: '导出 pdf 打印 print',
+      source: 'action',
+      run: () => {
+        const tab = useWindowStore.getState().activeTab();
+        if (tab?.kind === 'markdown') void exportMarkdownPdfForTab(tab);
       },
     },
     {
