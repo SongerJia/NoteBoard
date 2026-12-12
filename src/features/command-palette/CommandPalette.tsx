@@ -1,8 +1,27 @@
-// 命令面板界面：一个入口完成「搜文档 / 新建 / 打开 / 切换主题 / 进设置」
+// 命令面板界面：一个入口完成「搜文档 / 新建 / 打开 / 切换主题 / 进设置 / 执行常用命令」
 // 键盘：↑↓ 选择，Enter 执行，Esc 关闭
+//
+// 体验要点（S23）：
+// 1. 命令支持「首字母 / 全拼 / 字面」三种匹配（本地紧凑拼音表，见 paletteMatching）；
+// 2. 结果按匹配质量排序，命中更准的排前面；
+// 3. 空查询时优先展示「最近使用」的命令；
+// 4. 常用命令直接给快捷键提示，与全局快捷键一致。
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, FileText, FilePlus2, FolderOpen, Palette, Settings, CornerDownLeft, X, Tag, CheckSquare } from 'lucide-react';
+import {
+  Search,
+  FileText,
+  FilePlus2,
+  FolderOpen,
+  Palette,
+  Settings,
+  CornerDownLeft,
+  X,
+  Tag,
+  CheckSquare,
+  Save,
+  ArrowLeftRight,
+} from 'lucide-react';
 import * as ipc from '../../core/ipc/commands';
 import type { LocalSearchNameHit } from '../../core/ipc/types';
 import { openSearchResult } from '../localSearch/openResult';
@@ -12,9 +31,16 @@ import { useLayoutStore } from '../../stores/layoutStore';
 import { useLocalSearchStore } from '../localSearch/localSearchStore';
 import { useTagsStore } from '../tags/tagsStore';
 import { useTasksStore } from '../tasks/tasksStore';
+import { useWindowStore } from '../../stores/windowStore';
+import { useSearchStore } from '../../stores/searchStore';
+import { getEditorCapabilities } from '../../core/editor/editorRegistry';
+import { emit } from '../../core/emitter';
+import { saveDocument } from '../editor-code/orchestration/saveDocument';
 import { loadRecentDocs, type RecentDoc } from '../recent/recentDocs';
 import { useCommandPaletteStore } from './commandPaletteStore';
 import { getAllThemes } from '../../core/theme/themes';
+import { rankByQuery } from './paletteMatching';
+import { loadRecentCommandIds, pushRecentCommandId } from './paletteRecents';
 
 interface PaletteItem {
   id: string;
@@ -23,19 +49,95 @@ interface PaletteItem {
   subtitle?: string;
   icon: typeof FileText;
   keywords: string;
+  /** 右侧展示的快捷键（仅提示，不参与匹配） */
+  shortcut?: string;
+  /** 动作类条目参与「最近使用」记忆 */
+  source?: 'action';
   run: () => void | Promise<void>;
+}
+
+/** 在当前活动文档里打开查找/替换（与 Ctrl+F / Ctrl+H 行为一致） */
+function openInDocumentSearch(mode: 'search' | 'replace'): void {
+  const currentTab = useWindowStore.getState().activeTab();
+  if (!currentTab) return;
+  const capabilities = getEditorCapabilities(currentTab.key);
+  // 画板/思维导图/表格等无文本搜索能力的编辑器不打开搜索栏
+  if (!capabilities?.search) return;
+  const selected = capabilities.getSelectedText();
+  useSearchStore.getState().openSearch(selected.trim() ? selected : undefined, mode);
 }
 
 /** 空查询时展示的固定动作 */
 function buildActions(): PaletteItem[] {
   const setThemeMode = useSettingsStore.getState().setThemeMode;
   return [
-    { id: 'new-markdown', group: '新建', title: '新建 Markdown 文档', subtitle: 'Ctrl+Shift+N 同款入口', icon: FilePlus2, keywords: '新建 markdown 文档 create', run: newMarkdown },
-    { id: 'new-text', group: '新建', title: '新建纯文本文档', icon: FilePlus2, keywords: '新建 文本 txt', run: newText },
-    { id: 'new-board', group: '新建', title: '新建画板', icon: FilePlus2, keywords: '新建 画板 白板 excalidraw', run: newBoard },
-    { id: 'new-mindmap', group: '新建', title: '新建思维导图', icon: FilePlus2, keywords: '新建 脑图 思维导图', run: newMindmap },
-    { id: 'open-file', group: '打开', title: '打开文件…', icon: FolderOpen, keywords: '打开 文件 选择', run: openFileDialog },
-    { id: 'open-folder', group: '打开', title: '打开文件夹…', icon: FolderOpen, keywords: '打开 文件夹 目录', run: openFolderDialog },
+    { id: 'new-markdown', group: '新建', title: '新建 Markdown 文档', icon: FilePlus2, keywords: '新建 markdown 文档 create', source: 'action', run: newMarkdown },
+    { id: 'new-text', group: '新建', title: '新建纯文本文档', icon: FilePlus2, keywords: '新建 文本 txt', source: 'action', run: newText },
+    { id: 'new-board', group: '新建', title: '新建画板', icon: FilePlus2, keywords: '新建 画板 白板 excalidraw', source: 'action', run: newBoard },
+    { id: 'new-mindmap', group: '新建', title: '新建思维导图', icon: FilePlus2, keywords: '新建 脑图 思维导图', source: 'action', run: newMindmap },
+    { id: 'open-file', group: '打开', title: '打开文件…', icon: FolderOpen, keywords: '打开 文件 选择', source: 'action', run: openFileDialog },
+    { id: 'open-folder', group: '打开', title: '打开文件夹…', icon: FolderOpen, keywords: '打开 文件夹 目录', source: 'action', run: openFolderDialog },
+
+    {
+      id: 'save-active',
+      group: '文档',
+      title: '保存当前文档',
+      icon: Save,
+      keywords: '保存 save 写盘',
+      shortcut: 'Ctrl+S',
+      source: 'action',
+      run: () => {
+        const cur = useWindowStore.getState().activeKey;
+        if (cur) void saveDocument(cur);
+      },
+    },
+    {
+      id: 'close-tab',
+      group: '文档',
+      title: '关闭当前标签页',
+      icon: X,
+      keywords: '关闭 标签 tab close',
+      shortcut: 'Ctrl+W',
+      source: 'action',
+      run: () => {
+        const cur = useWindowStore.getState().activeKey;
+        if (cur) useWindowStore.getState().requestCloseTab(cur);
+      },
+    },
+    {
+      id: 'toggle-md-mode',
+      group: '文档',
+      title: '切换 Markdown 可视化 / 源码',
+      icon: ArrowLeftRight,
+      keywords: '切换 视图 模式 源码 可视化 source visual',
+      shortcut: 'Ctrl+/',
+      source: 'action',
+      run: () => {
+        const cur = useWindowStore.getState().activeKey;
+        if (cur) emit('toggle-md-view-mode', { key: cur });
+      },
+    },
+    {
+      id: 'find-in-doc',
+      group: '文档',
+      title: '在当前文档中查找',
+      icon: Search,
+      keywords: '查找 搜索 find search',
+      shortcut: 'Ctrl+F',
+      source: 'action',
+      run: () => openInDocumentSearch('search'),
+    },
+    {
+      id: 'replace-in-doc',
+      group: '文档',
+      title: '在当前文档中替换',
+      icon: Search,
+      keywords: '替换 replace 批量',
+      shortcut: 'Ctrl+H',
+      source: 'action',
+      run: () => openInDocumentSearch('replace'),
+    },
+
     ...getAllThemes().map((meta) => ({
       id: `theme-${meta.id}`,
       group: '主题',
@@ -43,15 +145,16 @@ function buildActions(): PaletteItem[] {
       subtitle: meta.description ?? undefined,
       icon: Palette,
       keywords: `主题 配色 ${meta.displayName} ${meta.id} theme`,
+      source: 'action' as const,
       run: () => {
         void setThemeMode(meta.id);
       },
     })),
-    { id: 'open-settings', group: '设置', title: '打开设置', icon: Settings, keywords: '设置 偏好 外观', run: () => useLayoutStore.getState().setSettingsModalVisible(true) },
-    { id: 'open-local-search', group: '设置', title: '打开本地文件搜索', subtitle: 'Ctrl+Shift+F', icon: Search, keywords: '搜索 文件 全盘', run: () => useLocalSearchStore.getState().setOpen(true) },
-    { id: 'open-tags', group: '组织', title: '管理标签', subtitle: '给文档打标签、整理标签', icon: Tag, keywords: '标签 tag 管理', run: () => useTagsStore.getState().setManagerOpen(true) },
-    { id: 'browse-tags', group: '组织', title: '按标签浏览文档', subtitle: '按标签聚合、点击即打开', icon: Tag, keywords: '标签 tag 浏览 文档', run: () => useTagsStore.getState().setBrowseOpen(true) },
-    { id: 'open-tasks', group: '组织', title: '打开任务中心', icon: CheckSquare, keywords: '任务 待办 todo 清单', run: () => useTasksStore.getState().setPanelOpen(true) },
+    { id: 'open-settings', group: '设置', title: '打开设置', icon: Settings, keywords: '设置 偏好 外观', source: 'action', run: () => useLayoutStore.getState().setSettingsModalVisible(true) },
+    { id: 'open-local-search', group: '设置', title: '打开本地文件搜索', subtitle: '在索引目录中按名称检索', icon: Search, keywords: '搜索 文件 全盘 索引', shortcut: 'Ctrl+Shift+F', source: 'action', run: () => useLocalSearchStore.getState().setOpen(true) },
+    { id: 'open-tags', group: '组织', title: '管理标签', subtitle: '给文档打标签、整理标签', icon: Tag, keywords: '标签 tag 管理', source: 'action', run: () => useTagsStore.getState().setManagerOpen(true) },
+    { id: 'browse-tags', group: '组织', title: '按标签浏览文档', subtitle: '按标签聚合、点击即打开', icon: Tag, keywords: '标签 tag 浏览 文档', source: 'action', run: () => useTagsStore.getState().setBrowseOpen(true) },
+    { id: 'open-tasks', group: '组织', title: '打开任务中心', icon: CheckSquare, keywords: '任务 待办 todo 清单', source: 'action', run: () => useTasksStore.getState().setPanelOpen(true) },
   ];
 }
 
@@ -63,13 +166,15 @@ export function CommandPalette() {
   const [scanning, setScanning] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [recentCommandIds, setRecentCommandIds] = useState<string[]>([]);
 
-  // 打开时聚焦输入框、清空查询
+  // 打开时聚焦输入框、清空查询、读取最近使用
   useEffect(() => {
     if (!open) return;
     setQuery('');
     setDocs([]);
     setActiveIndex(0);
+    setRecentCommandIds(loadRecentCommandIds());
     const timer = window.setTimeout(() => inputRef.current?.focus(), 30);
     return () => window.clearTimeout(timer);
   }, [open]);
@@ -112,6 +217,14 @@ export function CommandPalette() {
   const items = useMemo<PaletteItem[]>(() => {
     const text = query.trim().toLowerCase();
     if (!text) {
+      // 最近使用：仅动作类命令，按 id 还原成条目
+      const byId = new Map(actions.map((item) => [item.id, item]));
+      const recentCommands: PaletteItem[] = recentCommandIds
+        .map((id) => byId.get(id))
+        .filter((item): item is PaletteItem => Boolean(item))
+        .map((item) => ({ ...item, id: `recentcmd-${item.id}`, group: '最近使用' }));
+      const recentIds = new Set(recentCommandIds);
+
       const recentItems: PaletteItem[] = recentDocs.slice(0, 6).map((doc) => ({
         id: `recent-${doc.path}`,
         group: '最近',
@@ -123,12 +236,13 @@ export function CommandPalette() {
           void openSearchResult(doc.path, false);
         },
       }));
-      return [...recentItems, ...actions];
+
+      const restActions = actions.filter((item) => !recentIds.has(item.id));
+      return [...recentCommands, ...recentItems, ...restActions];
     }
 
-    const matchedActions = actions.filter((item) =>
-      `${item.title} ${item.subtitle ?? ''} ${item.keywords}`.toLowerCase().includes(text),
-    );
+    // 命令：按匹配分排序（字面 > 关键词 > 拼音首字母 > 拼音全拼）
+    const rankedActions = rankByQuery(actions, text).map((entry) => entry.item);
 
     const docItems: PaletteItem[] = docs.map((doc) => ({
       id: `doc-${doc.path}`,
@@ -142,8 +256,8 @@ export function CommandPalette() {
       },
     }));
 
-    return [...docItems, ...matchedActions];
-  }, [query, actions, docs, recentDocs]);
+    return [...docItems, ...rankedActions];
+  }, [query, actions, docs, recentDocs, recentCommandIds]);
 
   useEffect(() => {
     if (activeIndex >= items.length) setActiveIndex(Math.max(0, items.length - 1));
@@ -153,6 +267,10 @@ export function CommandPalette() {
     const item = items[index];
     if (!item) return;
     setOpen(false);
+    if (item.source === 'action') {
+      // 最近使用统一记录原始命令 id（渲染用的 recentcmd-* 只是展示副本）
+      pushRecentCommandId(item.id.replace(/^recentcmd-/, ''));
+    }
     void item.run();
   };
 
@@ -213,7 +331,7 @@ export function CommandPalette() {
                 setOpen(false);
               }
             }}
-            placeholder="搜索文档、执行命令…"
+            placeholder="搜索文档、执行命令（支持拼音首字母）…"
             style={{
               flex: 1,
               border: 'none',
@@ -289,6 +407,20 @@ export function CommandPalette() {
                     </div>
                   )}
                 </div>
+                {item.shortcut && (
+                  <span
+                    style={{
+                      fontSize: 10,
+                      padding: '1px 5px',
+                      borderRadius: 4,
+                      border: '1px solid var(--editor-border)',
+                      color: 'var(--editor-text-muted)',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {item.shortcut}
+                  </span>
+                )}
                 <span style={{ fontSize: 10, color: 'var(--editor-text-muted)' }}>{item.group}</span>
                 {active && <CornerDownLeft size={13} color="var(--accent-strong)" />}
               </div>
@@ -309,6 +441,7 @@ export function CommandPalette() {
           <span>↑↓ 选择</span>
           <span>Enter 执行</span>
           <span>Esc 关闭</span>
+          <span style={{ marginLeft: 'auto' }}>支持 dksz / 全拼 / 中文</span>
         </div>
       </div>
     </div>
