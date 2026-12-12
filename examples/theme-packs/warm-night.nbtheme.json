@@ -168,6 +168,16 @@
     "--shadow-lg": "none",
     "--ui-font-family": "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei UI', sans-serif",
     "--content-font-family": "'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'SimSun', serif",
-    "--format-icon-mix": "55%"
+    "--format-icon-mix": "55%",
+    "--code-block-radius": "8px",
+    "--code-block-border-width": "1px",
+    "--code-block-border-color": "#3b3027",
+    "--code-block-header-bg": "#241c16",
+    "--inline-code-radius": "4px",
+    "--blockquote-bar-width": "3px",
+    "--blockquote-bar-color": "#c8a06a",
+    "--table-header-bg": "#241c16",
+    "--link-decoration": "underline",
+    "--hr-color": "#3b3027"
   }
 }

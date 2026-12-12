@@ -616,4 +616,86 @@ function applyStyle(pack, overrides) {
   write('moon-white', moon);
 }
 
-console.log('完成：4 套新增 + 9 套校准');
+
+// ── 6. 版式细节（代码块/引用/表格/链接/分割线）：只给气质明确的主题加 ──
+const LAYOUT_EXTRAS = {
+  terminal: {
+    '--code-block-radius': '0px',
+    '--code-block-border-width': '1px',
+    '--code-block-border-color': '#243038',
+    '--code-block-header-bg': '#0d1416',
+    '--inline-code-radius': '0px',
+    '--blockquote-bar-width': '2px',
+    '--blockquote-bar-color': '#35e6b0',
+    '--table-header-bg': '#0d1416',
+    '--link-decoration': 'underline',
+    '--hr-color': '#243038',
+  },
+  'high-contrast': {
+    '--code-block-radius': '0px',
+    '--code-block-border-width': '2px',
+    '--code-block-border-color': '#8a8a8a',
+    '--code-block-header-bg': '#0b0b0c',
+    '--inline-code-radius': '0px',
+    '--blockquote-bar-width': '4px',
+    '--blockquote-bar-color': '#4ea1ff',
+    '--table-header-bg': '#161618',
+    '--link-decoration': 'underline',
+    '--hr-color': '#8a8a8a',
+  },
+  editorial: {
+    '--code-block-radius': '0px',
+    '--code-block-border-width': '1px',
+    '--code-block-border-color': '#d9d9d9',
+    '--code-block-header-bg': '#ffffff',
+    '--inline-code-radius': '0px',
+    '--blockquote-bar-width': '1px',
+    '--blockquote-bar-color': '#111111',
+    '--table-header-bg': '#ffffff',
+    '--link-decoration': 'underline',
+    '--hr-color': '#111111',
+  },
+  'warm-night': {
+    '--code-block-radius': '8px',
+    '--code-block-border-width': '1px',
+    '--code-block-border-color': '#3b3027',
+    '--code-block-header-bg': '#241c16',
+    '--inline-code-radius': '4px',
+    '--blockquote-bar-width': '3px',
+    '--blockquote-bar-color': '#c8a06a',
+    '--table-header-bg': '#241c16',
+    '--link-decoration': 'underline',
+    '--hr-color': '#3b3027',
+  },
+  azure: {
+    '--code-block-radius': '10px',
+    '--code-block-border-width': '1px',
+    '--code-block-border-color': '#e2e8f0',
+    '--code-block-header-bg': '#eef2f8',
+    '--inline-code-radius': '6px',
+    '--blockquote-bar-width': '3px',
+    '--blockquote-bar-color': '#2563eb',
+    '--table-header-bg': '#eef3f9',
+    '--link-decoration': 'none',
+    '--hr-color': '#e2e8f0',
+  },
+  'zhu-qing': {
+    '--code-block-radius': '2px',
+    '--code-block-border-width': '1px',
+    '--code-block-border-color': '#c9d6cf',
+    '--code-block-header-bg': '#f2f7f4',
+    '--inline-code-radius': '2px',
+    '--blockquote-bar-width': '2px',
+    '--blockquote-bar-color': '#3c6154',
+    '--table-header-bg': '#f2f7f4',
+    '--link-decoration': 'underline',
+    '--hr-color': '#c9d6cf',
+  },
+};
+
+for (const [id, style] of Object.entries(LAYOUT_EXTRAS)) {
+  const pack = read(id);
+  applyStyle(pack, style);
+  write(id, pack);
+}
+console.log('完成：4 套新增 + 9 套校准 + 6 套版式细节');

@@ -168,6 +168,16 @@
     "--shadow-lg": "none",
     "--ui-font-family": "'JetBrains Mono', 'Cascadia Mono', 'Consolas', 'Courier New', monospace",
     "--content-font-family": "'JetBrains Mono', 'Cascadia Mono', 'Consolas', 'Courier New', monospace",
-    "--format-icon-mix": "0%"
+    "--format-icon-mix": "0%",
+    "--code-block-radius": "0px",
+    "--code-block-border-width": "1px",
+    "--code-block-border-color": "#243038",
+    "--code-block-header-bg": "#0d1416",
+    "--inline-code-radius": "0px",
+    "--blockquote-bar-width": "2px",
+    "--blockquote-bar-color": "#35e6b0",
+    "--table-header-bg": "#0d1416",
+    "--link-decoration": "underline",
+    "--hr-color": "#243038"
   }
 }

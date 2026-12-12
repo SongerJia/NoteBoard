@@ -27,11 +27,36 @@ const STYLE_KEYS = new Set([
   '--shadow-md',
   '--shadow-lg',
   '--format-icon-mix',
+  // 代码块 / 行内代码 / 引用 / 表格 / 链接 / 分割线等版式细节
+  '--code-block-radius',
+  '--code-block-border-width',
+  '--code-block-border-color',
+  '--code-block-header-bg',
+  '--inline-code-radius',
+  '--blockquote-bar-width',
+  '--blockquote-bar-color',
+  '--table-header-bg',
+  '--link-decoration',
+  '--hr-color',
 ]);
 const RADIUS_RE = /^(0|[0-9]{1,2}(?:\.[0-9])?)(px|rem)$/;
 const FONT_RE = /^[A-Za-z0-9\u4e00-\u9fa5 ,'._-]+$/;
 const SHADOW_RE = /^(none|[-#a-zA-Z0-9(),.%\s/]+)$/;
 const PERCENT_RE = /^[0-9]{1,3}%$/;
+/** 颜色类版式值：hex / rgb(a) / transparent / var(--x) */
+const COLOR_VAR_RE = /^(#[0-9a-fA-F]{3,8}|rgba?\([0-9.,%\s]+\)|transparent|var\(--[a-z0-9-]+\))$/;
+const BORDER_WIDTH_RE = /^(0|1|2|3|4|5)px$/;
+const LINK_DECORATION_RE = /^(none|underline)$/;
+
+/** 颜色类版式值（不允许 url / 表达式等） */
+function isColorVarValue(value: string): boolean {
+  const trimmed = value.trim();
+  return trimmed.length <= 64 && COLOR_VAR_RE.test(trimmed) && !UNSAFE_RE.test(trimmed);
+}
+
+function isBorderWidthValue(value: string): boolean {
+  return BORDER_WIDTH_RE.test(value.trim());
+}
 
 function isPercentValue(value: string): boolean {
   const trimmed = value.trim();
@@ -76,13 +101,19 @@ function validateStyle(style: unknown, issues: ThemePackIssue[]): Record<string,
       badValues.push(`${key}（不是字符串）`);
       continue;
     }
-    const valid = key.startsWith('--radius')
+    const valid = key.startsWith('--radius') || key.endsWith('-radius')
       ? isRadiusValue(raw)
-      : key.includes('font')
-        ? isFontValue(raw)
-        : key === '--format-icon-mix'
-          ? isPercentValue(raw)
-          : isShadowValue(raw);
+      : key.endsWith('-border-width') || key.endsWith('-bar-width')
+        ? isBorderWidthValue(raw)
+        : key === '--link-decoration'
+          ? LINK_DECORATION_RE.test(raw.trim())
+          : key.includes('font')
+            ? isFontValue(raw)
+            : key === '--format-icon-mix'
+              ? isPercentValue(raw)
+              : key.endsWith('-color') || key.endsWith('-bg') || key === '--hr-color'
+                ? isColorVarValue(raw)
+                : isShadowValue(raw);
     if (!valid) {
       badValues.push(`${key}=${raw}`);
       continue;
