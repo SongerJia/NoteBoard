@@ -10,10 +10,11 @@ import { saveDocument } from '../../features/editor-code/orchestration/saveDocum
 import { emit } from '../../core/emitter';
 import { getEditorCapabilities } from '../../core/editor/editorRegistry';
 import type { ContentStats, CursorPosition } from '../../core/editor/editorTypes';
-import { Eye, Code } from 'lucide-react';
+import { Eye, Code, CheckSquare } from 'lucide-react';
 import { Tooltip } from '../Tooltip';
 import { isSharedPath } from '../../features/account/accountState';
 import { formatShortcut } from '../../core/shortcuts';
+import { useTasksStore } from '../../features/tasks/tasksStore';
 
 export function StatusBar() {
   const activeKey = useWindowStore((s) => s.activeKey);
@@ -21,6 +22,8 @@ export function StatusBar() {
   const doc = useDocumentStore((s) => (activeKey ? s.documents.get(activeKey) : undefined));
   // 极窄模式只保留字数、类型与保存状态，光标位置、编码与行尾符收起
   const compactMode = useLayoutStore((s) => s.compactMode);
+  // 任务中心入口：未完成数量徽标
+  const openTaskCount = useTasksStore((s) => s.tasks.filter((task) => !task.done).length);
 
   // 真实光标位置：从活动编辑器能力读取，通过 selectionchange/keyup 订阅刷新
   const [cursor, setCursor] = useState<CursorPosition | null>(null);
@@ -269,6 +272,18 @@ export function StatusBar() {
 
       {/* 右侧空白 */}
       <div style={{ flex: 1 }} />
+
+      {/* 任务中心入口（未完成数量） */}
+      <div style={dividerStyle} />
+      <Tooltip content={`任务中心 · ${openTaskCount} 项待办`} side="top" sideOffset={4}>
+        <div
+          style={{ ...sectionStyle, cursor: 'pointer' }}
+          onClick={() => useTasksStore.getState().setPanelOpen(true)}
+        >
+          <CheckSquare size={12} style={{ marginRight: 4 }} />
+          <span>{openTaskCount}</span>
+        </div>
+      </Tooltip>
 
       {/* 只读标记 */}
       {doc.readonly && (

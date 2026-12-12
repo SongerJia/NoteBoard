@@ -1,9 +1,27 @@
-// 任务中心弹窗：新增、勾选完成、删除、清空已完成；可关联当前文档
+// 任务中心弹窗：新增、勾选完成、删除、清空已完成；支持到期日、优先级、关联文档跳转
+//
+// 体验升级（S23）：逾期/今天优先排序、优先级标记、已完成折叠、点击「文档」图标跳回原文。
 
-import { useState } from 'react';
-import { CheckSquare, Trash2, ListChecks, Plus, Check } from 'lucide-react';
-import { useTasksStore } from './tasksStore';
+import { useMemo, useState } from 'react';
+import { CheckSquare, Trash2, ListChecks, Plus, Check, ChevronDown, ChevronRight, CalendarDays } from 'lucide-react';
+import { useTasksStore, isDueToday, isOverdue, type Task, type TaskPriority } from './tasksStore';
 import { useWindowStore } from '../../stores/windowStore';
+import { openSearchResult } from '../localSearch/openResult';
+
+const PRIORITY_LABEL: Record<TaskPriority, string> = { low: '低', normal: '中', high: '高' };
+const PRIORITY_COLOR: Record<TaskPriority, string> = {
+  low: 'var(--editor-text-muted)',
+  normal: 'var(--accent-strong)',
+  high: 'var(--warning-600)',
+};
+
+/** 排序权重：逾期 0 → 今天 1 → 未来 2 → 无日期 3；同组内优先级高→低，再按创建时间新→旧 */
+function sortWeight(task: Task): [number, number, number] {
+  const now = new Date();
+  const bucket = isOverdue(task, now) ? 0 : isDueToday(task, now) ? 1 : task.dueDate ? 2 : 3;
+  const priorityRank = task.priority === 'high' ? 0 : task.priority === 'normal' ? 1 : 2;
+  return [bucket, priorityRank, -task.createdAt];
+}
 
 export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const tasks = useTasksStore((s) => s.tasks);
@@ -14,11 +32,50 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
 
   const activeDoc = useWindowStore((s) => s.tabs.find((tab) => tab.key === s.activeKey));
   const activePath = activeDoc?.path ?? undefined;
+
   const [text, setText] = useState('');
+  const [priority, setPriority] = useState<TaskPriority>('normal');
+  const [dueDate, setDueDate] = useState('');
+  const [showDone, setShowDone] = useState(false);
+
+  const now = useMemo(() => new Date(), [tasks]);
+
+  const { openTasks, doneTasks, overdueCount, todayCount } = useMemo(() => {
+    const open = tasks.filter((t) => !t.done);
+    const done = tasks.filter((t) => t.done);
+    open.sort((a, b) => {
+      const wa = sortWeight(a);
+      const wb = sortWeight(b);
+      for (let i = 0; i < 3; i++) {
+        if (wa[i] !== wb[i]) return wa[i] - wb[i];
+      }
+      return 0;
+    });
+    return {
+      openTasks: open,
+      doneTasks: done.sort((a, b) => b.createdAt - a.createdAt),
+      overdueCount: open.filter((t) => isOverdue(t, now)).length,
+      todayCount: open.filter((t) => isDueToday(t, now)).length,
+    };
+  }, [tasks, now]);
 
   if (!isOpen) return null;
 
-  const doneCount = tasks.filter((task) => task.done).length;
+  const submit = () => {
+    if (!text.trim()) return;
+    addTask(text, activePath, { priority, dueDate: dueDate || undefined });
+    setText('');
+    setDueDate('');
+  };
+
+  const rowStyle = {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    padding: '7px 8px',
+    borderRadius: 'var(--radius-sm)',
+    background: 'var(--editor-bg)',
+  } as const;
 
   return (
     <div
@@ -42,7 +99,7 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
     >
       <div
         style={{
-          width: 'min(480px, 92vw)',
+          width: 'min(560px, 92vw)',
           maxHeight: '76vh',
           display: 'flex',
           flexDirection: 'column',
@@ -60,7 +117,10 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
           </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <span style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>
-              {tasks.length - doneCount} 项待办 · {doneCount} 项已完成
+              {openTasks.length} 项待办
+              {overdueCount > 0 && <span style={{ color: 'var(--danger-600, #dc2626)' }}> · {overdueCount} 项逾期</span>}
+              {todayCount > 0 && <span> · {todayCount} 项今天到期</span>}
+              {doneTasks.length > 0 && <span> · {doneTasks.length} 项已完成</span>}
             </span>
             <button type="button" className="nb-btn nb-btn-soft" onClick={onClose} style={{ fontSize: 12 }}>
               关闭
@@ -69,27 +129,38 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
         </div>
 
         <div style={{ padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 10, overflowY: 'auto' }}>
-          <div style={{ display: 'flex', gap: 8 }}>
+          {/* 新增：标题 + 优先级 + 到期日 */}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <input
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && text.trim()) {
-                  addTask(text, activePath);
-                  setText('');
-                }
+                if (e.key === 'Enter') submit();
               }}
-              placeholder={activePath ? `添加任务（关联当前文档）` : '添加任务'}
-              style={{ flex: 1, border: '1px solid var(--editor-border)', borderRadius: 4, padding: '6px 10px', fontSize: 13, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
+              placeholder={activePath ? '添加任务（关联当前文档）' : '添加任务'}
+              style={{ flex: '1 1 220px', border: '1px solid var(--editor-border)', borderRadius: 4, padding: '6px 10px', fontSize: 13, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
+            />
+            <select
+              aria-label="优先级"
+              value={priority}
+              onChange={(e) => setPriority(e.target.value as TaskPriority)}
+              style={{ border: '1px solid var(--editor-border)', borderRadius: 4, padding: '4px 6px', fontSize: 12, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
+            >
+              <option value="low">低</option>
+              <option value="normal">中</option>
+              <option value="high">高</option>
+            </select>
+            <input
+              type="date"
+              aria-label="到期日"
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              style={{ border: '1px solid var(--editor-border)', borderRadius: 4, padding: '4px 6px', fontSize: 12, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
             />
             <button
               type="button"
               className="nb-btn nb-btn-secondary"
-              onClick={() => {
-                if (!text.trim()) return;
-                addTask(text, activePath);
-                setText('');
-              }}
+              onClick={submit}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}
             >
               <Plus size={13} />
@@ -101,18 +172,8 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
             <div style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>还没有任务，输入文字回车即可添加。</div>
           )}
 
-          {tasks.map((task) => (
-            <div
-              key={task.id}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '7px 8px',
-                borderRadius: 'var(--radius-sm)',
-                background: 'var(--editor-bg)',
-              }}
-            >
+          {openTasks.map((task) => (
+            <div key={task.id} style={rowStyle}>
               <button
                 type="button"
                 onClick={() => toggleTask(task.id)}
@@ -133,26 +194,93 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
                 {task.done && <Check size={11} color="#fff" />}
               </button>
               <span
-                style={{
-                  flex: 1,
-                  fontSize: 13,
-                  color: task.done ? 'var(--editor-text-muted)' : 'var(--editor-text)',
-                  textDecoration: task.done ? 'line-through' : 'none',
-                }}
-              >
+                title={PRIORITY_LABEL[task.priority]}
+                style={{ width: 6, height: 6, borderRadius: '50%', background: PRIORITY_COLOR[task.priority], flexShrink: 0 }}
+              />
+              <span style={{ flex: 1, fontSize: 13, color: 'var(--editor-text)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {task.title}
               </span>
-              {task.docPath && <ListChecks size={12} color="var(--editor-text-muted)" />}
-              <button type="button" className="nb-btn nb-btn-soft" onClick={() => removeTask(task.id)} style={{ fontSize: 11 }}>
+              {task.dueDate && (
+                <span
+                  style={{
+                    fontSize: 11,
+                    padding: '1px 6px',
+                    borderRadius: 10,
+                    whiteSpace: 'nowrap',
+                    color: isOverdue(task, now) || isDueToday(task, now) ? 'var(--danger-600, #dc2626)' : 'var(--editor-text-muted)',
+                    background: isOverdue(task, now) || isDueToday(task, now) ? 'rgba(220, 38, 38, 0.1)' : 'transparent',
+                  }}
+                >
+                  <CalendarDays size={10} style={{ marginRight: 2, verticalAlign: '-1px' }} />
+                  {task.dueDate.slice(5)}
+                </span>
+              )}
+              {task.docPath && (
+                <button
+                  type="button"
+                  title="打开关联文档"
+                  aria-label="打开关联文档"
+                  className="nb-btn nb-btn-soft"
+                  onClick={() => {
+                    onClose();
+                    void openSearchResult(task.docPath as string, false);
+                  }}
+                  style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center' }}
+                >
+                  <ListChecks size={12} />
+                </button>
+              )}
+              <button type="button" className="nb-btn nb-btn-soft" onClick={() => removeTask(task.id)} aria-label="删除任务" style={{ fontSize: 11 }}>
                 <Trash2 size={11} />
               </button>
             </div>
           ))}
 
-          {doneCount > 0 && (
-            <button type="button" className="nb-btn nb-btn-soft" onClick={clearDone} style={{ alignSelf: 'flex-end', fontSize: 12 }}>
-              清空已完成（{doneCount}）
-            </button>
+          {doneTasks.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <button
+                type="button"
+                className="nb-btn nb-btn-soft"
+                onClick={() => setShowDone((v) => !v)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, alignSelf: 'flex-start', fontSize: 12 }}
+              >
+                {showDone ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                已完成（{doneTasks.length}）
+              </button>
+              {showDone &&
+                doneTasks.map((task) => (
+                  <div key={task.id} style={{ ...rowStyle, opacity: 0.75 }}>
+                    <button
+                      type="button"
+                      onClick={() => toggleTask(task.id)}
+                      aria-label="标记为未完成"
+                      style={{
+                        width: 16,
+                        height: 16,
+                        borderRadius: 4,
+                        border: '1px solid var(--success-500)',
+                        background: 'var(--success-500)',
+                        cursor: 'pointer',
+                        flexShrink: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Check size={11} color="#fff" />
+                    </button>
+                    <span style={{ flex: 1, fontSize: 13, color: 'var(--editor-text-muted)', textDecoration: 'line-through', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {task.title}
+                    </span>
+                    <button type="button" className="nb-btn nb-btn-soft" onClick={() => removeTask(task.id)} aria-label="删除任务" style={{ fontSize: 11 }}>
+                      <Trash2 size={11} />
+                    </button>
+                  </div>
+                ))}
+              <button type="button" className="nb-btn nb-btn-soft" onClick={clearDone} style={{ alignSelf: 'flex-end', fontSize: 12 }}>
+                清空已完成（{doneTasks.length}）
+              </button>
+            </div>
           )}
         </div>
       </div>

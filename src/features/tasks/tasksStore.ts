@@ -1,6 +1,13 @@
-// 任务中心：轻量待办，支持关联文档路径，本地持久化
+// 任务中心：轻量待办，支持关联文档、到期日与优先级（本地持久化）
+//
+// 体验升级（S23）：
+// 1. 每条任务可带「到期日」与「优先级」；旧数据自动补默认值，不丢已有任务；
+// 2. 面板按「逾期 → 今天 → 未来 → 无日期」排序，同组按优先级；
+// 3. 支持从任务跳回关联文档。
 
 import { create } from 'zustand';
+
+export type TaskPriority = 'low' | 'normal' | 'high';
 
 export interface Task {
   id: string;
@@ -9,16 +16,42 @@ export interface Task {
   createdAt: number;
   /** 关联文档路径（可空） */
   docPath?: string;
+  /** 到期日（YYYY-MM-DD，可空） */
+  dueDate?: string;
+  /** 优先级（默认 normal） */
+  priority: TaskPriority;
 }
 
 const STORE_KEY = 'nb.tasks';
+const PRIORITIES: TaskPriority[] = ['low', 'normal', 'high'];
+
+function isDateString(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+/** 归一化旧数据：补齐 priority，剔除非法日期 */
+function normalizeTask(raw: unknown): Task | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const item = raw as Partial<Task>;
+  if (typeof item.id !== 'string' || typeof item.title !== 'string') return null;
+  return {
+    id: item.id,
+    title: item.title,
+    done: Boolean(item.done),
+    createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
+    docPath: typeof item.docPath === 'string' ? item.docPath : undefined,
+    dueDate: isDateString(item.dueDate) ? item.dueDate : undefined,
+    priority: PRIORITIES.includes(item.priority as TaskPriority) ? (item.priority as TaskPriority) : 'normal',
+  };
+}
 
 function load(): Task[] {
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(normalizeTask).filter((task): task is Task => Boolean(task));
   } catch {
     return [];
   }
@@ -35,20 +68,21 @@ function save(tasks: Task[]) {
 interface TasksState {
   tasks: Task[];
   panelOpen: boolean;
-  addTask: (title: string, docPath?: string) => void;
+  addTask: (title: string, docPath?: string, options?: { dueDate?: string; priority?: TaskPriority }) => void;
   toggleTask: (id: string) => void;
+  updateTask: (id: string, patch: Partial<Pick<Task, 'title' | 'docPath' | 'dueDate' | 'priority'>>) => void;
   removeTask: (id: string) => void;
   clearDone: () => void;
   setPanelOpen: (open: boolean) => void;
 }
 
-export const useTasksStore = create<TasksState>((set, get) => ({
+export const useTasksStore = create<TasksState>((set) => ({
   tasks: load(),
   panelOpen: false,
 
   setPanelOpen: (open) => set({ panelOpen: open }),
 
-  addTask: (title, docPath) => {
+  addTask: (title, docPath, options) => {
     const text = title.trim();
     if (!text) return;
     const task: Task = {
@@ -57,6 +91,8 @@ export const useTasksStore = create<TasksState>((set, get) => ({
       done: false,
       createdAt: Date.now(),
       docPath,
+      dueDate: options?.dueDate && isDateString(options.dueDate) ? options.dueDate : undefined,
+      priority: options?.priority && PRIORITIES.includes(options.priority) ? options.priority : 'normal',
     };
     set((state) => {
       const tasks = [task, ...state.tasks];
@@ -68,6 +104,22 @@ export const useTasksStore = create<TasksState>((set, get) => ({
   toggleTask: (id) => {
     set((state) => {
       const tasks = state.tasks.map((task) => (task.id === id ? { ...task, done: !task.done } : task));
+      save(tasks);
+      return { tasks };
+    });
+  },
+
+  updateTask: (id, patch) => {
+    set((state) => {
+      const tasks = state.tasks.map((task) => {
+        if (task.id !== id) return task;
+        return {
+          ...task,
+          ...patch,
+          dueDate: patch.dueDate === '' ? undefined : (patch.dueDate ?? task.dueDate),
+          priority: patch.priority && PRIORITIES.includes(patch.priority) ? patch.priority : task.priority,
+        };
+      });
       save(tasks);
       return { tasks };
     });
@@ -87,6 +139,28 @@ export const useTasksStore = create<TasksState>((set, get) => ({
       save(tasks);
       return { tasks };
     });
-    void get();
   },
 }));
+
+/** 未完成数量（入口徽标用） */
+export function countOpenTasks(tasks: Task[]): number {
+  return tasks.filter((task) => !task.done).length;
+}
+
+/** 今天是否到期（含逾期判断由调用方决定） */
+export function isDueToday(task: Task, today = new Date()): boolean {
+  if (!task.dueDate) return false;
+  const y = today.getFullYear();
+  const m = `${today.getMonth() + 1}`.padStart(2, '0');
+  const d = `${today.getDate()}`.padStart(2, '0');
+  return task.dueDate === `${y}-${m}-${d}`;
+}
+
+/** 是否已逾期（未完成且到期日早于今天） */
+export function isOverdue(task: Task, today = new Date()): boolean {
+  if (task.done || !task.dueDate) return false;
+  const y = today.getFullYear();
+  const m = `${today.getMonth() + 1}`.padStart(2, '0');
+  const d = `${today.getDate()}`.padStart(2, '0');
+  return task.dueDate < `${y}-${m}-${d}`;
+}
