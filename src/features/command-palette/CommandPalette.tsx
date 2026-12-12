@@ -208,6 +208,8 @@ export function CommandPalette() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [recentCommandIds, setRecentCommandIds] = useState<string[]>([]);
+  // 已打开的标签页：供面板直接跳转（含未命名草稿）
+  const openTabs = useWindowStore((s) => s.tabs);
 
   // 打开时聚焦输入框、清空查询、读取最近使用
   useEffect(() => {
@@ -255,8 +257,25 @@ export function CommandPalette() {
     };
   }, [query]);
 
-  const items = useMemo<PaletteItem[]>(() => {
+const items = useMemo<PaletteItem[]>(() => {
     const text = query.trim().toLowerCase();
+
+    // 已打开标签页（本地状态，支持名称/路径/拼音）
+    const tabItems: PaletteItem[] = openTabs.map((tab) => ({
+      id: `tab-${tab.key}`,
+      group: '已打开',
+      title: tab.displayName,
+      subtitle: tab.isDirty ? `未保存 · ${tab.path ?? '未命名'}` : (tab.path ?? '未命名'),
+      icon: FileText,
+      keywords: `${tab.displayName} ${tab.path ?? ''} 标签页 tab`,
+      run: () => {
+        const state = useWindowStore.getState();
+        state.activateTab(tab.key);
+        // 预览态标签被主动选中后转为常驻
+        if (tab.isPreview) state.setTabPreview(tab.key, false);
+      },
+    }));
+
     if (!text) {
       // 最近使用：仅动作类命令，按 id 还原成条目
       const byId = new Map(actions.map((item) => [item.id, item]));
@@ -279,9 +298,11 @@ export function CommandPalette() {
       }));
 
       const restActions = actions.filter((item) => !recentIds.has(item.id));
-      return [...recentCommands, ...recentItems, ...restActions];
+      return [...recentCommands, ...tabItems.slice(0, 8), ...recentItems, ...restActions];
     }
 
+    // 已打开标签页：按匹配分排序，排在文档与命令之前（它们最可能是当前目标）
+    const rankedTabs = rankByQuery(tabItems, text).map((entry) => entry.item);
     // 命令：按匹配分排序（字面 > 关键词 > 拼音首字母 > 拼音全拼）
     const rankedActions = rankByQuery(actions, text).map((entry) => entry.item);
 
@@ -297,8 +318,8 @@ export function CommandPalette() {
       },
     }));
 
-    return [...docItems, ...rankedActions];
-  }, [query, actions, docs, recentDocs, recentCommandIds]);
+    return [...rankedTabs, ...docItems, ...rankedActions];
+  }, [query, actions, docs, recentDocs, recentCommandIds, openTabs]);
 
   useEffect(() => {
     if (activeIndex >= items.length) setActiveIndex(Math.max(0, items.length - 1));
