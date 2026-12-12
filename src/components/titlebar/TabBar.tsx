@@ -34,6 +34,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
+  Pin,
+  PinOff,
   Trash2,
   GitCompare,
   Archive,
@@ -327,6 +329,13 @@ function TabItem({ tab, isActive, onActivate, onClose, nativeDragging, arriving 
           {/* 类型图标 */}
           {getTabIcon(tab)}
 
+          {/* 固定标记 */}
+          {tab.pinned && (
+            <span className="tab-pin-mark" aria-label="已固定" title="已固定" style={{ display: 'inline-flex', flexShrink: 0, color: 'var(--editor-text-muted)' }}>
+              <Pin size={10} />
+            </span>
+          )}
+
           {/* 文件名（自适应占满中间区域，超出以省略号展示） */}
           <span
             style={{
@@ -482,6 +491,23 @@ function TabItem({ tab, isActive, onActivate, onClose, nativeDragging, arriving 
           >
             <Trash2 size={13} />
             <span>关闭全部</span>
+          </button>
+
+          {/* 固定 / 取消固定 */}
+          <button
+            type="button"
+            style={getMenuItemStyle(false)}
+            onClick={() => {
+              setMenuPos(null);
+              useWindowStore.getState().toggleTabPinned(tab.key);
+            }}
+            onMouseEnter={handleMenuItemMouseEnter}
+            onMouseLeave={handleMenuItemMouseLeave}
+            onMouseDown={handleMenuItemMouseDown}
+            onMouseUp={handleMenuItemMouseUp}
+          >
+            {tab.pinned ? <PinOff size={13} /> : <Pin size={13} />}
+            <span>{tab.pinned ? '取消固定' : '固定标签'}</span>
           </button>
 
           {/* 误关救援与文件定位 */}

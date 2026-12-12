@@ -55,6 +55,8 @@ export interface Tab {
   isDetached: boolean;
   /** 工具型视图标记（纯前端，不落盘、不进会话契约；textdiff=文本对比） */
   toolKind?: 'textdiff';
+  /** 是否固定（固定标签排在前面，批量关闭时跳过） */
+  pinned?: boolean;
   // ── S10 会话恢复轻量描述符 ──
   /** 未加载正文的恢复标签：激活时才真正打开（读盘/注册/编辑器加载） */
   lazySource?: string | null;
@@ -91,6 +93,8 @@ interface WindowStore {
   activateTab: (key: string) => void;
   setTabDirty: (key: string, isDirty: boolean) => void;
   setTabPreview: (key: string, isPreview: boolean) => void;
+  /** 切换固定状态：固定后移动到已固定组末尾，取消固定保持原位 */
+  toggleTabPinned: (key: string) => void;
   setTabViewMode: (key: string, mode: 'visual' | 'source') => void;
   setTabExternalStatus: (key: string, status: Tab['externalStatus']) => void;
   setTabDetached: (key: string, isDetached: boolean) => void;
@@ -286,11 +290,12 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
   },
 
   // 关闭除目标标签页外的所有其他标签页
-  closeOtherTabs: (key) => {
+closeOtherTabs: (key) => {
     const { tabs } = get();
-    const removedKeys = tabs.filter((t) => t.key !== key).map((t) => t.key);
+    // 固定标签不参与批量关闭
+    const removedKeys = tabs.filter((t) => t.key !== key && !t.pinned).map((t) => t.key);
     set((state) => ({
-      tabs: state.tabs.filter((t) => t.key === key),
+      tabs: state.tabs.filter((t) => t.key === key || t.pinned),
       activeKey: key,
     }));
     // 🔴 N05：每个标签恰一次清理（此前四次重复遍历导致注销×4）
@@ -302,9 +307,11 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
     const { tabs } = get();
     const idx = tabs.findIndex((t) => t.key === key);
     if (idx <= 0) return;
-    const removedKeys = tabs.slice(0, idx).map((t) => t.key);
+    const removedKeys = tabs.slice(0, idx).filter((t) => !t.pinned).map((t) => t.key);
+    if (removedKeys.length === 0) return;
+    const removed = new Set(removedKeys);
     set((state) => {
-      const newTabs = state.tabs.slice(idx);
+      const newTabs = state.tabs.filter((t) => !removed.has(t.key));
       let newActive = state.activeKey;
       if (state.activeKey && !newTabs.some((t) => t.key === state.activeKey)) {
         newActive = key;
@@ -319,9 +326,11 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
     const { tabs } = get();
     const idx = tabs.findIndex((t) => t.key === key);
     if (idx < 0) return;
-    const removedKeys = tabs.slice(idx + 1).map((t) => t.key);
+    const removedKeys = tabs.slice(idx + 1).filter((t) => !t.pinned).map((t) => t.key);
+    if (removedKeys.length === 0) return;
+    const removed = new Set(removedKeys);
     set((state) => {
-      const newTabs = state.tabs.slice(0, idx + 1);
+      const newTabs = state.tabs.filter((t) => !removed.has(t.key));
       let newActive = state.activeKey;
       if (state.activeKey && !newTabs.some((t) => t.key === state.activeKey)) {
         newActive = key;
@@ -331,11 +340,12 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
     removedKeys.forEach((k) => disposeTabLifecycle(k));
   },
 
-  // 关闭全部标签页
+  // 关闭全部标签页（保留固定标签）
   closeAllTabs: () => {
     const { tabs } = get();
-    const removedKeys = tabs.map((t) => t.key);
-    set({ tabs: [], activeKey: null });
+    const removedKeys = tabs.filter((t) => !t.pinned).map((t) => t.key);
+    const kept = tabs.filter((t) => t.pinned);
+    set({ tabs: kept, activeKey: kept.length > 0 ? kept[0].key : null });
     removedKeys.forEach((k) => disposeTabLifecycle(k));
   },
 
@@ -363,7 +373,7 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
 
   requestCloseOther: (key) => {
     const { tabs, closeOtherTabs } = get();
-    const targetTabs = tabs.filter((t) => t.key !== key);
+    const targetTabs = tabs.filter((t) => t.key !== key && !t.pinned);
     const hasDirty = targetTabs.some((t) => t.isDirty);
     if (hasDirty) {
       set({ pendingCloseKeys: targetTabs.map((t) => t.key), isWindowClosing: false });
@@ -376,7 +386,7 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
     const { tabs, closeTabsLeft } = get();
     const idx = tabs.findIndex((t) => t.key === key);
     if (idx <= 0) return;
-    const targetTabs = tabs.slice(0, idx);
+    const targetTabs = tabs.slice(0, idx).filter((t) => !t.pinned);
     const hasDirty = targetTabs.some((t) => t.isDirty);
     if (hasDirty) {
       set({ pendingCloseKeys: targetTabs.map((t) => t.key), isWindowClosing: false });
@@ -389,7 +399,7 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
     const { tabs, closeTabsRight } = get();
     const idx = tabs.findIndex((t) => t.key === key);
     if (idx < 0 || idx >= tabs.length - 1) return;
-    const targetTabs = tabs.slice(idx + 1);
+    const targetTabs = tabs.slice(idx + 1).filter((t) => !t.pinned);
     const hasDirty = targetTabs.some((t) => t.isDirty);
     if (hasDirty) {
       set({ pendingCloseKeys: targetTabs.map((t) => t.key), isWindowClosing: false });
@@ -400,7 +410,7 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
 
   requestCloseAll: () => {
     const { tabs, closeAllTabs } = get();
-    const hasDirty = tabs.some((t) => t.isDirty);
+    const hasDirty = tabs.filter((t) => !t.pinned).some((t) => t.isDirty);
     if (hasDirty) {
       set({ pendingCloseKeys: tabs.map((t) => t.key), isWindowClosing: false });
     } else {
@@ -431,10 +441,26 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
     }));
   },
 
-  setTabViewMode: (key, mode) => {
+setTabViewMode: (key, mode) => {
     set((state) => ({
       tabs: state.tabs.map((t) => (t.key === key ? { ...t, viewMode: mode } : t)),
     }));
+  },
+
+  toggleTabPinned: (key) => {
+    set((state) => {
+      const target = state.tabs.find((t) => t.key === key);
+      if (!target) return {};
+      const pinned = !target.pinned;
+      if (!pinned) {
+        // 取消固定：保持当前位置
+        return { tabs: state.tabs.map((t) => (t.key === key ? { ...t, pinned: false } : t)) };
+      }
+      // 固定：移动到已固定组末尾（其余固定标签保持相对顺序）
+      const rest = state.tabs.filter((t) => t.key !== key);
+      const pinnedCount = rest.filter((t) => t.pinned).length;
+      return { tabs: [...rest.slice(0, pinnedCount), { ...target, pinned: true }, ...rest.slice(pinnedCount)] };
+    });
   },
 
   setTabExternalStatus: (key, status) => {
