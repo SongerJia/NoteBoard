@@ -4,9 +4,9 @@
 
 import { USES_COMMAND_KEY } from './platform';
 
-type ShortcutScope = 'global' | 'editor' | 'explorer' | 'outline';
+export type ShortcutScope = 'global' | 'editor' | 'explorer' | 'outline';
 
-interface ShortcutEntry {
+export interface ShortcutEntry {
   /** 如 'Ctrl+S'、'Ctrl+K Ctrl+O'（chord） */
   key: string;
   action: () => void;
@@ -67,6 +67,11 @@ function eventToKey(e: KeyboardEvent): string {
  * Mac 上主修饰键显示为 Cmd、Alt 显示为 Option；重做在 Mac 上为 Cmd + Shift + Z（Cmd + Y 不通用）。
  * 可传入整句文案（如 "按 Ctrl+S 保存"），只替换其中的按键名。
  */
+/** 列出当前已注册的快捷键（供速查浮层使用） */
+export function getShortcutList(): Array<Pick<ShortcutEntry, 'key' | 'description' | 'scope'>> {
+  return registry.map(({ key, description, scope }) => ({ key, description, scope }));
+}
+
 export function formatShortcut(text: string): string {
   if (!USES_COMMAND_KEY) return text;
   return text

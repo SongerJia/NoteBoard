@@ -42,6 +42,7 @@ import { registerShortcut } from '../core/shortcuts';
 import { emit } from '../core/emitter';
 import { saveDocument } from '../features/editor-code/orchestration/saveDocument';
 import { reopenLastClosedTab } from '../features/session/reopenClosedTab';
+import { useShortcutCheatSheetStore } from '../features/help/shortcutCheatSheetStore';
 import {
   openFileDialog,
   openFolderDialog,
@@ -317,6 +318,14 @@ export function AppShell(_props: { children?: React.ReactNode }) {
       description: '关闭当前标签页',
     });
 
+    // F1 打开快捷键速查
+    const unregShortcutHelp = registerShortcut({
+      key: 'F1',
+      action: () => useShortcutCheatSheetStore.getState().setOpen(true),
+      scope: 'global',
+      description: '打开快捷键速查',
+    });
+
     // Ctrl+Shift+T 重开最近关闭的标签页
     const unregReopenTab = registerShortcut({
       key: 'Ctrl+Shift+T',
@@ -431,6 +440,7 @@ export function AppShell(_props: { children?: React.ReactNode }) {
       unregCtrlR();
       unregCtrlW();
       unregReopenTab();
+      unregShortcutHelp();
       unregToggleMdMode();
       unregExpandShiftAltF();
       unregExpandCtrlAltL();

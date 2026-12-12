@@ -25,6 +25,7 @@ History,
   Download,
   FileDown,
   Info,
+  Keyboard,
 } from 'lucide-react';
 import * as ipc from '../../core/ipc/commands';
 import type { LocalSearchNameHit } from '../../core/ipc/types';
@@ -36,6 +37,7 @@ import { useLocalSearchStore } from '../localSearch/localSearchStore';
 import { useTagsStore } from '../tags/tagsStore';
 import { useTasksStore } from '../tasks/tasksStore';
 import { useDocumentPropertiesStore } from '../documentInfo/documentPropertiesStore';
+import { useShortcutCheatSheetStore } from '../help/shortcutCheatSheetStore';
 import { useWindowStore } from '../../stores/windowStore';
 import { useSearchStore } from '../../stores/searchStore';
 import { getEditorCapabilities } from '../../core/editor/editorRegistry';
@@ -137,6 +139,16 @@ function buildActions(): PaletteItem[] {
       },
     },
 {
+      id: 'shortcut-cheatsheet',
+      group: '设置',
+      title: '快捷键速查',
+      icon: Keyboard,
+      keywords: '快捷键 速查 帮助 键盘 shortcut help',
+      shortcut: 'F1',
+      source: 'action',
+      run: () => useShortcutCheatSheetStore.getState().setOpen(true),
+    },
+    {
       id: 'doc-properties',
       group: '文档',
       title: '文档属性',

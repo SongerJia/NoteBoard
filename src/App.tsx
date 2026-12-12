@@ -46,6 +46,7 @@ import { useCommandPaletteStore } from './features/command-palette/commandPalett
 import { useTagsStore } from './features/tags/tagsStore';
 import { useTasksStore } from './features/tasks/tasksStore';
 import { useDocumentPropertiesStore } from './features/documentInfo/documentPropertiesStore';
+import { useShortcutCheatSheetStore } from './features/help/shortcutCheatSheetStore';
 
 // 🔴 S05：全局弹窗首次触发才装载（E 节 6）——未打开时不渲染即不加载，
 //    装载后保持挂载以保留关闭动画；安全关闭保护（UnsavedGuardDialog）仍轻量常驻
@@ -82,6 +83,9 @@ const TagBrowsePanel = lazy(() => import('./features/tags/TagBrowsePanel').then(
 const TasksPanel = lazy(() => import('./features/tasks/TasksPanel').then((m) => ({ default: m.TasksPanel })));
 const DocumentPropertiesDialog = lazy(() =>
   import('./features/documentInfo/DocumentPropertiesDialog').then((m) => ({ default: m.DocumentPropertiesDialog })),
+);
+const ShortcutCheatSheet = lazy(() =>
+  import('./features/help/ShortcutCheatSheet').then((m) => ({ default: m.ShortcutCheatSheet })),
 );
 // 移动端界面独立分包：桌面构建入口不加载移动端外壳
 const MobileShell = lazy(() =>
@@ -285,6 +289,8 @@ export default function App() {
   const tasksPanelEverOpened = useEverOpened(tasksPanelOpen);
   const propertiesOpen = useDocumentPropertiesStore((s) => s.open);
   const propertiesEverOpened = useEverOpened(propertiesOpen);
+  const cheatOpen = useShortcutCheatSheetStore((s) => s.open);
+  const cheatEverOpened = useEverOpened(cheatOpen);
   // 网页多用户：启动后读取自己已共享的路径，资源管理器据此显示共享标记
   useEffect(() => {
     if (IS_WEB && isMultiUser()) void useShareStore.getState().refresh().catch(() => undefined);
@@ -461,6 +467,16 @@ export default function App() {
               <DocumentPropertiesDialog
                 isOpen={propertiesOpen}
                 onClose={() => useDocumentPropertiesStore.getState().setOpen(false)}
+              />
+            </Suspense>
+          )}
+
+          {/* 快捷键速查 */}
+          {cheatEverOpened && (
+            <Suspense fallback={null}>
+              <ShortcutCheatSheet
+                isOpen={cheatOpen}
+                onClose={() => useShortcutCheatSheetStore.getState().setOpen(false)}
               />
             </Suspense>
           )}
