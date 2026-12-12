@@ -1,3 +1,4 @@
+import { readDirSorted } from '../explorer/readDirSorted';
 // NoteBoard 欢迎页动作
 // 打开文件/文件夹、新建 Markdown/画板
 // 详见 docs/01-需求规格说明.md FR-105 ~ FR-108
@@ -81,7 +82,7 @@ export async function openFolderDialog(): Promise<void> {
   if (!selected || Array.isArray(selected)) return;
 
   const root = selected;
-  const nodes = await ipc.readDir(root, false);
+  const nodes = await readDirSorted(root, false);
   showRootInExplorer(root, nodes);
 
   // 推送到最近打开（非关键路径）
@@ -97,7 +98,7 @@ export async function openFolderDialog(): Promise<void> {
  */
 export async function openFolderInExplorer(root: string): Promise<void> {
   try {
-    const nodes = await ipc.readDir(root, false);
+    const nodes = await readDirSorted(root, false);
     showRootInExplorer(root, nodes);
     void ipc.pushRecent(root, true).catch(() => {});
   } catch (error) {
@@ -112,7 +113,7 @@ export async function openFolderInExplorer(root: string): Promise<void> {
 export async function openStagingArea(): Promise<void> {
   try {
     const root = await ipc.ensureStagingDirectory();
-    const nodes = await ipc.readDir(root, false);
+    const nodes = await readDirSorted(root, false);
     showRootInExplorer(root, nodes);
   } catch (error) {
     showToast(`无法打开暂存区：${error instanceof Error ? error.message : String(error)}`, 'error', 5000);
@@ -129,7 +130,7 @@ export async function openSyncFolder(): Promise<void> {
     return;
   }
   try {
-    const nodes = await ipc.readDir(root, false);
+    const nodes = await readDirSorted(root, false);
     showRootInExplorer(root, nodes);
   } catch (error) {
     showToast(`无法打开同步文件夹：${error instanceof Error ? error.message : String(error)}`, 'error', 5000);

@@ -116,6 +116,8 @@ export const DEFAULT_SETTINGS: Settings = {
     codeBlockDefaultExpanded: true,
     codeBlockLineNumbers: false,
     codeBlockWrap: false,
+    explorerSort: 'name',
+    explorerSortDesc: false,
     detailsDefaultExpanded: false,
     bitableSubtaskDefaultCollapsed: false,
     mindmapNodeMaxWidth: 280,

@@ -1,3 +1,4 @@
+import { readDirSorted } from './readDirSorted';
 // NoteBoard 资源管理器：树节点
 // 24px 行高、depth*12+8 缩进、缩进导线、图标、悬停、当前 tab 高亮、行内重命名与右键菜单
 // 详见 docs/07-UI布局与交互规范.md §5.1
@@ -81,7 +82,7 @@ function LoadMoreNode({ depth, sentinelPath }: { depth: number; sentinelPath: st
       // 计算当前已加载的真实条目数（排除旧占位节点）
       const current = useExplorerStore.getState().getChildren(dirPath) ?? [];
       const currentVisible = current.filter((n) => !n.path.startsWith(OVERFLOW_PREFIX)).length;
-      const freshNodes = await ipc.readDir(dirPath, showHidden);
+      const freshNodes = await readDirSorted(dirPath, showHidden);
       const nextBatch = freshNodes.slice(currentVisible, currentVisible + PAGE_SIZE);
       if (nextBatch.length > 0) {
         const newRemaining = freshNodes.length - currentVisible - nextBatch.length;

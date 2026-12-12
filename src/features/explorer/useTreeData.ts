@@ -1,9 +1,9 @@
+import { readDirSorted } from './readDirSorted';
 // NoteBoard 资源管理器：树数据加载
 // 按需加载子节点，不递归预读
 // 详见 docs/09-开发路线图.md 5.2
 
 import { useCallback } from 'react';
-import * as ipc from '../../core/ipc/commands';
 import type { FileTreeNode } from '../../core/ipc/types';
 import { useExplorerStore, getPathChain } from './explorerStore';
 import { useSettingsStore } from '../../stores/settingsStore';
@@ -52,7 +52,7 @@ export function useTreeData() {
   const loadChildren = useCallback(
     async (dirPath: string): Promise<FileTreeNode[]> => {
       try {
-        const nodes = await ipc.readDir(dirPath, showHidden);
+        const nodes = await readDirSorted(dirPath, showHidden);
         // 排序已经在 Rust 侧完成（目录优先 + 自然排序）；超出首屏上限时分页
         return sliceToPage(nodes, dirPath);
       } catch (e) {

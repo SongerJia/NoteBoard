@@ -1,3 +1,4 @@
+import { readDirSorted } from '../explorer/readDirSorted';
 // NoteBoard Markdown 图片文件操作
 // 右键菜单「重命名文件」：改磁盘文件名，并同步当前文档中所有引用该图片的地址、
 // 已在独立标签页打开的图片、资源管理器目录与双向链接（与资源管理器重命名一致）。
@@ -69,7 +70,7 @@ export async function refreshExplorerDir(dir: string): Promise<void> {
   if (!explorer.getChildren(dir)) return;
   const showHidden = useSettingsStore.getState().settings.file.showHiddenFiles;
   try {
-    explorer.updateChildren(dir, await ipc.readDir(dir, showHidden));
+    explorer.updateChildren(dir, await readDirSorted(dir, showHidden));
   } catch {
     // 刷新失败不影响重命名结果，文件监听稍后会再次同步
   }

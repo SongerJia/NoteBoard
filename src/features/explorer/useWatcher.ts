@@ -1,9 +1,9 @@
+import { readDirSorted } from './readDirSorted';
 // NoteBoard 资源管理器：文件监听
 // watch_dir / unwatch_dir 跟随 root 切换；增量刷新
 // 详见 docs/09-开发路线图.md 5.10/5.11
 
 import { useEffect, useRef } from 'react';
-import * as ipc from '../../core/ipc/commands';
 import { onExplorerRefresh, onExplorerRescan } from '../../core/ipc/events';
 import { useExplorerStore } from './explorerStore';
 // 🔴 S14：真实目录监听走 plugin-fs 中心 watcher（引用计数，多视图共用）
@@ -37,7 +37,7 @@ export function useWatcher() {
       // 增量刷新：重新加载该目录的子节点；保留用户已加载的分页数量
       try {
         const showHidden = true; // 从设置 store 取，但这里简化
-        const freshNodes = await ipc.readDir(dir, showHidden);
+        const freshNodes = await readDirSorted(dir, showHidden);
         const current = useExplorerStore.getState().getChildren(dir) ?? [];
         const currentVisible = current.filter((n) => !n.path.startsWith(OVERFLOW_PREFIX)).length;
         const keepCount = Math.max(PAGE_SIZE, currentVisible);
@@ -51,7 +51,7 @@ export function useWatcher() {
       // 全量重扫：重置首屏
       try {
         const showHidden = true;
-        const freshNodes = await ipc.readDir(rescanRoot, showHidden);
+        const freshNodes = await readDirSorted(rescanRoot, showHidden);
         rescan(sliceToPage(freshNodes, rescanRoot));
       } catch (e) {
         console.error('全量重扫失败:', rescanRoot, e);

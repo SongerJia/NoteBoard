@@ -3,8 +3,8 @@
 // 详见 docs/07-UI布局与交互规范.md §5
 // 详见 docs/09-开发路线图.md 阶段5
 
-import { useState, useCallback } from 'react';
-import { FilePlus, FolderPlus, LocateFixed, ChevronsDownUp, RotateCw, FolderOpen, Search, Archive } from 'lucide-react';
+import { useState, useCallback, useEffect, useRef } from 'react';
+import { FilePlus, FolderPlus, LocateFixed, ChevronsDownUp, RotateCw, FolderOpen, Search, Archive, ArrowDownUp, Check } from 'lucide-react';
 import { useExplorerStore, isSubPath } from './explorerStore';
 import { useTreeData } from './useTreeData';
 import { useReveal } from './useReveal';
@@ -36,6 +36,11 @@ export function Explorer() {
   // 是否存在已展开的目录（无展开时“全部收起”按钮置灰）
   const hasExpanded = useExplorerStore((s) => s.expanded.size > 0);
   const { loadChildren, revealPath } = useTreeData();
+  // 文件树排序菜单
+  const [sortMenuPos, setSortMenuPos] = useState<{ x: number; y: number } | null>(null);
+  const sortBtnRef = useRef<HTMLButtonElement>(null);
+  const sortMenuRef = useRef<HTMLDivElement>(null);
+  const editorSettings = useSettingsStore((s) => s.settings.editor);
   const [creatingType, setCreatingType] = useState<'file' | 'folder' | null>(null);
   const [creatingName, setCreatingName] = useState('');
   // 桌面端与网页管理员始终显示搜索按钮（未开启时面板提示前往设置）；网页普通用户在管理员开启后才显示
@@ -59,7 +64,37 @@ export function Explorer() {
       const nodes = await loadChildren(root);
       setRoot(root, nodes);
     }
-  }, [root, loadChildren, setRoot]);
+}, [root, loadChildren, setRoot]);
+
+  // 排序菜单：点外部或 Esc 关闭
+  useEffect(() => {
+    if (!sortMenuPos) return;
+    const onDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (sortMenuRef.current?.contains(target) || sortBtnRef.current?.contains(target)) return;
+      setSortMenuPos(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSortMenuPos(null);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [sortMenuPos]);
+
+  const applySort = useCallback(
+    (mode: 'name' | 'mtime' | 'size', desc: boolean) => {
+      useSettingsStore.getState().setEditor({ explorerSort: mode, explorerSortDesc: desc });
+      setSortMenuPos(null);
+      // 已展开的子目录缓存仍是旧顺序：收起后按新设置重新加载
+      collapseAll();
+      void handleRefresh();
+    },
+    [collapseAll, handleRefresh],
+  );
 
   // 一键定位当前打开的文件并在资源管理器中平滑滚动至该文件位置
   const handleLocateActive = useCallback(async () => {
@@ -240,10 +275,24 @@ export function Explorer() {
             <FolderPlus size={15} />
           </ActionButton>
         )}
-        {/* 刷新目录 */}
+{/* 刷新目录 */}
         <ActionButton label="刷新目录" hue={ACTION_HUES.refresh} onClick={handleRefresh}>
           <RotateCw size={15} />
         </ActionButton>
+        {/* 排序方式 */}
+        <span ref={sortBtnRef} style={{ display: 'flex' }}>
+          <ActionButton
+            label="排序方式"
+            hue={ACTION_HUES.refresh}
+            onClick={() => {
+              const rect = sortBtnRef.current?.getBoundingClientRect();
+              if (!rect) return;
+              setSortMenuPos((prev) => (prev ? null : { x: rect.left, y: rect.bottom + 4 }));
+            }}
+          >
+            <ArrowDownUp size={15} />
+          </ActionButton>
+        </span>
         {/* 打开文件夹 */}
         <ActionButton label="打开文件夹" hue={ACTION_HUES.openFolder} onClick={openFolderDialog}>
           <FolderOpen size={15} />
@@ -264,7 +313,78 @@ export function Explorer() {
             <Search size={15} />
           </ActionButton>
         )}
-      </div>
+</div>
+
+      {/* 排序菜单 */}
+      {sortMenuPos && (
+        <div
+          ref={sortMenuRef}
+          style={{
+            position: 'fixed',
+            top: sortMenuPos.y,
+            left: Math.max(8, sortMenuPos.x),
+            zIndex: 9999,
+            background: 'var(--editor-surface)',
+            border: '1px solid var(--editor-border)',
+            borderRadius: 'var(--radius-sm)',
+            boxShadow: 'var(--shadow-md)',
+            padding: 4,
+            minWidth: 172,
+          }}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          {([
+            { id: 'name', label: '名称' },
+            { id: 'mtime', label: '修改时间' },
+            { id: 'size', label: '大小' },
+          ] as const).map((option) => {
+            const active = (editorSettings.explorerSort ?? 'name') === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => applySort(option.id, editorSettings.explorerSortDesc ?? false)}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  padding: '6px 8px',
+                  border: 'none',
+                  borderRadius: 4,
+                  background: active ? 'var(--editor-selection)' : 'transparent',
+                  color: active ? 'var(--accent-strong)' : 'var(--editor-text)',
+                  cursor: 'pointer',
+                  fontSize: 12,
+                  textAlign: 'left',
+                }}
+              >
+                <span>{option.label}</span>
+                {active && <Check size={12} />}
+              </button>
+            );
+          })}
+          <div style={{ height: 1, background: 'var(--editor-border)', margin: '4px 0' }} />
+          <button
+            type="button"
+            onClick={() => applySort((editorSettings.explorerSort ?? 'name'), !(editorSettings.explorerSortDesc ?? false))}
+            style={{
+              width: '100%',
+              padding: '6px 8px',
+              border: 'none',
+              borderRadius: 4,
+              background: 'transparent',
+              color: 'var(--editor-text)',
+              cursor: 'pointer',
+              fontSize: 12,
+              textAlign: 'left',
+            }}
+          >
+            当前：{(editorSettings.explorerSortDesc ?? false) ? '倒序，点击改为正序' : '正序，点击改为倒序'}
+          </button>
+        </div>
+      )}
 
       {showSpaces && <ExplorerSpaces root={root} />}
 

@@ -1,3 +1,4 @@
+import { readDirSorted } from './readDirSorted';
 // 文件树拖拽移动：真正的移动动作
 //
 // 复用「重命名」同一套链路：ipc.renamePath / renameOpenFile → 目录批量迁移已打开文档与标签
@@ -17,7 +18,7 @@ import { useShareStore } from '../account/shareStore';
 
 async function refreshDir(dir: string): Promise<void> {
   const store = useExplorerStore.getState();
-  const nodes = await ipc.readDir(dir, false);
+  const nodes = await readDirSorted(dir, false);
   if (store.root && dir === store.root) {
     store.setRoot(dir, nodes);
   } else {
