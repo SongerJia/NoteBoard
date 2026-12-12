@@ -1,8 +1,47 @@
 // NoteBoard PlantUML 编码与渲染工具
 // 使用 plantuml-encoder 标准规范 + 官方服务渲染 + LRU 200 内存缓存
 // 详见 docs/09-开发路线图.md
+//
+// 🔴 体积约束（docs/performance/S17-按类型闭包统计.md）：
+//    `plantuml-encoder` 约 53 KiB，但绝大多数文档没有 puml 块。编码器必须
+//    在真正渲染 PlantUML 时才加载；同步 API 在未加载时退回官方兼容的 HEX 形式（~h…），
+//    输出语义不变，只是编码形式不同。
 
-import plantumlEncoder from 'plantuml-encoder';
+/** 编码器模块形态：`export =` 的 CJS 包，动态 import 后可能是模块本身或挂在 default 上 */
+type PlantUmlEncoderModule = typeof import('plantuml-encoder');
+
+let encoder: PlantUmlEncoderModule | null = null;
+let encoderLoading: Promise<PlantUmlEncoderModule> | null = null;
+
+/** 预加载编码器（渲染前调用；失败可重试，未加载时同步路径自动退回 HEX 编码） */
+export function preloadPlantUmlEncoder(): Promise<PlantUmlEncoderModule> {
+  if (encoder) return Promise.resolve(encoder);
+  if (!encoderLoading) {
+    encoderLoading = import('plantuml-encoder')
+      .then((mod) => {
+        // `export =` 的 CJS 包在不同打包形态下可能是模块本身或挂在 default 上
+        const resolved = ((mod as unknown as { default?: PlantUmlEncoderModule }).default ?? mod) as PlantUmlEncoderModule;
+        encoder = resolved;
+        return resolved;
+      })
+      .catch((error) => {
+        // 允许下次重试
+        encoderLoading = null;
+        throw error;
+      });
+  }
+  return encoderLoading;
+}
+
+/** 官方兼容的 HEX 编码（~h 前缀），不依赖第三方编码器 */
+function encodeAsPlantUmlHex(source: string): string {
+  const bytes = new TextEncoder().encode(source);
+  let hex = '~h';
+  for (let i = 0; i < bytes.length; i++) {
+    hex += bytes[i].toString(16).padStart(2, '0');
+  }
+  return hex;
+}
 
 /** LRU 内存缓存 */
 class LRUCache<K, V> {
@@ -64,16 +103,11 @@ export function compressAndEncodePlantUml(text: string): string {
   }
 
   try {
-    return plantumlEncoder.encode(source);
+    // 编码器已加载时用标准 deflate 编码；未加载时退回 HEX（两者服务端等价）
+    return encoder ? encoder.encode(source) : encodeAsPlantUmlHex(source);
   } catch {
     // 降级使用 PlantUML 官方支持的 HEX 编码 (~h 前缀)
-    const utf8Encoder = new TextEncoder();
-    const bytes = utf8Encoder.encode(source);
-    let hex = '~h';
-    for (let i = 0; i < bytes.length; i++) {
-      hex += bytes[i].toString(16).padStart(2, '0');
-    }
-    return hex;
+    return encodeAsPlantUmlHex(source);
   }
 }
 
@@ -101,6 +135,9 @@ export async function renderPlantUmlToSvg(code: string): Promise<{ svg: string; 
 
   const cached = plantUmlSvgCache.get(trimmed);
   if (cached) return cached;
+
+  // 首次渲染时才加载编码器（约 53 KiB）；失败则继续用 HEX 编码，不影响渲染
+  await preloadPlantUmlEncoder().catch(() => undefined);
 
   try {
     const url = getPlantUmlSvgUrl(trimmed);
