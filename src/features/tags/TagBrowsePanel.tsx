@@ -1,7 +1,7 @@
 // 按标签浏览：选中标签 → 列出该标签下的所有文档，点击即打开，可行内移除标签
 // 数据源复用 tagsStore 的 docTags（文档路径 → 标签ID），无需扫描文件系统
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Tag as TagIcon, X, FileText } from 'lucide-react';
 import { useTagsStore, type Tag } from './tagsStore';
 import { useWindowStore } from '../../stores/windowStore';
@@ -57,6 +57,19 @@ export function TagBrowsePanel({ isOpen, onClose }: { isOpen: boolean; onClose: 
     list.sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
     return list;
   }, [docTags, tabs]);
+
+  // 命令面板等入口打开弹窗时焦点可能不在弹窗内，补全局 Esc 关闭
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 

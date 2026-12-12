@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   NoteBoard 进程组内存采样（缓存策略实验用）
 .DESCRIPTION
@@ -35,12 +35,12 @@ function Get-NoteBoardProcessGroup {
   foreach ($r in $roots) { $queue.Enqueue([int]$r) }
   $seen = @{}
   while ($queue.Count -gt 0) {
-    $pid = $queue.Dequeue()
-    if ($seen.ContainsKey($pid)) { continue }
-    $seen[$pid] = $true
-    $proc = $all | Where-Object { [int]$_.ProcessId -eq $pid } | Select-Object -First 1
+    $procId = $queue.Dequeue()
+    if ($seen.ContainsKey($procId)) { continue }
+    $seen[$procId] = $true
+    $proc = $all | Where-Object { [int]$_.ProcessId -eq $procId } | Select-Object -First 1
     if ($proc) { $result.Add($proc) }
-    if ($byParent.ContainsKey($pid)) { foreach ($c in $byParent[$pid]) { $queue.Enqueue([int]$c.ProcessId) } }
+    if ($byParent.ContainsKey($procId)) { foreach ($c in $byParent[$procId]) { $queue.Enqueue([int]$c.ProcessId) } }
   }
   return $result
 }

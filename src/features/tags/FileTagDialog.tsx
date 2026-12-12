@@ -3,7 +3,7 @@
 // 设计意图：标签归属原本只能从「标签管理」里对已打开文档操作，主流程割裂。
 // 这里让用户在任何文件上右键就能直接勾选/取消标签，并提供新建入口。
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Tag, Plus, Check, X } from 'lucide-react';
 import { useTagsStore } from './tagsStore';
 
@@ -22,6 +22,19 @@ export function FileTagDialog({ isOpen, path, fileName, onClose }: {
 
   const [newName, setNewName] = useState('');
   const current = useMemo(() => docTags[path] ?? [], [docTags, path]);
+
+  // 命令面板等入口打开弹窗时焦点可能不在弹窗内，补全局 Esc 关闭
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 

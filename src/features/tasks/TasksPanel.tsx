@@ -107,6 +107,19 @@ const toggleDocItem = (line: number, text: string) => {
     };
   }, [tasks, now]);
 
+  // 命令面板等入口打开弹窗时焦点可能不在弹窗内，补全局 Esc 关闭
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const submit = () => {

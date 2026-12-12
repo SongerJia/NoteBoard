@@ -1,6 +1,6 @@
 // 标签管理弹窗：标签增删改 + 给已打开文档打标签
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Tag, Plus, Trash2, Check } from 'lucide-react';
 import { useTagsStore } from './tagsStore';
 import { useWindowStore } from '../../stores/windowStore';
@@ -21,6 +21,19 @@ export function TagManagerModal({ isOpen, onClose }: { isOpen: boolean; onClose:
 
   const [newName, setNewName] = useState('');
   const [newColor, setNewColor] = useState(SWATCHES[0]);
+
+  // 命令面板等入口打开弹窗时焦点可能不在弹窗内，补全局 Esc 关闭
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
