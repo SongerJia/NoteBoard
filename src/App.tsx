@@ -45,6 +45,7 @@ import { SUPPORTS_LOCAL_SEARCH, useLocalSearchStore } from './features/localSear
 import { useCommandPaletteStore } from './features/command-palette/commandPaletteStore';
 import { useTagsStore } from './features/tags/tagsStore';
 import { useTasksStore } from './features/tasks/tasksStore';
+import { useDocumentPropertiesStore } from './features/documentInfo/documentPropertiesStore';
 
 // 🔴 S05：全局弹窗首次触发才装载（E 节 6）——未打开时不渲染即不加载，
 //    装载后保持挂载以保留关闭动画；安全关闭保护（UnsavedGuardDialog）仍轻量常驻
@@ -79,6 +80,9 @@ const CommandPalette = lazy(() =>
 const TagManagerModal = lazy(() => import('./features/tags/TagManagerModal').then((m) => ({ default: m.TagManagerModal })));
 const TagBrowsePanel = lazy(() => import('./features/tags/TagBrowsePanel').then((m) => ({ default: m.TagBrowsePanel })));
 const TasksPanel = lazy(() => import('./features/tasks/TasksPanel').then((m) => ({ default: m.TasksPanel })));
+const DocumentPropertiesDialog = lazy(() =>
+  import('./features/documentInfo/DocumentPropertiesDialog').then((m) => ({ default: m.DocumentPropertiesDialog })),
+);
 // 移动端界面独立分包：桌面构建入口不加载移动端外壳
 const MobileShell = lazy(() =>
   import('./mobile/MobileShell').then((m) => ({ default: m.MobileShell })),
@@ -279,6 +283,8 @@ export default function App() {
   const tagsManagerEverOpened = useEverOpened(tagsManagerOpen);
   const tagsBrowseEverOpened = useEverOpened(tagsBrowseOpen);
   const tasksPanelEverOpened = useEverOpened(tasksPanelOpen);
+  const propertiesOpen = useDocumentPropertiesStore((s) => s.open);
+  const propertiesEverOpened = useEverOpened(propertiesOpen);
   // 网页多用户：启动后读取自己已共享的路径，资源管理器据此显示共享标记
   useEffect(() => {
     if (IS_WEB && isMultiUser()) void useShareStore.getState().refresh().catch(() => undefined);
@@ -443,9 +449,19 @@ export default function App() {
             </Suspense>
           )}
           {/* 任务中心弹窗 */}
-          {tasksPanelEverOpened && (
+{tasksPanelEverOpened && (
             <Suspense fallback={null}>
               <TasksPanel isOpen={tasksPanelOpen} onClose={() => useTasksStore.getState().setPanelOpen(false)} />
+            </Suspense>
+          )}
+
+          {/* 文档属性弹窗 */}
+          {propertiesEverOpened && (
+            <Suspense fallback={null}>
+              <DocumentPropertiesDialog
+                isOpen={propertiesOpen}
+                onClose={() => useDocumentPropertiesStore.getState().setOpen(false)}
+              />
             </Suspense>
           )}
         </div>

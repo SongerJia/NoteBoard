@@ -24,6 +24,7 @@ import {
 History,
   Download,
   FileDown,
+  Info,
 } from 'lucide-react';
 import * as ipc from '../../core/ipc/commands';
 import type { LocalSearchNameHit } from '../../core/ipc/types';
@@ -34,6 +35,7 @@ import { useLayoutStore } from '../../stores/layoutStore';
 import { useLocalSearchStore } from '../localSearch/localSearchStore';
 import { useTagsStore } from '../tags/tagsStore';
 import { useTasksStore } from '../tasks/tasksStore';
+import { useDocumentPropertiesStore } from '../documentInfo/documentPropertiesStore';
 import { useWindowStore } from '../../stores/windowStore';
 import { useSearchStore } from '../../stores/searchStore';
 import { getEditorCapabilities } from '../../core/editor/editorRegistry';
@@ -135,6 +137,15 @@ function buildActions(): PaletteItem[] {
       },
     },
 {
+      id: 'doc-properties',
+      group: '文档',
+      title: '文档属性',
+      icon: Info,
+      keywords: '属性 信息 统计 字数 编码 properties info',
+      source: 'action',
+      run: () => useDocumentPropertiesStore.getState().setOpen(true),
+    },
+    {
       id: 'export-archive',
       group: '文档',
       title: '导出当前文档（Markdown 包）',
