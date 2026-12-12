@@ -28,6 +28,8 @@ import { markOpenDocumentDeleted } from '../external/missingFileGuard';
 import { getExplorerFileIcon } from './fileIcons';
 import { useTagsStore } from '../tags/tagsStore';
 import { FileTagDialog } from '../tags/FileTagDialog';
+import { isValidMoveTarget, useDragMoveStore, type DragSource } from './dragMoveStore';
+import { moveNode } from './moveNode';
 import { useDocumentStore } from '../../stores/documentStore';
 import { useWindowStore } from '../../stores/windowStore';
 import { useSettingsStore } from '../../stores/settingsStore';
@@ -342,6 +344,11 @@ const TreeNodeImpl = memo(function TreeNodeImpl({
     return () => document.removeEventListener('mousedown', handleDown);
   }, [menuPos]);
 
+  // 拖拽移动：源节点半透明、悬停目录高亮；并记录一次点击抑制，避免拖完误打开
+  const isDragSource = useDragMoveStore((s) => s.source?.path === node.path);
+  const isDropTarget = useDragMoveStore((s) => s.targetDir === node.path);
+  const suppressClickRef = useRef(false);
+
   // 树节点行样式（通过 CSS 变量动态响应排版设置与 Ctrl+滚轮缩放）
   const rowStyle: React.CSSProperties = {
     height: 'var(--explorer-item-height, 24px)',
@@ -354,6 +361,8 @@ const TreeNodeImpl = memo(function TreeNodeImpl({
     cursor: 'pointer',
     userSelect: 'none',
     background: isRevealed ? 'var(--explorer-active)' : 'transparent',
+    opacity: isDragSource ? 0.45 : undefined,
+    boxShadow: isDropTarget ? 'inset 0 0 0 1px var(--accent-strong)' : undefined,
     borderLeft: isRevealed ? '2px solid var(--accent-strong)' : '2px solid transparent',
     color: 'var(--explorer-text)',
     fontSize: 'var(--explorer-font-size, 13px)',
@@ -375,7 +384,55 @@ const TreeNodeImpl = memo(function TreeNodeImpl({
   };
 
   // 单击条目：文件默认仅选中高亮，「单击打开」时直接打开；文件夹则选中并展开/收起目录
+// 指针拖拽：超过阈值才开始（避免误触），松手时按悬停目录执行移动
+  const handleRowPointerDown = (event: React.PointerEvent) => {
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement;
+    if (target.closest('button, input, textarea, select, [data-no-drag]')) return;
+    if (node.readonly) return;
+
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const source: DragSource = { path: node.path, name: node.name, isDir: node.isDir, parent: dirnameOf(node.path) };
+    let started = false;
+
+    const onMove = (ev: PointerEvent) => {
+      if (!started) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+        started = true;
+        useDragMoveStore.getState().begin(source);
+        document.body.style.cursor = 'grabbing';
+      }
+      const el = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
+      const dirPath = el?.closest('[data-explorer-dir-path]')?.getAttribute('data-explorer-dir-path') ?? null;
+      const next = dirPath && isValidMoveTarget(source, dirPath) ? dirPath : null;
+      if (useDragMoveStore.getState().targetDir !== next) useDragMoveStore.getState().setTarget(next);
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      document.body.style.cursor = '';
+      if (!started) return;
+      // 抑制紧随其后的 click，避免拖完把节点打开
+      suppressClickRef.current = true;
+      const targetDir = useDragMoveStore.getState().targetDir;
+      useDragMoveStore.getState().end();
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
+      if (targetDir) void moveNode(source, targetDir);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
   const handleClick = (e: React.MouseEvent) => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
     e.stopPropagation();
     // 用户手动点击条目本身已在可视区域内，仅设置高亮不触发额外滚动
     setRevealed(node.path, false);
@@ -537,8 +594,10 @@ const TreeNodeImpl = memo(function TreeNodeImpl({
       <Tooltip content={share ? <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}><span>{node.path}</span><span>{describeGrants(share)}</span></span> : node.path} disabled={Boolean(menuPos) || isRenaming} side="right" sideOffset={6}>
         <div
           ref={rowRef}
-          style={rowStyle}
+style={rowStyle}
           tabIndex={0}
+          data-explorer-dir-path={node.isDir ? node.path : undefined}
+          onPointerDown={handleRowPointerDown}
           onMouseEnter={handleHover}
           onMouseLeave={handleLeave}
           onClick={handleClick}
