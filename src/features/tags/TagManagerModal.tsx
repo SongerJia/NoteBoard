@@ -13,6 +13,7 @@ export function TagManagerModal({ isOpen, onClose }: { isOpen: boolean; onClose:
   const addTag = useTagsStore((s) => s.addTag);
   const updateTag = useTagsStore((s) => s.updateTag);
   const removeTag = useTagsStore((s) => s.removeTag);
+  const mergeTags = useTagsStore((s) => s.mergeTags);
   const setDocTags = useTagsStore((s) => s.setDocTags);
 
   const tabs = useWindowStore((s) => s.tabs);
@@ -94,9 +95,32 @@ export function TagManagerModal({ isOpen, onClose }: { isOpen: boolean; onClose:
               <span style={{ width: 12, height: 12, borderRadius: 3, background: tag.color, flexShrink: 0 }} />
               <input
                 value={tag.name}
+                title="直接修改即可重命名"
                 onChange={(e) => updateTag(tag.id, { name: e.target.value })}
                 style={{ flex: 1, border: '1px solid var(--editor-border)', borderRadius: 4, padding: '4px 8px', fontSize: 13, background: 'var(--editor-surface)', color: 'var(--editor-text)' }}
               />
+              {tags.length > 1 && (
+                <select
+                  aria-label={`把「${tag.name}」合并到其他标签`}
+                  title="合并：把该标签的文档归属转移到目标标签后删除自身"
+                  defaultValue=""
+                  onChange={(e) => {
+                    const target = e.target.value;
+                    if (target) mergeTags(tag.id, target);
+                    e.currentTarget.value = '';
+                  }}
+                  style={{ border: '1px solid var(--editor-border)', borderRadius: 4, padding: '3px 6px', fontSize: 11, background: 'var(--editor-surface)', color: 'var(--editor-text-muted)' }}
+                >
+                  <option value="">合并到…</option>
+                  {tags
+                    .filter((other) => other.id !== tag.id)
+                    .map((other) => (
+                      <option key={other.id} value={other.id}>
+                        {other.name}
+                      </option>
+                    ))}
+                </select>
+              )}
               <button
                 type="button"
                 className="nb-btn nb-btn-soft"

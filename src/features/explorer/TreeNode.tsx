@@ -17,6 +17,7 @@ import {
   Share2,
   Users,
   Archive,
+  Tag,
 } from 'lucide-react';
 import { Tooltip } from '../../components/Tooltip';
 import type { FileTreeNode } from '../../core/ipc/types';
@@ -25,6 +26,8 @@ import { useTreeData, PAGE_SIZE, OVERFLOW_PREFIX } from './useTreeData';
 import { openDocument } from '../editor-code/orchestration/openDocument';
 import { markOpenDocumentDeleted } from '../external/missingFileGuard';
 import { getExplorerFileIcon } from './fileIcons';
+import { useTagsStore } from '../tags/tagsStore';
+import { FileTagDialog } from '../tags/FileTagDialog';
 import { useDocumentStore } from '../../stores/documentStore';
 import { useWindowStore } from '../../stores/windowStore';
 import { useSettingsStore } from '../../stores/settingsStore';
@@ -265,13 +268,20 @@ const TreeNodeImpl = memo(function TreeNodeImpl({
   const [editName, setEditName] = useState(node.name);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // 目录内直接新建子项状态
+// 目录内直接新建子项状态
   const [creatingSub, setCreatingSub] = useState<'file' | 'folder' | null>(null);
   const [creatingSubName, setCreatingSubName] = useState('');
   const subInputRef = useRef<HTMLInputElement>(null);
 
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  // 标签：右键「标签…」弹窗 + 行尾色点（仅文件；目录不参与）
+  const [tagDialogOpen, setTagDialogOpen] = useState(false);
+  const docTagIds = useTagsStore((s) => s.docTags[node.path]);
+  const allTags = useTagsStore((s) => s.tags);
+  const tagColors = !node.isDir && docTagIds?.length
+    ? allTags.filter((tag) => docTagIds.includes(tag.id)).map((tag) => tag.color)
+    : [];
   const rowRef = useRef<HTMLDivElement>(null);
   const lastScrolledCountRef = useRef<number>(-1);
 
@@ -601,7 +611,7 @@ const TreeNodeImpl = memo(function TreeNodeImpl({
                 boxSizing: 'border-box',
               }}
             />
-          ) : (
+) : (
             <span
               style={{
                 overflow: 'hidden',
@@ -609,6 +619,21 @@ const TreeNodeImpl = memo(function TreeNodeImpl({
               }}
             >
               {node.name}
+            </span>
+          )}
+
+          {/* 标签色点：最多 3 个，其余以 +N 表示 */}
+          {!node.isDir && tagColors.length > 0 && !isRenaming && (
+            <span
+              aria-label={`${tagColors.length} 个标签`}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0, marginLeft: 4 }}
+            >
+              {tagColors.slice(0, 3).map((color, i) => (
+                <span key={`${color}-${i}`} style={{ width: 6, height: 6, borderRadius: '50%', background: color }} />
+              ))}
+              {tagColors.length > 3 && (
+                <span style={{ fontSize: 9, color: 'var(--explorer-text-muted)' }}>+{tagColors.length - 3}</span>
+              )}
             </span>
           )}
 
@@ -748,6 +773,16 @@ const TreeNodeImpl = memo(function TreeNodeImpl({
             onClick={() => { setMenuPos(null); useShareStore.getState().openDialog(node.path); }}
           />}
 
+{/* 标签：给文件打标签（本地元数据，只读/共享文件也可标注） */}
+          {!node.isDir && <ContextMenuItem
+            icon={Tag}
+            label="标签…"
+            onClick={() => {
+              setMenuPos(null);
+              setTagDialogOpen(true);
+            }}
+          />}
+
           {/* 复制完整路径 */}
           <ContextMenuItem
             icon={Copy}
@@ -783,6 +818,16 @@ const TreeNodeImpl = memo(function TreeNodeImpl({
             />
           </>}
         </div>
+)}
+
+      {/* 文件标签弹窗（右键「标签…」） */}
+      {tagDialogOpen && (
+        <FileTagDialog
+          isOpen={tagDialogOpen}
+          path={node.path}
+          fileName={node.name}
+          onClose={() => setTagDialogOpen(false)}
+        />
       )}
 
       {/* 目录内新建子项输入框 */}

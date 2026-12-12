@@ -43,6 +43,8 @@ interface TagsState {
   removeTag: (id: string) => void;
   setDocTags: (path: string, tagIds: string[]) => void;
   getDocTags: (path: string) => Tag[];
+  /** 合并标签：把 source 的全部文档归属转移到 target，并删除 source */
+  mergeTags: (sourceId: string, targetId: string) => void;
   setManagerOpen: (open: boolean) => void;
   setBrowseOpen: (open: boolean) => void;
 }
@@ -102,6 +104,24 @@ export const useTagsStore = create<TagsState>((set, get) => ({
       const next = { ...state, docTags: { ...state.docTags, [path]: tagIds } };
       save(next);
       return next;
+    });
+  },
+
+mergeTags: (sourceId, targetId) => {
+    if (!sourceId || !targetId || sourceId === targetId) return;
+    set((state) => {
+      const tags = state.tags.filter((tag) => tag.id !== sourceId);
+      const docTags: Record<string, string[]> = {};
+      for (const [path, ids] of Object.entries(state.docTags)) {
+        if (!ids.includes(sourceId)) {
+          docTags[path] = ids;
+          continue;
+        }
+        // 合并：去掉源标签、补上目标标签，并去重
+        docTags[path] = Array.from(new Set([...ids.filter((id) => id !== sourceId), targetId]));
+      }
+      save({ tags, docTags });
+      return { tags, docTags };
     });
   },
 
