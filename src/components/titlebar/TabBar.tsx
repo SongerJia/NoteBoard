@@ -33,6 +33,7 @@ import {
   FolderOpen,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Trash2,
   GitCompare,
   Archive,
@@ -812,6 +813,28 @@ export function TabBar() {
   const saveBtnRef = useRef<HTMLButtonElement>(null);
 
   const [newMenuPos, setNewMenuPos] = useState<{ x: number; y: number } | null>(null);
+  // 「全部标签」溢出导航：标签过多时按列表定位
+  const [allTabsMenuPos, setAllTabsMenuPos] = useState<{ x: number; y: number } | null>(null);
+  const allTabsMenuRef = useRef<HTMLDivElement>(null);
+  const allTabsBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!allTabsMenuPos) return;
+    const onDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (allTabsMenuRef.current?.contains(target) || allTabsBtnRef.current?.contains(target)) return;
+      setAllTabsMenuPos(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAllTabsMenuPos(null);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [allTabsMenuPos]);
   // 设置了同步文件夹时「+」菜单显示「打开同步文件夹」
   const syncRoot = useSyncStore((s) => s.config?.sync.rootDir?.trim() || null);
   // 新建格式布局：与主页共用设置，决定直接展示与收进「更多」的格式及顺序
@@ -1355,6 +1378,131 @@ export function TabBar() {
           <Plus size={16} />
         </button>
       </Tooltip>
+
+      {/* 全部标签：标签过多时的列表导航 */}
+      {tabs.length > 1 && (
+        <Tooltip content="全部标签" side="bottom" sideOffset={6} disabled={Boolean(allTabsMenuPos)}>
+          <button
+            ref={allTabsBtnRef}
+            type="button"
+            style={newBtnStyle}
+            onClick={(e) => {
+              e.stopPropagation();
+              setNewMenuPos(null);
+              setSaveMenuPos(null);
+              setShowMoreSubMenu(false);
+              if (allTabsMenuPos) {
+                setAllTabsMenuPos(null);
+                return;
+              }
+              const rect = e.currentTarget.getBoundingClientRect();
+              const width = 248;
+              const x = Math.min(Math.max(8, rect.left - width + rect.width), window.innerWidth - width - 8);
+              setAllTabsMenuPos({ x, y: rect.bottom + 4 });
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = 'var(--toolbar-hover)';
+              e.currentTarget.style.borderColor = 'var(--tab-border)';
+              e.currentTarget.style.color = 'var(--editor-accent)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'transparent';
+              e.currentTarget.style.borderColor = 'transparent';
+              e.currentTarget.style.color = 'var(--editor-text-secondary)';
+            }}
+            aria-label="全部标签"
+          >
+            <ChevronDown size={15} />
+          </button>
+        </Tooltip>
+      )}
+
+      {allTabsMenuPos && (
+        <div
+          ref={allTabsMenuRef}
+          style={{
+            position: 'fixed',
+            top: allTabsMenuPos.y,
+            left: allTabsMenuPos.x,
+            zIndex: 9999,
+            background: 'var(--editor-surface)',
+            border: '1px solid var(--editor-border)',
+            borderRadius: 'var(--radius-sm)',
+            boxShadow: 'var(--shadow-md)',
+            padding: 4,
+            minWidth: 248,
+            maxHeight: '60vh',
+            overflowY: 'auto',
+          }}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          {tabs.map((tab) => (
+            <div
+              key={tab.key}
+              role="button"
+              tabIndex={0}
+              title={tab.path ?? '未命名'}
+              onClick={() => {
+                setAllTabsMenuPos(null);
+                const state = useWindowStore.getState();
+                state.activateTab(tab.key);
+                if (tab.isPreview) state.setTabPreview(tab.key, false);
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '6px 8px',
+                borderRadius: 4,
+                cursor: 'pointer',
+                background: tab.key === activeKey ? 'var(--toolbar-hover)' : 'transparent',
+              }}
+            >
+              <span
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: '50%',
+                  flexShrink: 0,
+                  background: tab.isDirty ? 'var(--accent-strong)' : 'transparent',
+                }}
+              />
+              <span
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  fontSize: 12,
+                  color: 'var(--editor-text)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {tab.displayName}
+              </span>
+              <button
+                type="button"
+                aria-label={`关闭 ${tab.displayName}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setAllTabsMenuPos(null);
+                  requestCloseTab(tab.key);
+                }}
+                style={{
+                  border: 'none',
+                  background: 'transparent',
+                  cursor: 'pointer',
+                  color: 'var(--editor-text-muted)',
+                  padding: 0,
+                  display: 'flex',
+                }}
+              >
+                <X size={11} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* 新建弹出菜单 */}
       {newMenuPos && (
