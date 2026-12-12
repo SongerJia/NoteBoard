@@ -8,6 +8,7 @@ import * as ipc from '../../../core/ipc/commands';
 import { useDocumentStore } from '../../../stores/documentStore';
 import { useWindowStore } from '../../../stores/windowStore';
 import { getBaseline } from '../../editor-md/baseline';
+import { countNonSpaceChars, recordWriting } from '../../stats/writingStats';
 import { kindFromPath, languageFromPath } from '../../../core/docKind';
 import type { WriteError } from '../../../core/ipc/types';
 import { moveDocumentHistory } from '../../history/documentHistory';
@@ -493,11 +494,17 @@ export async function saveAs(originalKey: string, _content: string): Promise<boo
         mtime: result.mtime,
         readonly: false,
       });
+      // 写作统计：先取旧基线，写完再按净新增记录（删除不计）
+      const previousBaseline = useDocumentStore.getState().getDocument(selectedPath)?.baselineContent ?? null;
       // 🔴 N03：基线以实际写盘内容更新——写盘期间的新输入（finalContent≠saveContent）
       //    由 updateBaseline 的 flush-and-compare 自动保持 dirty（新编辑保留在会话内受保护）
       useDocumentStore.getState().updateBaseline(selectedPath, saveContent, result.mtime, result.size);
       // 同步更新 Markdown 基线管理器
       getBaseline(selectedPath).updateBaseline(saveContent);
+      if (previousBaseline !== null) {
+        const delta = countNonSpaceChars(saveContent) - countNonSpaceChars(previousBaseline);
+        if (delta > 0) recordWriting(delta);
+      }
 
       // 更新 WindowStore（标签 key 与 activeKey 随身份迁移；解除断开/外部状态）
       useWindowStore.getState().updateTabPath(originalKey, selectedPath, displayName);

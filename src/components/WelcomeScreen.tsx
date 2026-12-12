@@ -23,6 +23,7 @@ import { Tooltip } from './Tooltip';
 import { CodeBadge } from './CodeBadge';
 import { openDocument } from '../features/editor-code/orchestration/openDocument';
 import { loadRecentDocs, type RecentDoc } from '../features/recent/recentDocs';
+import { getStreakDays, getTodayChars } from '../features/stats/writingStats';
 
 interface WelcomeScreenProps {
   onOpenFile?: () => void;
@@ -131,8 +132,14 @@ export function WelcomeScreen({
 
   // 最近文档：欢迎页顶部快速继续上次的工作（读取 Rust 侧最近记录）
   const [recent, setRecent] = useState<RecentDoc[]>([]);
+  // 写作统计：今日净新增字数与连续天数（只在本机累计）
+  const [writing, setWriting] = useState<{ chars: number; streak: number }>({ chars: 0, streak: 0 });
   useEffect(() => {
-    void loadRecentDocs(12).then(setRecent);
+void loadRecentDocs(12).then(setRecent);
+  }, []);
+
+  useEffect(() => {
+    setWriting({ chars: getTodayChars(), streak: getStreakDays() });
   }, []);
 
   // 打开与常用操作列表（4 个操作，2x2 网格）
@@ -325,6 +332,28 @@ export function WelcomeScreen({
       )}
 
       {/* 最近文档：打开过的文档，点击即可继续 */}
+      {/* 今日写作统计：只在本机有记录时显示 */}
+      {writing.chars > 0 && (
+        <div
+          style={{
+            width: '100%',
+            maxWidth: 840,
+            marginTop: 10,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            fontSize: 12,
+            color: 'var(--editor-text-muted)',
+          }}
+        >
+          <Sparkles size={13} color="var(--accent-strong)" />
+          <span>
+            今日写作 {writing.chars.toLocaleString()} 字
+            {writing.streak > 1 && <> · 已连续 {writing.streak} 天</>}
+          </span>
+        </div>
+      )}
+
       {recent.length > 0 && (
         <div
           style={{
