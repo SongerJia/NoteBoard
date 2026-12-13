@@ -1,11 +1,13 @@
-# Fork 专用发布流水线：只构建 Windows 安装包与便携版，并发布到本仓库 Release
+# Fork 专用发布流水线：Windows 安装包 + 便携版 + Android APK（arm64），发布到本仓库 Release
 # 不依赖签名密钥、CNB、winget 等上游 secrets，任何 fork 都能直接跑
+# 安卓未配置 ANDROID_KEYSTORE_BASE64 时使用 debug 签名（可安装，升级需卸载重装）
 #
 # 触发方式：推送 nb-v* 标签，例如
-#   git tag nb-v0.9.7.1 && git push origin nb-v0.9.7.1
-# 产物：NoteBoard_<version>_x64-setup.exe（安装版）、NoteBoard_<version>_portable.exe（便携版）
+#   git tag nb-v0.9.8.1 && git push origin nb-v0.9.8.1
+# 产物：NoteBoard_<version>_x64-setup.exe（安装版）、NoteBoard_<version>_portable.exe（便携版）、
+#       NoteBoard_<version>_android_arm64.apk
 
-name: Fork Release (Windows)
+name: Fork Release (Windows + Android)
 
 on:
   push:
@@ -75,3 +77,145 @@ jobs:
           files: |
             src-tauri/target/release/bundle/nsis/*-setup.exe
             src-tauri/target/release/NoteBoard_*_portable.exe
+
+  # 安卓 APK（arm64）：Windows 任务创建 Release 后，上传到同一 Release
+  # 未配置签名 Secrets 时退化为 debug 签名（可安装，但升级需卸载重装）
+  build-android:
+    name: Build Android APK (arm64)
+    runs-on: ubuntu-latest
+    needs: build-windows
+    if: ${{ !cancelled() && needs.build-windows.result == 'success' }}
+
+    env:
+      NDK_VERSION: 27.0.12077973
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v5
+        with:
+          version: 11
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      # NDK 约 700 MB，下载偶发中断；失败时清理残缺目录后重试
+      - name: Install Android NDK
+        run: |
+          NDK_DIR="${ANDROID_HOME}/ndk/${NDK_VERSION}"
+          for attempt in 1 2 3; do
+            if [ -f "${NDK_DIR}/source.properties" ]; then break; fi
+            echo "安装 NDK ${NDK_VERSION}（第 ${attempt} 次）"
+            sdkmanager --install "ndk;${NDK_VERSION}" && break
+            echo "::warning title=NDK 安装::第 ${attempt} 次安装失败，清理后重试"
+            rm -rf "${NDK_DIR}" "${ANDROID_HOME}/.temp"
+            sleep 20
+          done
+          test -f "${NDK_DIR}/source.properties"
+
+      - name: Configure Android NDK
+        run: |
+          echo "NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+          ls "${ANDROID_HOME}/ndk/${NDK_VERSION}" > /dev/null
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: android-aarch64
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # 安卓工程不入库：每次生成后注入原生桥接、权限、Intent 与签名配置
+      - name: Generate Android project
+        run: |
+          pnpm tauri android init --ci
+          pnpm tauri icon src-tauri/icons/icon-android.png
+          node scripts/patch-android.mjs
+
+      - name: Configure signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "${ANDROID_KEYSTORE_BASE64}" ]; then
+            echo "::warning title=安卓签名::未配置 ANDROID_KEYSTORE_BASE64，APK 使用 debug 签名"
+            exit 0
+          fi
+          cd src-tauri/gen/android
+          echo "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > keystore.jks
+          {
+            echo "storeFile=keystore.jks"
+            echo "storePassword=${ANDROID_KEYSTORE_PASSWORD}"
+            echo "keyAlias=${ANDROID_KEY_ALIAS}"
+            echo "keyPassword=${ANDROID_KEY_PASSWORD:-${ANDROID_KEYSTORE_PASSWORD}}"
+          } > keystore.properties
+
+      - name: Prefetch Gradle distribution
+        working-directory: src-tauri/gen/android
+        run: |
+          for attempt in 1 2 3 4 5; do
+            ./gradlew --version > /dev/null && exit 0
+            echo "::warning title=Gradle 下载::第 ${attempt} 次下载失败，稍后重试"
+            sleep 30
+          done
+          exit 1
+
+      - name: Build APK
+        run: pnpm tauri android build --apk --target aarch64
+
+      - name: Collect APK
+        id: apk
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          SOURCE=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | grep -i release | head -n 1)
+          if [ -z "${SOURCE}" ]; then
+            echo "未找到 APK 产物" >&2
+            find src-tauri/gen/android/app/build/outputs -type f >&2 || true
+            exit 1
+          fi
+          TARGET="NoteBoard_${VERSION}_android_arm64.apk"
+          cp "${SOURCE}" "${TARGET}"
+          echo "path=${TARGET}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-apk
+          path: ${{ steps.apk.outputs.path }}
+          if-no-files-found: error
+
+      - name: Upload to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: NoteBoard ${{ inputs.tag || github.ref_name }}
+          prerelease: false
+          fail_on_unmatched_files: true
+          files: ${{ steps.apk.outputs.path }}
