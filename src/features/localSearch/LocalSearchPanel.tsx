@@ -29,6 +29,14 @@ import { IS_WEB } from '../../core/platform';
 import { canManageInstance } from '../account/accountState';
 import { openSearchResult, revealSearchResult } from './openResult';
 import { loadSearchHistory, pushSearchHistory } from './searchHistory';
+import {
+  EMPTY_FILTERS,
+  directoryOptions,
+  filterContentResult,
+  filterNameResult,
+  type SearchFilters,
+} from './searchFilters';
+import { loadSavedSearches, removeSavedSearch, saveSearch, type SavedSearch } from './savedSearchQueries';
 import './localSearch.css';
 
 type ResultTab = 'all' | 'names' | 'content';
@@ -131,6 +139,8 @@ function LocalSearchDialog() {
   const [tab, setTab] = useState<ResultTab>('all');
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [history, setHistory] = useState<string[]>(() => loadSearchHistory());
+  const [filters, setFilters] = useState<SearchFilters>(EMPTY_FILTERS);
+  const [saved, setSaved] = useState<SavedSearch[]>(() => loadSavedSearches());
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const latestSeq = useRef(0);
@@ -244,7 +254,18 @@ function LocalSearchDialog() {
     input.style.height = `${Math.min(input.scrollHeight, lineHeight * MAX_INPUT_LINES + 2)}px`;
   }, [query]);
 
-  const rows = useMemo(() => buildRows(tab, names, contents), [tab, names, contents]);
+  const filteredNames = useMemo(() => filterNameResult(names, filters), [names, filters]);
+  const filteredContents = useMemo(() => filterContentResult(contents, filters), [contents, filters]);
+  const dirOptions = useMemo(() => directoryOptions(names, contents), [names, contents]);
+  const filterSelectStyle: React.CSSProperties = {
+    border: '1px solid var(--editor-border)',
+    borderRadius: 4,
+    padding: '2px 6px',
+    fontSize: 11,
+    background: 'var(--editor-bg)',
+    color: 'var(--editor-text-secondary)',
+  };
+  const rows = useMemo(() => buildRows(tab, filteredNames, filteredContents), [tab, filteredNames, filteredContents]);
   const selectable = useMemo(() => rows.filter((r) => r.type !== 'header'), [rows]);
   // 选中项按 key 记忆：静默刷新后仍停留在同一文件
   const active = selectable.find((r) => r.key === activeKey) ?? selectable[0] ?? null;
@@ -397,6 +418,106 @@ const openRow = (row: Row | null, snippetIndex?: number) => {
             </Tooltip>
           )}
 </div>
+
+        {/* 过滤条件与保存查询 */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '8px 14px 0', fontSize: 11 }}>
+          <select
+            aria-label="文件类型过滤"
+            value={filters.kind}
+            onChange={(event) => setFilters((prev) => ({ ...prev, kind: event.target.value as SearchFilters['kind'] }))}
+            style={filterSelectStyle}
+          >
+            <option value="all">全部类型</option>
+            <option value="markdown">Markdown</option>
+            <option value="code">代码/文本</option>
+            <option value="image">图片</option>
+            <option value="other">其他</option>
+          </select>
+          <select
+            aria-label="最近修改过滤"
+            value={String(filters.days)}
+            onChange={(event) => setFilters((prev) => ({ ...prev, days: Number(event.target.value) as SearchFilters['days'] }))}
+            style={filterSelectStyle}
+          >
+            <option value="0">不限时间</option>
+            <option value="7">7 天内</option>
+            <option value="30">30 天内</option>
+            <option value="365">1 年内</option>
+          </select>
+          <select
+            aria-label="目录过滤"
+            value={filters.dir ?? ''}
+            onChange={(event) => setFilters((prev) => ({ ...prev, dir: event.target.value || null }))}
+            style={{ ...filterSelectStyle, maxWidth: 220 }}
+          >
+            <option value="">全部目录</option>
+            {dirOptions.map((dir) => (
+              <option key={dir} value={dir} title={dir}>
+                {dir}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="nb-btn nb-btn-soft"
+            disabled={!query.trim()}
+            onClick={() => setSaved(saveSearch(query, filters))}
+            style={{ fontSize: 11 }}
+          >
+            保存查询
+          </button>
+        </div>
+
+        {saved.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, padding: '6px 14px 0' }}>
+            <span style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>已存查询</span>
+            {saved.map((item) => (
+              <span
+                key={item.id}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  border: '1px solid var(--editor-border)',
+                  borderRadius: 999,
+                  padding: '2px 8px',
+                  fontSize: 11,
+                  maxWidth: 220,
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery(item.query);
+                    setFilters(item.filters);
+                  }}
+                  title={item.query}
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    cursor: 'pointer',
+                    color: 'var(--editor-text-secondary)',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    maxWidth: 170,
+                    fontSize: 11,
+                  }}
+                >
+                  {item.query}
+                </button>
+                <button
+                  type="button"
+                  aria-label="删除已存查询"
+                  onClick={() => setSaved(removeSavedSearch(item.id))}
+                  style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--editor-text-muted)', fontSize: 11, padding: 0 }}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
 
         {/* 最近搜索：空查询时展示，点击填入 */}
         {!query.trim() && history.length > 0 && (
