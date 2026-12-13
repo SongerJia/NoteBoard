@@ -14,7 +14,11 @@ use std::path::{Path, PathBuf};
 const IMAGE_EXTS: &[&str] = &[
     "png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp", "ico", "tif", "tiff",
 ];
-const MARKDOWN_EXTS: &[&str] = &["md", "markdown", "mdx"];
+// 可能引用图片的文本类文件（Markdown 之外还有表格长文本、HTML 预览、Drawio/信息图等）
+const REFERENCE_EXTS: &[&str] = &[
+    "md", "markdown", "mdx", "bitable", "html", "htm", "drawio", "infographic", "mindmap", "json",
+    "yaml", "yml", "xml",
+];
 const SKIP_DIRS: &[&str] = &["node_modules", "target", ".git", ".obsidian", ".trash", ".staging"];
 const MAX_MD_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_MD_FILES: usize = 8000;
@@ -52,9 +56,9 @@ fn is_image(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn is_markdown(path: &Path) -> bool {
+fn is_reference_source(path: &Path) -> bool {
     ext_lower(path)
-        .map(|ext| MARKDOWN_EXTS.contains(&ext.as_str()))
+        .map(|ext| REFERENCE_EXTS.contains(&ext.as_str()))
         .unwrap_or(false)
 }
 
@@ -95,7 +99,7 @@ fn walk(
                     name: name.to_string(),
                     size: meta.len(),
                 });
-            } else if is_markdown(&path) && markdowns.len() < MAX_MD_FILES {
+            } else if is_reference_source(&path) && markdowns.len() < MAX_MD_FILES {
                 markdowns.push(path);
             }
         }
@@ -290,6 +294,28 @@ mod tests {
         assert_eq!(result.orphan_count, 1);
         assert_eq!(result.orphans[0].name, "orphan.png");
         assert_eq!(result.total_size, 15);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn scan_counts_references_from_bitable_and_html() {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("nb-attach-ref-{stamp}"));
+        fs::create_dir_all(root.join("assets")).unwrap();
+        fs::write(root.join("assets/a.png"), b"111").unwrap();
+        fs::write(root.join("assets/b.png"), b"222").unwrap();
+        // 多维表格长文本与 HTML 里的引用都应算作“被引用”
+        fs::write(root.join("table.bitable"), "{\"notes\":\"![x](assets/a.png)\"}").unwrap();
+        fs::write(root.join("page.html"), "<img src=\"assets/b.png\">").unwrap();
+
+        let result = scan_attachments(root.to_string_lossy().to_string(), vec![]).unwrap();
+        assert_eq!(result.total_count, 2);
+        assert_eq!(result.orphan_count, 0);
+        assert!(result.scanned_markdown >= 2);
 
         let _ = fs::remove_dir_all(&root);
     }

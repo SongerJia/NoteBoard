@@ -188,12 +188,12 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {summaryCard('图片总占用', formatBytes(result.total_size), `${result.total_count} 个文件`)}
                 {summaryCard('孤儿占用', formatBytes(result.orphan_size), `${result.orphan_count} 个未被引用`)}
-                {summaryCard('已扫描 Markdown', `${result.scanned_markdown} 篇`, '用于判断引用关系')}
+              {summaryCard('已扫描引用文件', `${result.scanned_markdown} 个`, 'Markdown / 表格 / 网页等')}
               </div>
 
               {result.scanned_markdown === 0 && (
                 <div style={{ fontSize: 11, color: 'var(--warning-600, #92400e)' }}>
-                  工作区里没有可读取的 Markdown，孤儿判定可能不准，请先确认目录是否正确。
+                  工作区里没有可读取的引用文件（Markdown / 表格 / 网页等），孤儿判定可能不准，请先确认目录是否正确。
                 </div>
               )}
 
@@ -281,7 +281,7 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
               </div>
 
               <div style={{ fontSize: 10, color: 'var(--editor-text-muted)', lineHeight: 1.5 }}>
-                判定口径：Markdown 链接、HTML img、wiki 嵌入，以及正文中出现的图片文件名都算被引用；删除会进回收站，可从回收站恢复。
+                判定口径：Markdown 链接、HTML img、wiki 嵌入，以及正文/表格长文本/网页/绘图里出现的图片文件名都算被引用；删除会进回收站，可从回收站恢复。
               </div>
             </>
           )}
