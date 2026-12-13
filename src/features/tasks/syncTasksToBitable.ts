@@ -13,6 +13,10 @@ import { useDocumentStore } from '../../stores/documentStore';
 import { useWindowStore } from '../../stores/windowStore';
 import { newBitable } from '../welcome/welcomeActions';
 import type { Task, TaskPriority } from './tasksStore';
+import { useTasksStore } from './tasksStore';
+import { loadTaskBitableTarget } from './taskBitableTarget';
+import { pathKey } from '../explorer/pathUtils';
+import { saveTaskBitableTarget } from './taskBitableTarget';
 
 const ROW_PREFIX = 'task-';
 
@@ -94,6 +98,94 @@ export function mergeTasksIntoBitable(doc: BitableDocument, tasks: Task[]): Merg
   return { doc, synced, removed };
 }
 
+
+export interface PullResult {
+  updated: number;
+}
+
+/** 判断表格状态选项是否表示「已完成」 */
+function optionIsDone(column: BitableColumn | undefined, value: unknown): boolean {
+  if (!column || typeof value !== 'string') return false;
+  const option = (column.options ?? []).find((item) => item.id === value);
+  if (!option) return false;
+  return option.label.includes('完成') || option.id.toLowerCase().includes('done');
+}
+
+/** 由表格优先级选项反推任务优先级 */
+function optionToPriority(column: BitableColumn | undefined, value: unknown): TaskPriority | null {
+  if (!column || typeof value !== 'string') return null;
+  const option = (column.options ?? []).find((item) => item.id === value);
+  if (!option) return null;
+  const label = `${option.label}${option.id}`;
+  if (label.includes('高') || label.toLowerCase().includes('p0')) return 'high';
+  if (label.includes('低') || label.toLowerCase().includes('p2')) return 'low';
+  return 'normal';
+}
+
+/**
+ * 表格 → 任务：按时间戳回读（行 `_updatedAt` 比任务 `updatedAt` 更新时才覆盖）。
+ * 仅在目标表格已打开时读取，避免与未保存的表格内容冲突；表格关闭时不读盘。
+ */
+export async function pullTasksFromBitable(): Promise<PullResult> {
+  const target = loadTaskBitableTarget();
+  if (!target) return { updated: 0 };
+
+  const windowState = useWindowStore.getState();
+  const tab =
+    windowState.tabs.find((item) => item.key === target.key) ??
+    (target.path
+      ? windowState.tabs.find((item) => item.path && pathKey(item.path) === pathKey(target.path as string))
+      : undefined);
+  if (!tab) return { updated: 0 };
+
+  const content = useDocumentStore.getState().getDocument(tab.key)?.content ?? '';
+  if (!content.trim()) return { updated: 0 };
+
+  const doc = parseBitableDocument(content);
+  const nameCol = findColumn(doc, 'name', ['任务名称', '名称', '标题']);
+  const statusCol = findColumn(doc, 'status', ['状态']);
+  const priorityCol = findColumn(doc, 'priority', ['优先级']);
+  const dueDateCol = findColumn(doc, 'dueDate', ['截止', '到期']);
+
+  const tasks = useTasksStore.getState().tasks;
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  let updated = 0;
+
+  for (const row of doc.rows) {
+    if (!row.id.startsWith(ROW_PREFIX)) continue;
+    const task = byId.get(row.id.slice(ROW_PREFIX.length));
+    if (!task) continue;
+
+    const rowUpdated = typeof row._updatedAt === 'number' ? row._updatedAt : 0;
+    const taskUpdated = task.updatedAt ?? task.createdAt;
+    if (rowUpdated <= taskUpdated) continue; // 任务更新更晚：保留任务值，等待下次推送
+
+    const patch: Partial<Pick<Task, 'title' | 'done' | 'dueDate' | 'priority'>> = {};
+    if (nameCol && typeof row[nameCol.id] === 'string' && row[nameCol.id] !== task.title) {
+      patch.title = row[nameCol.id] as string;
+    }
+    if (statusCol) {
+      const done = optionIsDone(statusCol, row[statusCol.id]);
+      if (done !== task.done) patch.done = done;
+    }
+    if (priorityCol) {
+      const priority = optionToPriority(priorityCol, row[priorityCol.id]);
+      if (priority && priority !== task.priority) patch.priority = priority;
+    }
+    if (dueDateCol) {
+      const raw = row[dueDateCol.id];
+      const dueDate = typeof raw === 'string' && raw.trim() ? raw.trim() : undefined;
+      if (dueDate !== task.dueDate) patch.dueDate = dueDate;
+    }
+
+    if (Object.keys(patch).length === 0) continue;
+    useTasksStore.getState().applyExternalUpdate(task.id, patch, rowUpdated);
+    updated += 1;
+  }
+
+  return { updated };
+}
+
 export interface SyncResult {
   key: string;
   title: string;
@@ -129,8 +221,17 @@ export async function syncTasksToBitable(tasks: Task[]): Promise<SyncResult> {
 
   const merged = mergeTasksIntoBitable(doc, tasks);
   docStore.setContent(target.key, serializeBitableDocument(merged.doc));
-  useWindowStore.getState().setTabDirty(target.key, true);
+useWindowStore.getState().setTabDirty(target.key, true);
   useWindowStore.getState().activateTab(target.key);
+
+  // 记住联动目标，供任务行「在表格中查看」定位
+  const tab = useWindowStore.getState().getTab(target.key);
+  saveTaskBitableTarget({
+    key: target.key,
+    path: tab?.path ?? null,
+    displayName: tab?.displayName ?? '多维表格',
+    title: merged.doc.title || '多维表格',
+  });
 
   return {
     key: target.key,

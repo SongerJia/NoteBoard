@@ -20,6 +20,8 @@ export interface Task {
   dueDate?: string;
   /** 优先级（默认 normal） */
   priority: TaskPriority;
+  /** 最后修改时间（毫秒）；与表格行时间戳做双向合并 */
+  updatedAt?: number;
 }
 
 const STORE_KEY = 'nb.tasks';
@@ -42,6 +44,7 @@ function normalizeTask(raw: unknown): Task | null {
     docPath: typeof item.docPath === 'string' ? item.docPath : undefined,
     dueDate: isDateString(item.dueDate) ? item.dueDate : undefined,
     priority: PRIORITIES.includes(item.priority as TaskPriority) ? (item.priority as TaskPriority) : 'normal',
+    updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : (typeof item.createdAt === 'number' ? item.createdAt : Date.now()),
   };
 }
 
@@ -71,6 +74,8 @@ interface TasksState {
   addTask: (title: string, docPath?: string, options?: { dueDate?: string; priority?: TaskPriority }) => void;
   toggleTask: (id: string) => void;
   updateTask: (id: string, patch: Partial<Pick<Task, 'title' | 'docPath' | 'dueDate' | 'priority'>>) => void;
+  /** 从表格回读：按外部时间戳写回任务（仅当任务存在） */
+  applyExternalUpdate: (id: string, patch: Partial<Pick<Task, 'title' | 'docPath' | 'dueDate' | 'priority' | 'done'>>, updatedAt: number) => void;
   removeTask: (id: string) => void;
   clearDone: () => void;
   setPanelOpen: (open: boolean) => void;
@@ -93,6 +98,7 @@ export const useTasksStore = create<TasksState>((set) => ({
       docPath,
       dueDate: options?.dueDate && isDateString(options.dueDate) ? options.dueDate : undefined,
       priority: options?.priority && PRIORITIES.includes(options.priority) ? options.priority : 'normal',
+      updatedAt: Date.now(),
     };
     set((state) => {
       const tasks = [task, ...state.tasks];
@@ -103,7 +109,7 @@ export const useTasksStore = create<TasksState>((set) => ({
 
   toggleTask: (id) => {
     set((state) => {
-      const tasks = state.tasks.map((task) => (task.id === id ? { ...task, done: !task.done } : task));
+      const tasks = state.tasks.map((task) => (task.id === id ? { ...task, done: !task.done, updatedAt: Date.now() } : task));
       save(tasks);
       return { tasks };
     });
@@ -118,6 +124,23 @@ export const useTasksStore = create<TasksState>((set) => ({
           ...patch,
           dueDate: patch.dueDate === '' ? undefined : (patch.dueDate ?? task.dueDate),
           priority: patch.priority && PRIORITIES.includes(patch.priority) ? patch.priority : task.priority,
+          updatedAt: Date.now(),
+        };
+      });
+      save(tasks);
+      return { tasks };
+    });
+  },
+
+  applyExternalUpdate: (id, patch, updatedAt) => {
+    set((state) => {
+      const tasks = state.tasks.map((task) => {
+        if (task.id !== id) return task;
+        return {
+          ...task,
+          ...patch,
+          dueDate: patch.dueDate === '' ? undefined : (patch.dueDate ?? task.dueDate),
+          updatedAt,
         };
       });
       save(tasks);

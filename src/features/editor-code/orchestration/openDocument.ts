@@ -276,6 +276,28 @@ async function openDocumentInternal(path: string, retryDepth: number): Promise<O
       }
 
       // 建 Document 与 Tab 并激活（关键路径：到此即可编辑）
+      // 大文件提示：超过阈值先确认，避免「打开后很卡」没有预期（0 表示关闭提示）
+      {
+        const fileSettings = useSettingsStore.getState().settings.file;
+        const thresholdMb = fileSettings.largeFileConfirmMb ?? 50;
+        if (thresholdMb > 0 && payload.size > thresholdMb * 1024 * 1024) {
+          const sizeMb = (payload.size / 1024 / 1024).toFixed(1);
+          const { confirmDanger } = await import('../../explorer/confirmDanger');
+          const ok = await confirmDanger(
+            `「${payload.displayName}」约 ${sizeMb} MB，超过提示阈值 ${thresholdMb} MB。\n大文件打开与编辑可能较慢，确定继续？`,
+            '打开大文件',
+          );
+          if (!ok) {
+            try {
+              await ipc.unregisterDocument(label, payload.key);
+            } catch {
+              // 归属可能已释放
+            }
+            return 'failed';
+          }
+        }
+      }
+
       useDocumentStore.getState().upsertFromPayload(payload);
       useWindowStore.getState().openTab(buildTab(payload.key, payload.displayName, payload.kind, payload.language));
       // 查看文件合法地没有文本正文；成功准备后立即结束恢复占位，避免并发激活把 null 当作未加载。

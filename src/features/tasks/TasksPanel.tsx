@@ -3,8 +3,9 @@
 // 体验升级（S23）：逾期/今天优先排序、优先级标记、已完成折叠、点击「文档」图标跳回原文。
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckSquare, Trash2, ListChecks, Plus, Check, ChevronDown, ChevronRight, CalendarDays, LayoutGrid } from 'lucide-react';
+import { CheckSquare, Trash2, ListChecks, Plus, Check, ChevronDown, ChevronRight, CalendarDays, LayoutGrid, Table2 } from 'lucide-react';
 import { useTasksStore, isDueToday, isOverdue, type Task, type TaskPriority } from './tasksStore';
+import { loadTaskBitableTarget, locateTaskInBitable, type TaskBitableTarget } from './taskBitableTarget';
 import { useWindowStore } from '../../stores/windowStore';
 import { useDocumentStore } from '../../stores/documentStore';
 import { useLayoutStore } from '../../stores/layoutStore';
@@ -62,6 +63,29 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
   const [priority, setPriority] = useState<TaskPriority>('normal');
   const [dueDate, setDueDate] = useState('');
   const [showDone, setShowDone] = useState(false);
+  // 联动表格目标：同步成功后记住，用于任务行「在表格中查看」
+  const [tableTarget, setTableTarget] = useState<TaskBitableTarget | null>(() => loadTaskBitableTarget());
+  useEffect(() => {
+    if (!isOpen) return;
+    setTableTarget(loadTaskBitableTarget());
+  }, [isOpen]);
+
+  // 表格 → 任务：打开面板时按时间戳回读（仅当目标表格已打开时生效）
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    void import('./syncTasksToBitable')
+      .then((mod) => mod.pullTasksFromBitable())
+      .then((result) => {
+        if (!cancelled && result.updated > 0) {
+          showToast(`已从表格回读 ${result.updated} 项任务`, 'info');
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
   // 勾选正文待办后的乐观隐藏（正文镜像有 500ms 防抖，先让列表立即响应）
   const [pendingDoneKeys, setPendingDoneKeys] = useState<Set<string>>(new Set());
 
@@ -141,6 +165,7 @@ const toggleDocItem = (line: number, text: string) => {
     try {
       const { syncTasksToBitable } = await import('./syncTasksToBitable');
       const result = await syncTasksToBitable(tasks);
+      setTableTarget(loadTaskBitableTarget());
       const extra = result.removed > 0 ? `，清理 ${result.removed} 行` : '';
       showToast(
         `已同步 ${result.synced} 项到「${result.title}」${result.created ? '（新建表格）' : ''}${extra}；记得 Ctrl+S 保存`,
@@ -401,6 +426,18 @@ const toggleDocItem = (line: number, text: string) => {
                   <ListChecks size={12} />
                 </button>
               )}
+              {tableTarget && (
+                <button
+                  type="button"
+                  className="nb-btn nb-btn-soft"
+                  onClick={() => void locateTaskInBitable(task.id)}
+                  aria-label={`在「${tableTarget.title}」中查看`}
+                  title={`在「${tableTarget.title}」中查看`}
+                  style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center' }}
+                >
+                  <Table2 size={11} />
+                </button>
+              )}
               <button type="button" className="nb-btn nb-btn-soft" onClick={() => removeTask(task.id)} aria-label="删除任务" style={{ fontSize: 11 }}>
                 <Trash2 size={11} />
               </button>
@@ -443,7 +480,19 @@ const toggleDocItem = (line: number, text: string) => {
                     <span style={{ flex: 1, fontSize: 13, color: 'var(--editor-text-muted)', textDecoration: 'line-through', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {task.title}
                     </span>
-                    <button type="button" className="nb-btn nb-btn-soft" onClick={() => removeTask(task.id)} aria-label="删除任务" style={{ fontSize: 11 }}>
+                    {tableTarget && (
+                <button
+                  type="button"
+                  className="nb-btn nb-btn-soft"
+                  onClick={() => void locateTaskInBitable(task.id)}
+                  aria-label={`在「${tableTarget.title}」中查看`}
+                  title={`在「${tableTarget.title}」中查看`}
+                  style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center' }}
+                >
+                  <Table2 size={11} />
+                </button>
+              )}
+              <button type="button" className="nb-btn nb-btn-soft" onClick={() => removeTask(task.id)} aria-label="删除任务" style={{ fontSize: 11 }}>
                       <Trash2 size={11} />
                     </button>
                   </div>
