@@ -3,7 +3,7 @@
 // 体验升级（S23）：逾期/今天优先排序、优先级标记、已完成折叠、点击「文档」图标跳回原文。
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckSquare, Trash2, ListChecks, Plus, Check, ChevronDown, ChevronRight, CalendarDays } from 'lucide-react';
+import { CheckSquare, Trash2, ListChecks, Plus, Check, ChevronDown, ChevronRight, CalendarDays, LayoutGrid } from 'lucide-react';
 import { useTasksStore, isDueToday, isOverdue, type Task, type TaskPriority } from './tasksStore';
 import { useWindowStore } from '../../stores/windowStore';
 import { useDocumentStore } from '../../stores/documentStore';
@@ -49,6 +49,7 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
   const readOnly = docReadonly || readingMode || sharedReadonly;
 
   const [text, setText] = useState('');
+  const [syncing, setSyncing] = useState(false);
   const addInputRef = useRef<HTMLInputElement>(null);
 
   // 从标题栏等入口打开且当前没有任务时，直接把焦点放到输入框，方便立即新建
@@ -129,6 +130,30 @@ const toggleDocItem = (line: number, text: string) => {
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, onClose]);
 
+  // 单向同步到多维表格：当前表格优先，没有就自动新建（任务为准，表格手工改动会被覆盖）
+  const syncToBitable = async () => {
+    const tasks = useTasksStore.getState().tasks;
+    if (tasks.length === 0) {
+      showToast('没有任务可同步', 'info');
+      return;
+    }
+    setSyncing(true);
+    try {
+      const { syncTasksToBitable } = await import('./syncTasksToBitable');
+      const result = await syncTasksToBitable(tasks);
+      const extra = result.removed > 0 ? `，清理 ${result.removed} 行` : '';
+      showToast(
+        `已同步 ${result.synced} 项到「${result.title}」${result.created ? '（新建表格）' : ''}${extra}；记得 Ctrl+S 保存`,
+        'success',
+      );
+      onClose();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '同步失败', 'error');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   if (!isOpen) return null;
 
   const submit = () => {
@@ -192,6 +217,16 @@ const toggleDocItem = (line: number, text: string) => {
               {todayCount > 0 && <span> · {todayCount} 项今天到期</span>}
               {doneTasks.length > 0 && <span> · {doneTasks.length} 项已完成</span>}
             </span>
+<button
+              type="button"
+              className="nb-btn nb-btn-soft"
+              disabled={syncing}
+              onClick={() => void syncToBitable()}
+              style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            >
+              <LayoutGrid size={13} />
+              {syncing ? '同步中…' : '同步到表格'}
+            </button>
             <button type="button" className="nb-btn nb-btn-soft" onClick={onClose} style={{ fontSize: 12 }}>
               关闭
             </button>
