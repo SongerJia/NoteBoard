@@ -215,8 +215,13 @@ export async function syncTasksToBitable(tasks: Task[]): Promise<SyncResult> {
   const target = resolveTargetKey();
   if (!target) throw new Error('无法定位或新建多维表格');
 
-  const docStore = useDocumentStore.getState();
-  const content = docStore.getDocument(target.key)?.content ?? '';
+const docStore = useDocumentStore.getState();
+  const existingDoc = docStore.getDocument(target.key);
+  // 会话恢复中的表格可能尚未加载完成：此时写空表会覆盖原内容，先挡住
+  if (!existingDoc || existingDoc.content == null) {
+    throw new Error('目标表格尚未加载完成，请稍后重试');
+  }
+  const content = existingDoc.content;
   const doc = content.trim() ? parseBitableDocument(content) : createDefaultBitableDocument('任务清单');
 
   const merged = mergeTasksIntoBitable(doc, tasks);
