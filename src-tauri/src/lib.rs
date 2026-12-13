@@ -37,6 +37,7 @@ pub mod ipc_body;
 pub mod local_search;
 // 主题包目录与导入（主题插件通道）
 pub mod theme_packs;
+pub mod attachments;
 
 use state::AppState;
 use std::sync::Mutex;
@@ -212,6 +213,7 @@ pub fn run() {
             fsio::commands::save_binary_file,
             fsio::commands::save_binary_file_raw,
             fsio::commands::read_dir,
+            attachments::scan_attachments,
             fsio::commands::create_file,
             fsio::commands::create_dir,
             fsio::commands::rename_path,

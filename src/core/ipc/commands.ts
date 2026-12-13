@@ -6,6 +6,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type { DialogFilter } from '@tauri-apps/plugin-dialog';
 import { IS_WEB } from '../platform';
 import type {
+  AttachmentScanResult,
   DocumentPayload,
   FileTreeNode,
   FontFamily,
@@ -326,6 +327,11 @@ export function printWindowToPdf(path: string): Promise<void> {
 
 export function readDir(path: string, showHidden: boolean): Promise<FileTreeNode[]> {
   return invoke<FileTreeNode[]>('read_dir', { path, showHidden });
+}
+
+/** 扫描工作区（及可选的统一图片目录）的图片占用与孤儿附件 */
+export function scanAttachments(root: string, extraDirs: string[]): Promise<AttachmentScanResult> {
+  return invoke<AttachmentScanResult>('scan_attachments', { root, extraDirs });
 }
 
 export function createFile(

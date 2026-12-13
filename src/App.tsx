@@ -46,6 +46,7 @@ import { useCommandPaletteStore } from './features/command-palette/commandPalett
 import { useTagsStore } from './features/tags/tagsStore';
 import { useTasksStore } from './features/tasks/tasksStore';
 import { useDocumentPropertiesStore } from './features/documentInfo/documentPropertiesStore';
+import { useAttachmentManagerStore } from './features/attachments/attachmentManagerStore';
 import { useShortcutCheatSheetStore } from './features/help/shortcutCheatSheetStore';
 
 // 🔴 S05：全局弹窗首次触发才装载（E 节 6）——未打开时不渲染即不加载，
@@ -83,6 +84,9 @@ const TagBrowsePanel = lazy(() => import('./features/tags/TagBrowsePanel').then(
 const TasksPanel = lazy(() => import('./features/tasks/TasksPanel').then((m) => ({ default: m.TasksPanel })));
 const DocumentPropertiesDialog = lazy(() =>
   import('./features/documentInfo/DocumentPropertiesDialog').then((m) => ({ default: m.DocumentPropertiesDialog })),
+);
+const AttachmentManagerDialog = lazy(() =>
+  import('./features/attachments/AttachmentManagerDialog').then((m) => ({ default: m.AttachmentManagerDialog })),
 );
 const ShortcutCheatSheet = lazy(() =>
   import('./features/help/ShortcutCheatSheet').then((m) => ({ default: m.ShortcutCheatSheet })),
@@ -289,6 +293,8 @@ export default function App() {
   const tasksPanelEverOpened = useEverOpened(tasksPanelOpen);
   const propertiesOpen = useDocumentPropertiesStore((s) => s.open);
   const propertiesEverOpened = useEverOpened(propertiesOpen);
+  const attachmentsOpen = useAttachmentManagerStore((s) => s.open);
+  const attachmentsEverOpened = useEverOpened(attachmentsOpen);
   const cheatOpen = useShortcutCheatSheetStore((s) => s.open);
   const cheatEverOpened = useEverOpened(cheatOpen);
   // 网页多用户：启动后读取自己已共享的路径，资源管理器据此显示共享标记
@@ -467,6 +473,16 @@ export default function App() {
               <DocumentPropertiesDialog
                 isOpen={propertiesOpen}
                 onClose={() => useDocumentPropertiesStore.getState().setOpen(false)}
+              />
+            </Suspense>
+          )}
+
+          {/* 附件占用与清理 */}
+          {attachmentsEverOpened && (
+            <Suspense fallback={null}>
+              <AttachmentManagerDialog
+                isOpen={attachmentsOpen}
+                onClose={() => useAttachmentManagerStore.getState().setOpen(false)}
               />
             </Suspense>
           )}

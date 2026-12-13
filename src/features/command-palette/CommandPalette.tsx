@@ -27,6 +27,7 @@ History,
   FileCode2,
   Focus,
   MoveVertical,
+  HardDrive,
   Info,
   Keyboard,
   ListTree,
@@ -41,6 +42,7 @@ import { useLocalSearchStore } from '../localSearch/localSearchStore';
 import { useTagsStore } from '../tags/tagsStore';
 import { useTasksStore } from '../tasks/tasksStore';
 import { useDocumentPropertiesStore } from '../documentInfo/documentPropertiesStore';
+import { useAttachmentManagerStore } from '../attachments/attachmentManagerStore';
 import { useShortcutCheatSheetStore } from '../help/shortcutCheatSheetStore';
 import { insertTableOfContents } from '../editor-md/tocInsert';
 import { showToast } from '../../stores/toastStore';
@@ -209,6 +211,15 @@ function buildActions(): PaletteItem[] {
       keywords: '属性 信息 统计 字数 编码 properties info',
       source: 'action',
       run: () => useDocumentPropertiesStore.getState().setOpen(true),
+    },
+    {
+      id: 'attachments',
+      group: '设置',
+      title: '附件占用与清理',
+      icon: HardDrive,
+      keywords: '附件 图片 占用 清理 孤儿 orphan storage',
+      source: 'action',
+      run: () => useAttachmentManagerStore.getState().setOpen(true),
     },
     {
       id: 'export-archive',

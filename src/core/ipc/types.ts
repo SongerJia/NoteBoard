@@ -60,6 +60,24 @@ export type WriteError =
 
 // ── 文件树节点 ──
 
+/** 附件扫描结果中的单个图片文件（Rust 侧字段为 snake_case） */
+export interface AttachmentItem {
+  path: string;
+  name: string;
+  size: number;
+}
+
+/** 附件占用与孤儿扫描结果 */
+export interface AttachmentScanResult {
+  total_count: number;
+  total_size: number;
+  orphan_count: number;
+  orphan_size: number;
+  top: AttachmentItem[];
+  orphans: AttachmentItem[];
+  scanned_markdown: number;
+}
+
 export interface FileTreeNode {
   path: string;
   name: string;
