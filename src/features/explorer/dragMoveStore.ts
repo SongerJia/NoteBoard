@@ -13,20 +13,20 @@ export interface DragSource {
 }
 
 interface DragMoveState {
-  source: DragSource | null;
+  sources: DragSource[];
   /** 当前悬停的合法目标目录（null 表示无） */
   targetDir: string | null;
-  begin: (source: DragSource) => void;
+  begin: (sources: DragSource[]) => void;
   setTarget: (dir: string | null) => void;
   end: () => void;
 }
 
 export const useDragMoveStore = create<DragMoveState>((set) => ({
-  source: null,
+  sources: [],
   targetDir: null,
-  begin: (source) => set({ source, targetDir: null }),
+  begin: (sources) => set({ sources, targetDir: null }),
   setTarget: (targetDir) => set({ targetDir }),
-  end: () => set({ source: null, targetDir: null }),
+  end: () => set({ sources: [], targetDir: null }),
 }));
 
 /** 判断目标目录是否可作为 src 的落点（不能是自身/子目录/原父目录） */

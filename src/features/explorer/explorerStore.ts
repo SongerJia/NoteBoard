@@ -18,6 +18,10 @@ interface ExplorerStore {
   revealCount: number;
   /** 子节点缓存（按目录路径索引） */
   children: Map<string, FileTreeNode[]>;
+  /** 多选：路径键 → 节点快照（批量操作需要名称与类型） */
+  selected: Map<string, FileTreeNode>;
+  /** Shift 连选的锚点（路径键） */
+  selectionAnchor: string | null;
   /** 是否正在加载 */
   loading: boolean;
 
@@ -53,6 +57,12 @@ interface ExplorerStore {
   rescan: (rootChildren: FileTreeNode[]) => void;
   /** 设置 loading */
   setLoading: (loading: boolean) => void;
+  setSelectionSingle: (node: FileTreeNode) => void;
+  toggleSelection: (node: FileTreeNode) => void;
+  selectRangeTo: (node: FileTreeNode) => void;
+  clearSelection: () => void;
+  selectAllVisible: () => void;
+  getVisibleNodes: () => FileTreeNode[];
   /** 清空 */
   clear: () => void;
 }
@@ -63,6 +73,8 @@ export const useExplorerStore = create<ExplorerStore>((set, get) => ({
   revealed: null,
   revealCount: 0,
   children: new Map(),
+  selected: new Map(),
+  selectionAnchor: null,
   loading: false,
 
   isExpanded: (path) => get().expanded.has(pathKey(path)),
@@ -156,6 +168,8 @@ export const useExplorerStore = create<ExplorerStore>((set, get) => ({
         expanded: newExpanded,
         children: newChildren,
         revealed: null,
+        selected: new Map(),
+        selectionAnchor: null,
       };
     });
   },
@@ -219,6 +233,65 @@ export const useExplorerStore = create<ExplorerStore>((set, get) => ({
     });
   },
 
+
+  // ── 多选 ──
+  setSelectionSingle: (node) =>
+    set({ selected: new Map([[pathKey(node.path), node]]), selectionAnchor: pathKey(node.path) }),
+
+  toggleSelection: (node) => {
+    const key = pathKey(node.path);
+    set((state) => {
+      const next = new Map(state.selected);
+      if (next.has(key)) next.delete(key);
+      else next.set(key, node);
+      return { selected: next, selectionAnchor: next.size > 0 ? key : null };
+    });
+  },
+
+  selectRangeTo: (node) => {
+    const { getVisibleNodes } = get();
+    const visible = getVisibleNodes();
+    const targetKey = pathKey(node.path);
+    const anchor = get().selectionAnchor ?? targetKey;
+    const anchorIndex = visible.findIndex((item) => pathKey(item.path) === anchor);
+    const targetIndex = visible.findIndex((item) => pathKey(item.path) === targetKey);
+    if (anchorIndex < 0 || targetIndex < 0) {
+      set({ selected: new Map([[targetKey, node]]), selectionAnchor: targetKey });
+      return;
+    }
+    const [from, to] = anchorIndex <= targetIndex ? [anchorIndex, targetIndex] : [targetIndex, anchorIndex];
+    const next = new Map<string, FileTreeNode>();
+    for (const item of visible.slice(from, to + 1)) next.set(pathKey(item.path), item);
+    // 锚点保持不动，便于继续调整范围
+    set({ selected: next, selectionAnchor: anchor });
+  },
+
+  clearSelection: () => set({ selected: new Map(), selectionAnchor: null }),
+
+selectAllVisible: () => {
+    const { getVisibleNodes } = get();
+    const visible = getVisibleNodes();
+    const next = new Map<string, FileTreeNode>();
+    for (const item of visible) next.set(pathKey(item.path), item);
+    set({ selected: next, selectionAnchor: visible.length > 0 ? pathKey(visible[0].path) : null });
+  },
+
+  // 当前可见（已展开目录 + 已加载页）的扁平顺序，用于 Shift 连选
+  getVisibleNodes: () => {
+    const { root, children, expanded } = get();
+    if (!root) return [];
+    const out: FileTreeNode[] = [];
+    const walk = (dirKey: string) => {
+      const list = children.get(dirKey) ?? [];
+      for (const node of list) {
+        if (node.path.startsWith('nb:overflow:')) continue;
+        out.push(node);
+        if (node.isDir && expanded.has(pathKey(node.path))) walk(pathKey(node.path));
+      }
+    };
+    walk(pathKey(root));
+    return out;
+  },
   setLoading: (loading) => set({ loading }),
 
   clear: () =>
@@ -228,6 +301,8 @@ export const useExplorerStore = create<ExplorerStore>((set, get) => ({
       revealed: null,
       revealCount: 0,
       children: new Map(),
+      selected: new Map(),
+      selectionAnchor: null,
       loading: false,
     }),
 }));

@@ -19,7 +19,7 @@ import { useWindowStore } from '../../stores/windowStore';
 import { useDocumentStore } from '../../stores/documentStore';
 import { ExplorerBreadcrumb } from './ExplorerBreadcrumb';
 import { Tooltip } from '../../components/Tooltip';
-import { pathKey } from './pathUtils';
+import { dirnameOf, pathKey } from './pathUtils';
 import { IS_MOBILE_UI, IS_WEB } from '../../core/platform';
 import { showToast } from '../../stores/toastStore';
 import { SUPPORTS_LOCAL_SEARCH, useShowSearchButton, useLocalSearchStore } from '../localSearch/localSearchStore';
@@ -28,11 +28,19 @@ import './explorer.css';
 import { ExplorerSpaces } from '../account/ExplorerSpaces';
 import { SHARED_ROOT, isMultiUser, isSharedPath } from '../account/accountState';
 import { canTransferFolder, showFolderTransfer } from '../noteTransfer/folderTransferStore';
+import { confirmDanger } from './confirmDanger';
+import { readDirSorted } from './readDirSorted';
+import { markOpenDocumentDeleted } from '../external/missingFileGuard';
+import { FileTagDialog } from '../tags/FileTagDialog';
 
 // ── Explorer 组件 ──
 
 export function Explorer() {
   const { root, children, loading, setRoot, setRevealed, collapseAll } = useExplorerStore();
+  // 多选：批量条与批量动作
+  const selected = useExplorerStore((s) => s.selected);
+  // 批量标签弹窗的目标路径
+  const [bulkTagPaths, setBulkTagPaths] = useState<string[] | null>(null);
   // 是否存在已展开的目录（无展开时“全部收起”按钮置灰）
   const hasExpanded = useExplorerStore((s) => s.expanded.size > 0);
   const { loadChildren, revealPath } = useTreeData();
@@ -95,6 +103,103 @@ export function Explorer() {
     },
     [collapseAll, handleRefresh],
   );
+
+  const refreshDirs = useCallback(
+    async (dirs: string[]) => {
+      for (const dir of dirs) {
+        try {
+          const nodes = await readDirSorted(dir, false);
+          if (root && dir === root) setRoot(dir, nodes);
+          else useExplorerStore.getState().updateChildren(dir, nodes);
+        } catch {
+          // 目录可能已被删除，忽略
+        }
+      }
+    },
+    [root, setRoot],
+  );
+
+  const handleBulkDelete = useCallback(async () => {
+    const nodes = [...useExplorerStore.getState().selected.values()];
+    if (nodes.length === 0) return;
+    const ok = await confirmDanger(`将把 ${nodes.length} 项移到回收站，确定继续？`);
+    if (!ok) return;
+    const parents = new Set<string>();
+    let failed = 0;
+    for (const node of nodes) {
+      try {
+        await ipc.moveToTrash(node.path);
+        markOpenDocumentDeleted(node.path);
+        parents.add(dirnameOf(node.path));
+      } catch (error) {
+        failed += 1;
+        console.error('批量删除失败:', node.path, error);
+      }
+    }
+    await refreshDirs([...parents]);
+    useExplorerStore.getState().clearSelection();
+    showToast(
+      failed > 0 ? `已删除 ${nodes.length - failed} 项，${failed} 项失败` : `已删除 ${nodes.length} 项`,
+      failed > 0 ? 'warning' : 'success',
+    );
+  }, [refreshDirs]);
+
+  const handleBulkCopy = useCallback(async () => {
+    const nodes = [...useExplorerStore.getState().selected.values()];
+    if (nodes.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(nodes.map((node) => node.path).join('\n'));
+      showToast(`已复制 ${nodes.length} 个路径`, 'success');
+    } catch {
+      showToast('复制失败', 'warning');
+    }
+  }, []);
+
+  const handleBulkMove = useCallback(async () => {
+    const nodes = [...useExplorerStore.getState().selected.values()];
+    if (nodes.length === 0) return;
+    if (IS_WEB) {
+      showToast('网页端暂不支持选择文件夹移动，请在桌面端操作', 'info');
+      return;
+    }
+    try {
+      const { open } = await import('@tauri-apps/plugin-dialog');
+      const picked = await open({ directory: true, multiple: false, title: '选择目标文件夹' });
+      if (!picked || typeof picked !== 'string') return;
+      const { moveNodes } = await import('./moveNode');
+      const sources = nodes.map((node) => ({
+        path: node.path,
+        name: node.name,
+        isDir: node.isDir,
+        parent: dirnameOf(node.path),
+      }));
+      const { ok, failed } = await moveNodes(sources, picked);
+      useExplorerStore.getState().clearSelection();
+      showToast(failed > 0 ? `已移动 ${ok} 项，${failed} 项跳过或失败` : `已移动 ${ok} 项`, failed > 0 ? 'warning' : 'success');
+    } catch (error) {
+      console.error('批量移动失败:', error);
+      showToast('移动失败', 'error');
+    }
+  }, []);
+
+  const handleBulkTag = useCallback(() => {
+    const nodes = [...useExplorerStore.getState().selected.values()];
+    if (nodes.length === 0) return;
+    setBulkTagPaths(nodes.map((node) => node.path));
+  }, []);
+
+  // Esc 清空选择（输入框内不拦截）
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (useExplorerStore.getState().selected.size === 0) return;
+      const active = document.activeElement as HTMLElement | null;
+      if (active && active.closest('input, textarea, [contenteditable="true"]')) return;
+      useExplorerStore.getState().clearSelection();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // 一键定位当前打开的文件并在资源管理器中平滑滚动至该文件位置
   const handleLocateActive = useCallback(async () => {
@@ -315,6 +420,49 @@ export function Explorer() {
         )}
 </div>
 
+      {/* 批量操作条：选中 ≥1 项时出现 */}
+      {selected.size > 1 && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '4px 8px',
+            borderBottom: '1px solid var(--explorer-border)',
+            background: 'var(--explorer-surface)',
+            fontSize: 11,
+          }}
+        >
+          <span style={{ color: 'var(--editor-text-secondary)' }}>已选 {selected.size} 项</span>
+          <span style={{ flex: 1 }} />
+          <button type="button" className="nb-btn nb-btn-soft" onClick={() => void handleBulkCopy()} style={{ fontSize: 11 }}>
+            复制路径
+          </button>
+          <button type="button" className="nb-btn nb-btn-soft" onClick={() => void handleBulkMove()} style={{ fontSize: 11 }}>
+            移动…
+          </button>
+          <button type="button" className="nb-btn nb-btn-soft" onClick={handleBulkTag} style={{ fontSize: 11 }}>
+            标签…
+          </button>
+          <button
+            type="button"
+            className="nb-btn nb-btn-soft"
+            onClick={() => void handleBulkDelete()}
+            style={{ fontSize: 11, color: 'var(--danger-600, #dc2626)' }}
+          >
+            删除
+          </button>
+          <button
+            type="button"
+            className="nb-btn nb-btn-soft"
+            onClick={() => useExplorerStore.getState().clearSelection()}
+            style={{ fontSize: 11 }}
+          >
+            取消
+          </button>
+        </div>
+      )}
+
       {/* 排序菜单 */}
       {sortMenuPos && (
         <div
@@ -386,6 +534,8 @@ export function Explorer() {
         </div>
       )}
 
+      {bulkTagPaths && <FileTagDialog isOpen paths={bulkTagPaths} onClose={() => setBulkTagPaths(null)} />}
+
       {showSpaces && <ExplorerSpaces root={root} />}
 
       {/* 面包屑型路径导航栏 */}
@@ -429,6 +579,10 @@ export function Explorer() {
       {/* 树内容 */}
       <div
         onWheel={handleTreeWheel}
+        onClick={(event) => {
+          // 点击树空白处清空多选
+          if (event.target === event.currentTarget) useExplorerStore.getState().clearSelection();
+        }}
         style={{
           flex: 1,
           overflow: 'auto',

@@ -30,7 +30,7 @@ import { getExplorerFileIcon } from './fileIcons';
 import { useTagsStore } from '../tags/tagsStore';
 import { FileTagDialog } from '../tags/FileTagDialog';
 import { isValidMoveTarget, useDragMoveStore, type DragSource } from './dragMoveStore';
-import { moveNode } from './moveNode';
+import { moveNodes } from './moveNode';
 import { useDocumentStore } from '../../stores/documentStore';
 import { useWindowStore } from '../../stores/windowStore';
 import { useSettingsStore } from '../../stores/settingsStore';
@@ -346,7 +346,12 @@ const TreeNodeImpl = memo(function TreeNodeImpl({
   }, [menuPos]);
 
   // 拖拽移动：源节点半透明、悬停目录高亮；并记录一次点击抑制，避免拖完误打开
-  const isDragSource = useDragMoveStore((s) => s.source?.path === node.path);
+  // 多选：行是否被选中；点击/右键时维护选择
+  const isSelected = useExplorerStore((s) => s.selected.has(pathKey(node.path)));
+  const setSelectionSingle = useExplorerStore((s) => s.setSelectionSingle);
+  const toggleSelection = useExplorerStore((s) => s.toggleSelection);
+  const selectRangeTo = useExplorerStore((s) => s.selectRangeTo);
+  const isDragSource = useDragMoveStore((s) => s.sources.some((item) => item.path === node.path));
   const isDropTarget = useDragMoveStore((s) => s.targetDir === node.path);
   const suppressClickRef = useRef(false);
 
@@ -361,9 +366,13 @@ const TreeNodeImpl = memo(function TreeNodeImpl({
     paddingRight: 8,
     cursor: 'pointer',
     userSelect: 'none',
-    background: isRevealed ? 'var(--explorer-active)' : 'transparent',
+    background: isSelected || isRevealed ? 'var(--explorer-active)' : 'transparent',
     opacity: isDragSource ? 0.45 : undefined,
-    boxShadow: isDropTarget ? 'inset 0 0 0 1px var(--accent-strong)' : undefined,
+    boxShadow: isDropTarget
+      ? 'inset 0 0 0 1px var(--accent-strong)'
+      : isSelected
+        ? 'inset 2px 0 0 var(--accent-strong)'
+        : undefined,
     borderLeft: isRevealed ? '2px solid var(--accent-strong)' : '2px solid transparent',
     color: 'var(--explorer-text)',
     fontSize: 'var(--explorer-font-size, 13px)',
@@ -394,19 +403,29 @@ const TreeNodeImpl = memo(function TreeNodeImpl({
 
     const startX = event.clientX;
     const startY = event.clientY;
-    const source: DragSource = { path: node.path, name: node.name, isDir: node.isDir, parent: dirnameOf(node.path) };
+    // 该行属于多选时拖动整组，否则只拖自己
+    const selectedSnapshot = useExplorerStore.getState().selected;
+    const dragSources: DragSource[] =
+      isSelected && selectedSnapshot.size > 1
+        ? [...selectedSnapshot.values()].map((item) => ({
+            path: item.path,
+            name: item.name,
+            isDir: item.isDir,
+            parent: dirnameOf(item.path),
+          }))
+        : [{ path: node.path, name: node.name, isDir: node.isDir, parent: dirnameOf(node.path) }];
     let started = false;
 
     const onMove = (ev: PointerEvent) => {
       if (!started) {
         if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
         started = true;
-        useDragMoveStore.getState().begin(source);
+        useDragMoveStore.getState().begin(dragSources);
         document.body.style.cursor = 'grabbing';
       }
       const el = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
       const dirPath = el?.closest('[data-explorer-dir-path]')?.getAttribute('data-explorer-dir-path') ?? null;
-      const next = dirPath && isValidMoveTarget(source, dirPath) ? dirPath : null;
+      const next = dirPath && dragSources.some((item) => isValidMoveTarget(item, dirPath)) ? dirPath : null;
       if (useDragMoveStore.getState().targetDir !== next) useDragMoveStore.getState().setTarget(next);
     };
 
@@ -422,7 +441,14 @@ const TreeNodeImpl = memo(function TreeNodeImpl({
       window.setTimeout(() => {
         suppressClickRef.current = false;
       }, 0);
-      if (targetDir) void moveNode(source, targetDir);
+      if (targetDir) {
+        void moveNodes(dragSources, targetDir).then(({ ok, failed }) => {
+          if (ok > 0 || failed > 0) {
+            const suffix = failed > 0 ? `，${failed} 项跳过或失败` : '';
+            showToast(`已移动 ${ok} 项${suffix}`, failed > 0 ? 'warning' : 'success');
+          }
+        });
+      }
     };
 
     window.addEventListener('pointermove', onMove);
@@ -434,7 +460,19 @@ const TreeNodeImpl = memo(function TreeNodeImpl({
       suppressClickRef.current = false;
       return;
     }
-    e.stopPropagation();
+e.stopPropagation();
+    // Shift 连选 / Ctrl 多选：只调整选择，不打开或展开
+    if (e.shiftKey) {
+      selectRangeTo(node);
+      setRevealed(node.path, false);
+      return;
+    }
+    if (e.ctrlKey || e.metaKey) {
+      toggleSelection(node);
+      setRevealed(node.path, false);
+      return;
+    }
+    setSelectionSingle(node);
     // 用户手动点击条目本身已在可视区域内，仅设置高亮不触发额外滚动
     setRevealed(node.path, false);
     if (node.isDir) {
@@ -460,9 +498,11 @@ const TreeNodeImpl = memo(function TreeNodeImpl({
   };
 
   // 右键条目：先将条目设为选中，计算防溢出坐标后再弹出菜单
-  const handleContextMenu = (e: React.MouseEvent) => {
+const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    // 右键未选中的条目时，先把选择切到它（保留已有多选）
+    if (!isSelected) setSelectionSingle(node);
     setRevealed(node.path, false);
     const menuWidth = 180;
     // 网页共享菜单项多占一行
