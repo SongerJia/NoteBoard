@@ -1,16 +1,36 @@
-// 附件占用与清理：扫描图片大小、找出未被引用的孤儿附件，删除走回收站
+// 附件占用与清理：扫描图片大小，区分「已引用 / 孤儿」，并查看引用位置
 //
 // 说明：孤儿判定为「保守」口径——链接目标、HTML src、wiki 嵌入、文本中出现的图片文件名都算引用，
 // 宁可少报也不误删；删除仍会二次确认并进回收站。
+// 引用位置来自 Rust 按行扫描，最多每条附件 10 处；点击可打开引用文件并尝试定位。
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, FolderSearch, HardDrive, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronRight,
+  FolderSearch,
+  HardDrive,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
 import * as ipc from '../../core/ipc/commands';
-import type { AttachmentItem, AttachmentScanResult } from '../../core/ipc/types';
+import type { AttachmentItem, AttachmentReference, AttachmentScanResult } from '../../core/ipc/types';
 import { useExplorerStore } from '../explorer/explorerStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { confirmDanger } from '../explorer/confirmDanger';
 import { showToast } from '../../stores/toastStore';
+import { openDocument } from '../editor-code/orchestration/openDocument';
+import { revealDocTask } from '../tasks/revealDocTask';
+
+type Filter = 'all' | 'referenced' | 'orphan';
+
+const REF_KIND_LABEL: Record<string, string> = {
+  link: '链接',
+  html: 'HTML',
+  wiki: '嵌入',
+  text: '文本提及',
+};
 
 export function formatBytes(size: number): string {
   if (!size) return '0 B';
@@ -18,6 +38,14 @@ export function formatBytes(size: number): string {
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
   if (size < 1024 * 1024 * 1024) return `${(size / 1024 / 1024).toFixed(2)} MB`;
   return `${(size / 1024 / 1024 / 1024).toFixed(2)} GB`;
+}
+
+/** 展示用相对路径；不在工作区内时保留绝对路径 */
+function displayPath(file: string, root: string | null): string {
+  const normalized = file.replace(/\\/g, '/');
+  if (!root) return normalized;
+  const base = root.replace(/\\/g, '/').replace(/\/$/, '') + '/';
+  return normalized.startsWith(base) ? normalized.slice(base.length) : normalized;
 }
 
 export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
@@ -29,6 +57,8 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const extraDirs = useMemo(() => {
     if (imageStorageMode === 'global' && imageGlobalRoot) return [imageGlobalRoot];
@@ -56,6 +86,8 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
   // 打开时自动扫描；根目录或图片目录设置变化时重扫
   useEffect(() => {
     if (!isOpen) return;
+    setFilter('all');
+    setExpanded(new Set());
     void runScan();
   }, [isOpen, runScan]);
 
@@ -101,16 +133,46 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
     [runScan],
   );
 
+  const openReference = useCallback(async (item: AttachmentItem, reference: AttachmentReference) => {
+    const outcome = await openDocument(reference.file);
+    if (outcome === 'failed') {
+      showToast(`无法打开引用文件：${reference.file}`, 'error', 5000);
+      return;
+    }
+    // 编辑器可能还在懒加载；与任务定位一致，失败后补一次重试
+    const revealed = revealDocTask(reference.file, reference.line, item.name);
+    if (!revealed) {
+      window.setTimeout(() => revealDocTask(reference.file, reference.line, item.name), 320);
+      showToast(`已打开第 ${reference.line} 行附近的引用文件`, 'info', 2500);
+    }
+  }, []);
+
+  const toggleExpanded = useCallback((path: string) => {
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
+  }, []);
+
   if (!isOpen) return null;
 
+  const allItems = result?.items ?? [];
   const orphanItems = result?.orphans ?? [];
-  const topItems = result?.top.slice(0, 12) ?? [];
+  const visibleItems =
+    filter === 'orphan'
+      ? orphanItems
+      : filter === 'referenced'
+        ? allItems.filter((item) => item.referenced)
+        : allItems;
+  const truncated = filter !== 'orphan' && (result?.total_count ?? 0) > allItems.length;
 
   const summaryCard = (label: string, value: string, hint?: string) => (
     <div
       style={{
-        flex: '1 1 140px',
-        minWidth: 140,
+        flex: '1 1 130px',
+        minWidth: 130,
         padding: '10px 12px',
         borderRadius: 'var(--radius-sm)',
         border: '1px solid var(--editor-border)',
@@ -122,6 +184,21 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
       {hint && <div style={{ fontSize: 10, color: 'var(--editor-text-muted)' }}>{hint}</div>}
     </div>
   );
+
+  const filterButton = (value: Filter, label: string, count: number) => {
+    const active = filter === value;
+    return (
+      <button
+        key={value}
+        type="button"
+        className={active ? 'nb-btn nb-btn-primary' : 'nb-btn nb-btn-soft'}
+        onClick={() => setFilter(value)}
+        style={{ fontSize: 11, padding: '3px 10px' }}
+      >
+        {label} {count}
+      </button>
+    );
+  };
 
   return (
     <div
@@ -142,7 +219,7 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
     >
       <div
         style={{
-          width: 'min(720px, 94vw)',
+          width: 'min(760px, 94vw)',
           maxHeight: '82vh',
           display: 'flex',
           flexDirection: 'column',
@@ -187,8 +264,9 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
             <>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {summaryCard('图片总占用', formatBytes(result.total_size), `${result.total_count} 个文件`)}
+                {summaryCard('已引用', `${result.referenced_count} 个`, formatBytes(result.referenced_size))}
                 {summaryCard('孤儿占用', formatBytes(result.orphan_size), `${result.orphan_count} 个未被引用`)}
-              {summaryCard('已扫描引用文件', `${result.scanned_markdown} 个`, 'Markdown / 表格 / 网页等')}
+                {summaryCard('已扫描引用文件', `${result.scanned_markdown} 个`, 'Markdown / 表格 / 网页等')}
               </div>
 
               {result.scanned_markdown === 0 && (
@@ -197,11 +275,12 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
                 </div>
               )}
 
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                  <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--editor-text-secondary)' }}>
-                    孤儿附件（{result.orphan_count}）
-                  </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                {filterButton('all', '全部', result.total_count)}
+                {filterButton('referenced', '已引用', result.referenced_count)}
+                {filterButton('orphan', '孤儿', result.orphan_count)}
+                <span style={{ flex: 1 }} />
+                {filter === 'orphan' && (
                   <button
                     type="button"
                     className="nb-btn nb-btn-soft"
@@ -211,77 +290,147 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
                   >
                     清理全部孤儿
                   </button>
+                )}
+              </div>
+
+              {visibleItems.length === 0 ? (
+                <div style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>
+                  {filter === 'orphan' ? '没有发现孤儿附件。' : filter === 'referenced' ? '没有发现已引用的附件。' : '没有找到图片附件。'}
                 </div>
-                {orphanItems.length === 0 ? (
-                  <div style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>没有发现孤儿附件。</div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 260, overflowY: 'auto' }}>
-                    {orphanItems.map((item) => (
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 340, overflowY: 'auto' }}>
+                  {visibleItems.map((item) => {
+                    const expandedItem = expanded.has(item.path);
+                    return (
                       <div
                         key={item.path}
                         style={{
                           display: 'flex',
-                          alignItems: 'center',
-                          gap: 8,
-                          padding: '6px 8px',
+                          flexDirection: 'column',
                           borderRadius: 4,
                           background: 'var(--editor-bg)',
                           border: '1px solid var(--editor-border)',
                         }}
                       >
-                        <span title={item.path} style={{ flex: 1, minWidth: 0, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {item.name}
-                        </span>
-                        <span style={{ fontSize: 11, color: 'var(--editor-text-muted)', flexShrink: 0 }}>{formatBytes(item.size)}</span>
-                        <button
-                          type="button"
-                          className="nb-btn nb-btn-soft"
-                          disabled={deleting}
-                          onClick={() => void deleteItems([item])}
-                          aria-label={`删除 ${item.name}`}
-                          style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }}
-                        >
-                          <Trash2 size={11} />
-                          删除
-                        </button>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px' }}>
+                          <span
+                            title={item.path}
+                            style={{ flex: 1, minWidth: 0, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                          >
+                            {item.name}
+                          </span>
+                          <span
+                            style={{
+                              flexShrink: 0,
+                              fontSize: 10,
+                              padding: '1px 6px',
+                              borderRadius: 999,
+                              color: item.referenced ? 'var(--accent-strong)' : 'var(--warning-600, #92400e)',
+                              border: `1px solid ${item.referenced ? 'var(--accent-strong)' : 'var(--warning-600, #92400e)'}`,
+                            }}
+                          >
+                            {item.referenced ? `已引用 ${item.reference_count}` : '孤儿'}
+                          </span>
+                          <span style={{ fontSize: 11, color: 'var(--editor-text-muted)', flexShrink: 0 }}>{formatBytes(item.size)}</span>
+                          {item.referenced && (
+                            <button
+                              type="button"
+                              className="nb-btn nb-btn-soft"
+                              onClick={() => toggleExpanded(item.path)}
+                              aria-label={`查看 ${item.name} 的引用位置`}
+                              style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 2 }}
+                            >
+                              {expandedItem ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+                              引用位置
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="nb-btn nb-btn-soft"
+                            onClick={() => void ipc.revealInExplorer(item.path)}
+                            aria-label={`在资源管理器中显示 ${item.name}`}
+                            style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                          >
+                            <FolderSearch size={11} />
+                            定位
+                          </button>
+                          {!item.referenced && (
+                            <button
+                              type="button"
+                              className="nb-btn nb-btn-soft"
+                              disabled={deleting}
+                              onClick={() => void deleteItems([item])}
+                              aria-label={`删除 ${item.name}`}
+                              style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                            >
+                              <Trash2 size={11} />
+                              删除
+                            </button>
+                          )}
+                        </div>
+                        {expandedItem && (
+                          <div
+                            style={{
+                              borderTop: '1px dashed var(--editor-border)',
+                              padding: '4px 8px 6px',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 2,
+                            }}
+                          >
+                            {item.references.length === 0 ? (
+                              <div style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>引用次数较多，位置列表已省略。</div>
+                            ) : (
+                              item.references.map((reference) => (
+                                <button
+                                  key={`${reference.file}:${reference.line}:${reference.kind}`}
+                                  type="button"
+                                  onClick={() => void openReference(item, reference)}
+                                  title={reference.file}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 6,
+                                    padding: '2px 0',
+                                    border: 'none',
+                                    background: 'transparent',
+                                    textAlign: 'left',
+                                    cursor: 'pointer',
+                                    fontSize: 11,
+                                    color: 'var(--editor-text-secondary)',
+                                  }}
+                                >
+                                  <span style={{ flexShrink: 0, color: 'var(--editor-text-muted)' }}>
+                                    {REF_KIND_LABEL[reference.kind] ?? reference.kind}
+                                  </span>
+                                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                    {displayPath(reference.file, root)}
+                                  </span>
+                                  <span style={{ flexShrink: 0, color: 'var(--editor-text-muted)' }}>第 {reference.line} 行</span>
+                                </button>
+                              ))
+                            )}
+                            {item.reference_count > item.references.length && item.references.length > 0 && (
+                              <div style={{ fontSize: 10, color: 'var(--editor-text-muted)' }}>
+                                仅展示前 {item.references.length} 处，共 {item.reference_count} 处
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--editor-text-secondary)', marginBottom: 6 }}>
-                  最大的附件
+                    );
+                  })}
                 </div>
-                {topItems.length === 0 ? (
-                  <div style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>没有找到图片附件。</div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                    {topItems.map((item) => (
-                      <div key={item.path} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 8px', fontSize: 12 }}>
-                        <span title={item.path} style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {item.name}
-                        </span>
-                        <span style={{ color: 'var(--editor-text-muted)', flexShrink: 0 }}>{formatBytes(item.size)}</span>
-                        <button
-                          type="button"
-                          className="nb-btn nb-btn-soft"
-                          onClick={() => void ipc.revealInExplorer(item.path)}
-                          aria-label={`在资源管理器中显示 ${item.name}`}
-                          style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }}
-                        >
-                          <FolderSearch size={11} />
-                          定位
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+              )}
+
+              {truncated && (
+                <div style={{ fontSize: 10, color: 'var(--editor-text-muted)' }}>
+                  附件较多，列表仅显示最大的 {allItems.length} 个（共 {result.total_count} 个）。
+                </div>
+              )}
 
               <div style={{ fontSize: 10, color: 'var(--editor-text-muted)', lineHeight: 1.5 }}>
-                判定口径：Markdown 链接、HTML img、wiki 嵌入，以及正文/表格长文本/网页/绘图里出现的图片文件名都算被引用；删除会进回收站，可从回收站恢复。
+                判定口径：Markdown 链接、HTML img、wiki 嵌入，以及正文/表格长文本/网页/绘图里出现的图片文件名都算被引用；引用位置每条附件最多展示 10 处。删除会进回收站，可从回收站恢复。
               </div>
             </>
           )}

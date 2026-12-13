@@ -60,21 +60,40 @@ export type WriteError =
 
 // ── 文件树节点 ──
 
+/** 单条引用位置：引用文件、行号（1 起）与引用方式 */
+export interface AttachmentReference {
+  /** 引用所在文件的绝对路径 */
+  file: string;
+  line: number;
+  /** link / html / wiki / text */
+  kind: string;
+}
+
 /** 附件扫描结果中的单个图片文件（Rust 侧字段为 snake_case） */
 export interface AttachmentItem {
   path: string;
   name: string;
   size: number;
+  /** 是否至少被引用一次 */
+  referenced: boolean;
+  /** 引用次数（可能大于 references 列表长度） */
+  reference_count: number;
+  /** 引用位置（最多 10 条） */
+  references: AttachmentReference[];
 }
 
 /** 附件占用与孤儿扫描结果 */
 export interface AttachmentScanResult {
   total_count: number;
   total_size: number;
+  referenced_count: number;
+  referenced_size: number;
   orphan_count: number;
   orphan_size: number;
   top: AttachmentItem[];
   orphans: AttachmentItem[];
+  /** 全部附件（按大小降序，最多 500 条） */
+  items: AttachmentItem[];
   scanned_markdown: number;
 }
 
