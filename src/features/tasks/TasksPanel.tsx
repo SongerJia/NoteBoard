@@ -2,7 +2,7 @@
 //
 // 体验升级（S23）：逾期/今天优先排序、优先级标记、已完成折叠、点击「文档」图标跳回原文。
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckSquare, Trash2, ListChecks, Plus, Check, ChevronDown, ChevronRight, CalendarDays } from 'lucide-react';
 import { useTasksStore, isDueToday, isOverdue, type Task, type TaskPriority } from './tasksStore';
 import { useWindowStore } from '../../stores/windowStore';
@@ -49,6 +49,15 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
   const readOnly = docReadonly || readingMode || sharedReadonly;
 
   const [text, setText] = useState('');
+  const addInputRef = useRef<HTMLInputElement>(null);
+
+  // 从标题栏等入口打开且当前没有任务时，直接把焦点放到输入框，方便立即新建
+  useEffect(() => {
+    if (!isOpen) return;
+    if (useTasksStore.getState().tasks.length > 0) return;
+    const timer = window.setTimeout(() => addInputRef.current?.focus(), 60);
+    return () => window.clearTimeout(timer);
+  }, [isOpen]);
   const [priority, setPriority] = useState<TaskPriority>('normal');
   const [dueDate, setDueDate] = useState('');
   const [showDone, setShowDone] = useState(false);
@@ -192,7 +201,8 @@ const toggleDocItem = (line: number, text: string) => {
         <div style={{ padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 10, overflowY: 'auto' }}>
           {/* 新增：标题 + 优先级 + 到期日 */}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <input
+<input
+              ref={addInputRef}
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
