@@ -7,6 +7,7 @@ import type { DialogFilter } from '@tauri-apps/plugin-dialog';
 import { IS_WEB } from '../platform';
 import type {
   AttachmentScanResult,
+  WorkspaceHealthResult,
   DocumentPayload,
   FileTreeNode,
   FontFamily,
@@ -332,6 +333,11 @@ export function readDir(path: string, showHidden: boolean): Promise<FileTreeNode
 /** 扫描工作区（及可选的统一图片目录）的图片占用与孤儿附件 */
 export function scanAttachments(root: string, extraDirs: string[]): Promise<AttachmentScanResult> {
   return invoke<AttachmentScanResult>('scan_attachments', { root, extraDirs });
+}
+
+/** 工作区健康检查：断链引用、重复附件、空文件、损坏 JSON、超长路径、超大文件 */
+export function scanWorkspaceHealth(root: string, extraDirs: string[]): Promise<WorkspaceHealthResult> {
+  return invoke<WorkspaceHealthResult>('scan_workspace_health', { root, extraDirs });
 }
 
 export function createFile(

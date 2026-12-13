@@ -47,6 +47,7 @@ import { useTagsStore } from './features/tags/tagsStore';
 import { useTasksStore } from './features/tasks/tasksStore';
 import { useDocumentPropertiesStore } from './features/documentInfo/documentPropertiesStore';
 import { useAttachmentManagerStore } from './features/attachments/attachmentManagerStore';
+import { useHealthCheckStore } from './features/health/healthCheckStore';
 import { useShortcutCheatSheetStore } from './features/help/shortcutCheatSheetStore';
 
 // 🔴 S05：全局弹窗首次触发才装载（E 节 6）——未打开时不渲染即不加载，
@@ -87,6 +88,9 @@ const DocumentPropertiesDialog = lazy(() =>
 );
 const AttachmentManagerDialog = lazy(() =>
   import('./features/attachments/AttachmentManagerDialog').then((m) => ({ default: m.AttachmentManagerDialog })),
+);
+const WorkspaceHealthDialog = lazy(() =>
+  import('./features/health/WorkspaceHealthDialog').then((m) => ({ default: m.WorkspaceHealthDialog })),
 );
 const ShortcutCheatSheet = lazy(() =>
   import('./features/help/ShortcutCheatSheet').then((m) => ({ default: m.ShortcutCheatSheet })),
@@ -295,6 +299,8 @@ export default function App() {
   const propertiesEverOpened = useEverOpened(propertiesOpen);
   const attachmentsOpen = useAttachmentManagerStore((s) => s.open);
   const attachmentsEverOpened = useEverOpened(attachmentsOpen);
+  const healthOpen = useHealthCheckStore((s) => s.open);
+  const healthEverOpened = useEverOpened(healthOpen);
   const cheatOpen = useShortcutCheatSheetStore((s) => s.open);
   const cheatEverOpened = useEverOpened(cheatOpen);
   // 网页多用户：启动后读取自己已共享的路径，资源管理器据此显示共享标记
@@ -483,6 +489,16 @@ export default function App() {
               <AttachmentManagerDialog
                 isOpen={attachmentsOpen}
                 onClose={() => useAttachmentManagerStore.getState().setOpen(false)}
+              />
+            </Suspense>
+          )}
+
+          {/* 工作区健康检查 */}
+          {healthEverOpened && (
+            <Suspense fallback={null}>
+              <WorkspaceHealthDialog
+                isOpen={healthOpen}
+                onClose={() => useHealthCheckStore.getState().setOpen(false)}
               />
             </Suspense>
           )}

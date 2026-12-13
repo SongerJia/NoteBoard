@@ -43,6 +43,7 @@ import { useTagsStore } from '../tags/tagsStore';
 import { useTasksStore } from '../tasks/tasksStore';
 import { useDocumentPropertiesStore } from '../documentInfo/documentPropertiesStore';
 import { useAttachmentManagerStore } from '../attachments/attachmentManagerStore';
+import { useHealthCheckStore } from '../health/healthCheckStore';
 import { useShortcutCheatSheetStore } from '../help/shortcutCheatSheetStore';
 import { insertTableOfContents } from '../editor-md/tocInsert';
 import { showToast } from '../../stores/toastStore';
@@ -220,6 +221,15 @@ function buildActions(): PaletteItem[] {
       keywords: '附件 图片 占用 清理 孤儿 orphan storage',
       source: 'action',
       run: () => useAttachmentManagerStore.getState().setOpen(true),
+    },
+    {
+      id: 'workspace-health',
+      group: '设置',
+      title: '工作区健康检查',
+      icon: HardDrive,
+      keywords: '健康 检查 断链 重复 空文件 损坏 json 超长 超大 health',
+      source: 'action',
+      run: () => useHealthCheckStore.getState().setOpen(true),
     },
     {
       id: 'export-archive',

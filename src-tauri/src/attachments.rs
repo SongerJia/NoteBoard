@@ -27,6 +27,8 @@ const MAX_DEPTH: usize = 16;
 const TOP_LIMIT: usize = 50;
 const ITEM_LIMIT: usize = 500;
 const ORPHAN_LIMIT: usize = 500;
+// 缺失引用（引用了但文件不存在）最多返回多少条
+const MISSING_LIMIT: usize = 200;
 // 单个附件最多返回多少条引用位置，避免大库 JSON 膨胀
 const MAX_REFS_PER_IMAGE: usize = 10;
 
@@ -49,8 +51,19 @@ pub struct AttachmentItem {
     pub referenced: bool,
     /// 引用次数（可能大于 references 列表长度）
     pub reference_count: usize,
+    /// 结构化引用次数（链接 / HTML / wiki，不含正文里的文本提及）
+    pub link_reference_count: usize,
     /// 引用位置（最多 MAX_REFS_PER_IMAGE 条）
     pub references: Vec<AttachmentReference>,
+}
+
+/// 引用了但工作区里找不到对应文件（只统计结构化引用，文本提及不计）
+#[derive(Serialize, Clone)]
+pub struct MissingReference {
+    pub name: String,
+    pub file: String,
+    pub line: usize,
+    pub kind: String,
 }
 
 #[derive(Serialize)]
@@ -66,10 +79,15 @@ pub struct AttachmentScanResult {
     /// 全部附件（按大小降序，最多 ITEM_LIMIT 条）
     pub items: Vec<AttachmentItem>,
     pub scanned_markdown: usize,
+    /// 缺失引用总数（可能大于 missing 列表长度）
+    pub missing_count: usize,
+    /// 缺失引用明细（最多 MISSING_LIMIT 条）
+    pub missing: Vec<MissingReference>,
 }
 
 struct RefEntry {
     total: usize,
+    link_total: usize,
     items: Vec<AttachmentReference>,
 }
 
@@ -238,6 +256,7 @@ fn record_reference(
 ) {
     let entry = refs.entry(name).or_insert_with(|| RefEntry {
         total: 0,
+        link_total: 0,
         items: Vec::new(),
     });
     // 同一行里链接解析与纯文本兜底会命中同一个文件名，按「文件 + 行」去重，只记一次
@@ -249,6 +268,9 @@ fn record_reference(
         return;
     }
     entry.total += 1;
+    if kind != "text" {
+        entry.link_total += 1;
+    }
     if entry.items.len() < MAX_REFS_PER_IMAGE {
         entry.items.push(AttachmentReference {
             file: file.to_string(),
@@ -301,11 +323,14 @@ pub fn scan_attachments(root: String, extra_dirs: Vec<String>) -> Result<Attachm
         entry.items.sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));
     }
 
+    let image_names: HashSet<String> = images.iter().map(|(_, name, _)| name.to_lowercase()).collect();
+
     let mut items: Vec<AttachmentItem> = images
         .into_iter()
         .map(|(path, name, size)| {
-            let entry = refs.get(&name);
+            let entry = refs.get(&name.to_lowercase());
             let reference_count = entry.map(|item| item.total).unwrap_or(0);
+            let link_reference_count = entry.map(|item| item.link_total).unwrap_or(0);
             let references = entry.map(|item| item.items.clone()).unwrap_or_default();
             AttachmentItem {
                 path,
@@ -313,10 +338,33 @@ pub fn scan_attachments(root: String, extra_dirs: Vec<String>) -> Result<Attachm
                 size,
                 referenced: reference_count > 0,
                 reference_count,
+                link_reference_count,
                 references,
             }
         })
         .collect();
+
+    // 缺失引用：结构化引用指向的文件不在工作区（文本提及不算，避免误报）
+    let mut missing_count = 0usize;
+    let mut missing: Vec<MissingReference> = Vec::new();
+    for (name, entry) in refs.iter() {
+        if image_names.contains(name) || entry.link_total == 0 {
+            continue;
+        }
+        missing_count += entry.link_total;
+        for reference in entry.items.iter().filter(|item| item.kind != "text") {
+            if missing.len() >= MISSING_LIMIT {
+                break;
+            }
+            missing.push(MissingReference {
+                name: name.clone(),
+                file: reference.file.clone(),
+                line: reference.line,
+                kind: reference.kind.clone(),
+            });
+        }
+    }
+    missing.sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));
 
     let total_count = items.len();
     let total_size: u64 = items.iter().map(|item| item.size).sum();
@@ -352,8 +400,10 @@ pub fn scan_attachments(root: String, extra_dirs: Vec<String>) -> Result<Attachm
         orphan_size,
         top,
         orphans,
-        items,
+items,
         scanned_markdown,
+        missing_count,
+        missing,
     })
 }
 
@@ -453,9 +503,42 @@ mod tests {
     }
 
     #[test]
-    fn basename_handles_paths_queries_and_angle_brackets() {
+fn basename_handles_paths_queries_and_angle_brackets() {
         assert_eq!(basename_of("<assets/图 1.png>").as_deref(), Some("图 1.png"));
         assert_eq!(basename_of("assets/a/b/c.png?v=2").as_deref(), Some("c.png"));
         assert_eq!(basename_of("   "), None);
+    }
+
+    #[test]
+    fn missing_reference_ignores_plain_text_mentions() {
+        let root = temp_workspace("nb-attach-missing");
+        fs::write(
+            root.join("note.md"),
+            "# 标题\n![图](assets/lost.png)\n正文提到 ghost.png 但只是文本",
+        )
+        .unwrap();
+
+        let result = scan_attachments(root.to_string_lossy().to_string(), vec![]).unwrap();
+        assert_eq!(result.missing_count, 1);
+        assert_eq!(result.missing[0].name, "lost.png");
+        assert_eq!(result.missing[0].line, 2);
+        assert_eq!(result.missing[0].kind, "link");
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn uppercase_attachment_name_matches_reference() {
+        let root = temp_workspace("nb-attach-case");
+        fs::write(root.join("assets/Photo.PNG"), b"111").unwrap();
+        fs::write(root.join("note.md"), "![x](assets/photo.png)").unwrap();
+
+        let result = scan_attachments(root.to_string_lossy().to_string(), vec![]).unwrap();
+        let item = result.items.iter().find(|item| item.name == "Photo.PNG").unwrap();
+        assert!(item.referenced);
+        assert_eq!(item.reference_count, 1);
+        assert_eq!(result.orphan_count, 0);
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

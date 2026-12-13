@@ -78,8 +78,18 @@ export interface AttachmentItem {
   referenced: boolean;
   /** 引用次数（可能大于 references 列表长度） */
   reference_count: number;
+  /** 结构化引用次数（链接 / HTML / wiki，不含文本提及） */
+  link_reference_count: number;
   /** 引用位置（最多 10 条） */
   references: AttachmentReference[];
+}
+
+/** 引用了但工作区中找不到对应文件 */
+export interface MissingReference {
+  name: string;
+  file: string;
+  line: number;
+  kind: string;
 }
 
 /** 附件占用与孤儿扫描结果 */
@@ -95,6 +105,51 @@ export interface AttachmentScanResult {
   /** 全部附件（按大小降序，最多 500 条） */
   items: AttachmentItem[];
   scanned_markdown: number;
+  /** 缺失引用总数（可能大于 missing 列表长度） */
+  missing_count: number;
+  /** 缺失引用明细（最多 200 条） */
+  missing: MissingReference[];
+}
+
+/** 工作区健康检查：重复文件组 */
+export interface DuplicateGroup {
+  size: number;
+  hash: string;
+  files: string[];
+}
+
+export interface BrokenJson {
+  path: string;
+  error: string;
+}
+
+export interface LongPathItem {
+  path: string;
+  chars: number;
+}
+
+export interface LargeFileItem {
+  path: string;
+  size: number;
+}
+
+/** 工作区健康检查结果 */
+export interface WorkspaceHealthResult {
+  total_files: number;
+  duplicate_groups: DuplicateGroup[];
+  duplicate_group_count: number;
+  /** 每组保留一份后可释放的字节数 */
+  duplicate_wasted: number;
+  empty_files: string[];
+  empty_count: number;
+  broken_json: BrokenJson[];
+  broken_json_count: number;
+  long_paths: LongPathItem[];
+  long_path_count: number;
+  large_files: LargeFileItem[];
+  large_count: number;
+  missing_count: number;
+  missing: MissingReference[];
 }
 
 export interface FileTreeNode {

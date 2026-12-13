@@ -23,7 +23,9 @@ import { showToast } from '../../stores/toastStore';
 import { openDocument } from '../editor-code/orchestration/openDocument';
 import { revealDocTask } from '../tasks/revealDocTask';
 
-type Filter = 'all' | 'referenced' | 'orphan';
+type Filter = 'all' | 'referenced' | 'orphan' | 'missing';
+// 引用位置过滤：全部 / 只看结构化链接 / 只看文本提及
+type RefKindFilter = 'all' | 'link' | 'text';
 
 const REF_KIND_LABEL: Record<string, string> = {
   link: '链接',
@@ -58,6 +60,7 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
+  const [refKindFilter, setRefKindFilter] = useState<RefKindFilter>('all');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const extraDirs = useMemo(() => {
@@ -87,6 +90,7 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
   useEffect(() => {
     if (!isOpen) return;
     setFilter('all');
+    setRefKindFilter('all');
     setExpanded(new Set());
     void runScan();
   }, [isOpen, runScan]);
@@ -133,16 +137,16 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
     [runScan],
   );
 
-  const openReference = useCallback(async (item: AttachmentItem, reference: AttachmentReference) => {
+  const openReference = useCallback(async (name: string, reference: AttachmentReference) => {
     const outcome = await openDocument(reference.file);
     if (outcome === 'failed') {
       showToast(`无法打开引用文件：${reference.file}`, 'error', 5000);
       return;
     }
     // 编辑器可能还在懒加载；与任务定位一致，失败后补一次重试
-    const revealed = revealDocTask(reference.file, reference.line, item.name);
+    const revealed = revealDocTask(reference.file, reference.line, name);
     if (!revealed) {
-      window.setTimeout(() => revealDocTask(reference.file, reference.line, item.name), 320);
+      window.setTimeout(() => revealDocTask(reference.file, reference.line, name), 320);
       showToast(`已打开第 ${reference.line} 行附近的引用文件`, 'info', 2500);
     }
   }, []);
@@ -160,13 +164,14 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
 
   const allItems = result?.items ?? [];
   const orphanItems = result?.orphans ?? [];
+  const missingItems = result?.missing ?? [];
   const visibleItems =
     filter === 'orphan'
       ? orphanItems
       : filter === 'referenced'
         ? allItems.filter((item) => item.referenced)
         : allItems;
-  const truncated = filter !== 'orphan' && (result?.total_count ?? 0) > allItems.length;
+  const truncated = (filter === 'all' || filter === 'referenced') && (result?.total_count ?? 0) > allItems.length;
 
   const summaryCard = (label: string, value: string, hint?: string) => (
     <div
@@ -266,6 +271,7 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
                 {summaryCard('图片总占用', formatBytes(result.total_size), `${result.total_count} 个文件`)}
                 {summaryCard('已引用', `${result.referenced_count} 个`, formatBytes(result.referenced_size))}
                 {summaryCard('孤儿占用', formatBytes(result.orphan_size), `${result.orphan_count} 个未被引用`)}
+                {summaryCard('缺失引用', `${result.missing_count} 处`, '引用了但文件不存在')}
                 {summaryCard('已扫描引用文件', `${result.scanned_markdown} 个`, 'Markdown / 表格 / 网页等')}
               </div>
 
@@ -279,6 +285,7 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
                 {filterButton('all', '全部', result.total_count)}
                 {filterButton('referenced', '已引用', result.referenced_count)}
                 {filterButton('orphan', '孤儿', result.orphan_count)}
+                {filterButton('missing', '缺失引用', result.missing_count)}
                 <span style={{ flex: 1 }} />
                 {filter === 'orphan' && (
                   <button
@@ -293,7 +300,50 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
                 )}
               </div>
 
-              {visibleItems.length === 0 ? (
+              {filter === 'missing' ? (
+                missingItems.length === 0 ? (
+                  <div style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>没有发现缺失引用。</div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 340, overflowY: 'auto' }}>
+                    {missingItems.map((missing) => (
+                      <button
+                        key={`${missing.file}:${missing.line}:${missing.name}:${missing.kind}`}
+                        type="button"
+                        onClick={() => void openReference(missing.name, missing)}
+                        title={missing.file}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          padding: '6px 8px',
+                          borderRadius: 4,
+                          background: 'var(--editor-bg)',
+                          border: '1px solid var(--editor-border)',
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                          fontSize: 12,
+                          color: 'var(--editor-text-secondary)',
+                        }}
+                      >
+                        <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {missing.name}
+                        </span>
+                        <span style={{ flexShrink: 0, fontSize: 10, color: 'var(--editor-text-muted)' }}>
+                          {REF_KIND_LABEL[missing.kind] ?? missing.kind}
+                        </span>
+                        <span style={{ flexShrink: 0, fontSize: 11, color: 'var(--editor-text-muted)' }}>
+                          {displayPath(missing.file, root)} · 第 {missing.line} 行
+                        </span>
+                      </button>
+                    ))}
+                    {result.missing_count > missingItems.length && (
+                      <div style={{ fontSize: 10, color: 'var(--editor-text-muted)' }}>
+                        仅展示前 {missingItems.length} 处，共 {result.missing_count} 处
+                      </div>
+                    )}
+                  </div>
+                )
+              ) : visibleItems.length === 0 ? (
                 <div style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>
                   {filter === 'orphan' ? '没有发现孤儿附件。' : filter === 'referenced' ? '没有发现已引用的附件。' : '没有找到图片附件。'}
                 </div>
@@ -301,6 +351,9 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 340, overflowY: 'auto' }}>
                   {visibleItems.map((item) => {
                     const expandedItem = expanded.has(item.path);
+                    const shownRefs = item.references.filter((reference) =>
+                      refKindFilter === 'link' ? reference.kind !== 'text' : refKindFilter === 'text' ? reference.kind === 'text' : true,
+                    );
                     return (
                       <div
                         key={item.path}
@@ -329,7 +382,7 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
                               border: `1px solid ${item.referenced ? 'var(--accent-strong)' : 'var(--warning-600, #92400e)'}`,
                             }}
                           >
-                            {item.referenced ? `已引用 ${item.reference_count}` : '孤儿'}
+                            {item.referenced ? `已引用 ${item.reference_count}（链接 ${item.link_reference_count}）` : '孤儿'}
                           </span>
                           <span style={{ fontSize: 11, color: 'var(--editor-text-muted)', flexShrink: 0 }}>{formatBytes(item.size)}</span>
                           {item.referenced && (
@@ -378,14 +431,34 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
                               gap: 2,
                             }}
                           >
-                            {item.references.length === 0 ? (
-                              <div style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>引用次数较多，位置列表已省略。</div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', marginBottom: 2 }}>
+                              <span style={{ fontSize: 10, color: 'var(--editor-text-muted)' }}>引用方式</span>
+                              {(['all', 'link', 'text'] as RefKindFilter[]).map((mode) => (
+                                <button
+                                  key={mode}
+                                  type="button"
+                                  className={refKindFilter === mode ? 'nb-btn nb-btn-primary' : 'nb-btn nb-btn-soft'}
+                                  onClick={() => setRefKindFilter(mode)}
+                                  style={{ fontSize: 10, padding: '1px 6px' }}
+                                >
+                                  {mode === 'all' ? '全部' : mode === 'link' ? '仅链接' : '仅文本'}
+                                </button>
+                              ))}
+                              <span style={{ fontSize: 10, color: 'var(--editor-text-muted)' }}>
+                                {item.reference_count} 处
+                                {item.reference_count !== item.link_reference_count ? `（文本提及 ${item.reference_count - item.link_reference_count}）` : ''}
+                              </span>
+                            </div>
+                            {shownRefs.length === 0 ? (
+                              <div style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>
+                                {refKindFilter === 'all' ? '引用次数较多，位置列表已省略。' : '当前筛选下没有引用位置。'}
+                              </div>
                             ) : (
-                              item.references.map((reference) => (
+                              shownRefs.map((reference) => (
                                 <button
                                   key={`${reference.file}:${reference.line}:${reference.kind}`}
                                   type="button"
-                                  onClick={() => void openReference(item, reference)}
+                                  onClick={() => void openReference(item.name, reference)}
                                   title={reference.file}
                                   style={{
                                     display: 'flex',
@@ -430,7 +503,7 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
               )}
 
               <div style={{ fontSize: 10, color: 'var(--editor-text-muted)', lineHeight: 1.5 }}>
-                判定口径：Markdown 链接、HTML img、wiki 嵌入，以及正文/表格长文本/网页/绘图里出现的图片文件名都算被引用；引用位置每条附件最多展示 10 处。删除会进回收站，可从回收站恢复。
+                判定口径：Markdown 链接、HTML img、wiki 嵌入，以及正文/表格长文本/网页/绘图里出现的图片文件名都算被引用；引用位置每条附件最多展示 10 处。「缺失引用」只统计链接 / HTML / 嵌入，正文里的文本提及时不计入。删除会进回收站，可从回收站恢复。
               </div>
             </>
           )}

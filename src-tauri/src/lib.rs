@@ -38,6 +38,8 @@ pub mod local_search;
 // 主题包目录与导入（主题插件通道）
 pub mod theme_packs;
 pub mod attachments;
+// 工作区健康检查（断链/重复/空文件/损坏 JSON 等）
+pub mod health;
 
 use state::AppState;
 use std::sync::Mutex;
@@ -214,6 +216,7 @@ pub fn run() {
             fsio::commands::save_binary_file_raw,
             fsio::commands::read_dir,
             attachments::scan_attachments,
+            health::scan_workspace_health,
             fsio::commands::create_file,
             fsio::commands::create_dir,
             fsio::commands::rename_path,
