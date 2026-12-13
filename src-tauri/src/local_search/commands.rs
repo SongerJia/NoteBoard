@@ -3,7 +3,7 @@
 // 查询在阻塞线程池执行，不占用异步运行时；同一窗口连续输入时，新查询让旧查询尽快放弃，
 // 被放弃的查询返回 None，前端直接忽略。
 
-use super::query::{self, ContentResult, NameResult};
+use super::query::{self, ContentResult, Filter, NameResult};
 use super::text::Query;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -25,9 +25,18 @@ fn ticket(window: &tauri::Window, kind: &str, seq: u64) -> impl Fn() -> bool + S
 
 /// 文件名搜索
 #[tauri::command]
-pub async fn local_search_names(window: tauri::Window, query: String, seq: u64, limit: Option<u32>) -> Result<Option<NameResult>, String> {
+pub async fn local_search_names(
+    window: tauri::Window,
+    query: String,
+    seq: u64,
+    limit: Option<u32>,
+    kinds: Option<Vec<String>>,
+    after_ms: Option<i64>,
+    scope_dir: Option<String>,
+) -> Result<Option<NameResult>, String> {
     let cancelled = ticket(&window, "names", seq);
     let limit = limit.unwrap_or(200).clamp(1, 1000) as usize;
+    let filter = Filter::from_args(kinds, after_ms, scope_dir);
     tauri::async_runtime::spawn_blocking(move || {
         let Some(handle) = super::handle() else { return Some(NameResult::default()) };
         let q = Query::parse(&query);
@@ -35,7 +44,7 @@ pub async fn local_search_names(window: tauri::Window, query: String, seq: u64, 
             return if cancelled() { None } else { Some(NameResult::default()) };
         }
         let index = handle.shared.index.read().unwrap_or_else(|e| e.into_inner());
-        query::search_names(&index, &q, limit, &cancelled)
+        query::search_names_filtered(&index, &q, limit, filter, &cancelled)
     })
     .await
     .map_err(|e| e.to_string())
@@ -43,16 +52,25 @@ pub async fn local_search_names(window: tauri::Window, query: String, seq: u64, 
 
 /// 内容搜索
 #[tauri::command]
-pub async fn local_search_content(window: tauri::Window, query: String, seq: u64, limit: Option<u32>) -> Result<Option<ContentResult>, String> {
+pub async fn local_search_content(
+    window: tauri::Window,
+    query: String,
+    seq: u64,
+    limit: Option<u32>,
+    kinds: Option<Vec<String>>,
+    after_ms: Option<i64>,
+    scope_dir: Option<String>,
+) -> Result<Option<ContentResult>, String> {
     let cancelled = ticket(&window, "content", seq);
     let limit = limit.unwrap_or(100).clamp(1, 500) as usize;
+    let filter = Filter::from_args(kinds, after_ms, scope_dir);
     tauri::async_runtime::spawn_blocking(move || {
         let Some(handle) = super::handle() else { return Some(ContentResult::default()) };
         let q = Query::parse(&query);
         if q.is_empty() || cancelled() {
             return if cancelled() { None } else { Some(ContentResult::default()) };
         }
-        query::search_content(&handle.shared.index, &q, limit, &cancelled)
+        query::search_content_filtered(&handle.shared.index, &q, limit, filter, &cancelled)
     })
     .await
     .map_err(|e| e.to_string())

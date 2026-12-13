@@ -19,6 +19,87 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, RwLock};
 use std::time::{Duration, Instant};
 
+/// 搜索结果过滤：类型 / 最近修改 / 目录子树（在查询循环内生效，避免被 limit 截断后才过滤）
+#[derive(Debug, Clone, Default)]
+pub struct Filter {
+    /// 允许的类型：markdown / code / image / other；空表示不限制
+    pub kinds: Vec<String>,
+    /// 最早修改时间（Unix 毫秒）
+    pub after_ms: Option<i64>,
+    /// 目录子树（已归一化：小写 + `/`）
+    pub scope: Option<String>,
+}
+
+const MARKDOWN_EXTS: &[&str] = &["md", "markdown", "mdx"];
+const IMAGE_EXTS: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp", "ico", "tif", "tiff",
+];
+const CODE_EXTS: &[&str] = &[
+    "js", "mjs", "cjs", "ts", "tsx", "jsx", "py", "rs", "go", "java", "c", "h", "cpp", "hpp", "cs",
+    "php", "rb", "swift", "kt", "kts", "sh", "bash", "zsh", "ps1", "sql", "json", "yaml", "yml",
+    "toml", "xml", "html", "css", "scss", "less", "ini", "conf", "log", "txt",
+];
+
+fn kind_of(path: &str, is_dir: bool) -> &'static str {
+    if is_dir {
+        return "other";
+    }
+    let ext = path
+        .rsplit(|c| c == '.' || c == '/' || c == '\\')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if MARKDOWN_EXTS.contains(&ext.as_str()) {
+        "markdown"
+    } else if IMAGE_EXTS.contains(&ext.as_str()) {
+        "image"
+    } else if CODE_EXTS.contains(&ext.as_str()) {
+        "code"
+    } else {
+        "other"
+    }
+}
+
+fn normalize_scope(value: &str) -> String {
+    value
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_ascii_lowercase()
+}
+
+impl Filter {
+    pub fn from_args(kinds: Option<Vec<String>>, after_ms: Option<i64>, scope: Option<String>) -> Self {
+        Filter {
+            kinds: kinds.unwrap_or_default(),
+            after_ms,
+            scope: scope.map(|value| normalize_scope(&value)).filter(|value| !value.is_empty()),
+        }
+    }
+
+    /// 该条目是否通过过滤
+    pub fn allows(&self, path: &str, mtime_ms: u64, is_dir: bool) -> bool {
+        if let Some(after) = self.after_ms {
+            if (mtime_ms as i64) < after {
+                return false;
+            }
+        }
+        if let Some(scope) = &self.scope {
+            let normalized = path.replace('\\', "/").to_ascii_lowercase();
+            let in_scope = normalized == *scope || normalized.starts_with(&format!("{scope}/"));
+            if !in_scope {
+                return false;
+            }
+        }
+        if !self.kinds.is_empty() {
+            let kind = kind_of(path, is_dir);
+            if !self.kinds.iter().any(|candidate| candidate == kind) {
+                return false;
+            }
+        }
+        true
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NameHit {
@@ -129,11 +210,33 @@ impl Allowed {
 
 /// 文件名搜索
 pub fn search_names(index: &Index, query: &Query, limit: usize, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<NameResult> {
-    search_names_in(index, query, limit, None, cancelled)
+    search_names_filtered(index, query, limit, Filter::default(), cancelled)
+}
+
+/// 文件名搜索 + 过滤（类型/时间/目录子树），过滤在循环内生效，避免被 limit 截断
+pub fn search_names_filtered(
+    index: &Index,
+    query: &Query,
+    limit: usize,
+    filter: Filter,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Option<NameResult> {
+    search_names_in_filtered(index, query, limit, None, filter, cancelled)
 }
 
 /// 文件名搜索，scope 非空时只返回位于这些位置中的结果（网页端按用户权限限定，计数同样只算范围内）
 pub fn search_names_in(index: &Index, query: &Query, limit: usize, scope: Option<&[PathBuf]>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<NameResult> {
+    search_names_in_filtered(index, query, limit, scope, Filter::default(), cancelled)
+}
+
+pub fn search_names_in_filtered(
+    index: &Index,
+    query: &Query,
+    limit: usize,
+    scope: Option<&[PathBuf]>,
+    filter: Filter,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Option<NameResult> {
     let table = &index.table;
     let allowed = scope.map(|s| Allowed::resolve(table, s));
     if allowed.as_ref().is_some_and(|a| a.0.is_empty()) {
@@ -157,6 +260,7 @@ pub fn search_names_in(index: &Index, query: &Query, limit: usize, scope: Option
     let total = AtomicUsize::new(0);
     // 每个线程保留得分最高的 limit 个：(得分, 修改时间, 编号)
     let results: Vec<Option<Vec<(i32, u32, u32)>>> = std::thread::scope(|scope| {
+    let filter = &filter;
         let handles: Vec<_> = (0..threads)
             .map(|t| {
                 let (finders, path_finders, total, allowed) = (&finders, &path_finders, &total, &allowed);
@@ -172,6 +276,10 @@ pub fn search_names_in(index: &Index, query: &Query, limit: usize, scope: Option
                         }
                         let e = &table.entries[id];
                         if e.flags & (DEAD | ROOT) != 0 {
+                            continue;
+                        }
+                        // 过滤前置到打分之前：类型/时间/目录不匹配的条目直接跳过
+                        if !filter.allows(&table.path(id as u32), (e.mtime as u64) * 1000, e.flags & DIR != 0) {
                             continue;
                         }
                         let name = table.name(id as u32);
@@ -366,11 +474,33 @@ pub fn verify_text(text: &str, query: &Query, name: &str) -> Option<(i64, u32, V
 
 /// 内容搜索
 pub fn search_content(index: &RwLock<Index>, query: &Query, limit: usize, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<ContentResult> {
-    search_content_in(index, query, limit, None, cancelled)
+    search_content_filtered(index, query, limit, Filter::default(), cancelled)
+}
+
+/// 内容搜索 + 过滤（类型/时间/目录子树）
+pub fn search_content_filtered(
+    index: &RwLock<Index>,
+    query: &Query,
+    limit: usize,
+    filter: Filter,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Option<ContentResult> {
+    search_content_in_filtered(index, query, limit, None, filter, cancelled)
 }
 
 /// 内容搜索，scope 含义同 search_names_in
 pub fn search_content_in(index: &RwLock<Index>, query: &Query, limit: usize, scope: Option<&[PathBuf]>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<ContentResult> {
+    search_content_in_filtered(index, query, limit, scope, Filter::default(), cancelled)
+}
+
+pub fn search_content_in_filtered(
+    index: &RwLock<Index>,
+    query: &Query,
+    limit: usize,
+    scope: Option<&[PathBuf]>,
+    filter: Filter,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Option<ContentResult> {
     if !query.has_content_grams() {
         return Some(ContentResult::default());
     }
@@ -397,6 +527,10 @@ pub fn search_content_in(index: &RwLock<Index>, query: &Query, limit: usize, sco
                 }
                 let i = next.fetch_add(1, Ordering::Relaxed);
                 let Some(c) = cands.get(i) else { return };
+                // 过滤前置：不匹配的候选不读盘、不做验证
+                if !filter.allows(&c.path, c.mtime as u64 * 1000, false) {
+                    continue;
+                }
                 let Some(text) = extract::read_text(std::path::Path::new(&c.path), c.kind) else { continue };
                 let Some((score, matches, snippets)) = verify_text(&text, query, &c.name) else { continue };
                 found.fetch_add(1, Ordering::Relaxed);
@@ -455,5 +589,38 @@ mod tests {
         let inner = score_name("myreadme.md", &[memmem::Finder::new("readme")]).unwrap();
         assert!(exact > stem && stem > inner);
         assert!(score_name("a.md", &[memmem::Finder::new("b")]).is_none());
+    }
+}
+
+#[cfg(test)]
+mod filter_tests {
+    use super::Filter;
+
+    #[test]
+    fn filters_by_kind_time_and_scope() {
+        let f = Filter::from_args(
+            Some(vec!["markdown".into()]),
+            Some(1_000),
+            Some("C:\\W\\Notes\\".into()),
+        );
+        assert!(f.allows("C:/w/notes/a.md", 2_000, false));
+        // 类型不符（图片）
+        assert!(!f.allows("C:/w/notes/a.png", 2_000, false));
+        // 时间早于下限
+        assert!(!f.allows("C:/w/notes/a.md", 500, false));
+        // 目录不在子树内（含大小写/反斜杠归一化）
+        assert!(!f.allows("C:/w/notes2/a.md", 2_000, false));
+        // 目录自身也算在范围内（不带类型限制时）
+        let scope_only = Filter::from_args(None, None, Some("C:\\W\\Notes\\".into()));
+        assert!(scope_only.allows("C:/w/notes", 2_000, true));
+        // 带类型过滤时目录（other）不匹配 markdown
+        assert!(!f.allows("C:/w/notes", 2_000, true));
+    }
+
+    #[test]
+    fn empty_filter_allows_everything() {
+        let f = Filter::default();
+        assert!(f.allows("C:/any/a.png", 0, false));
+        assert!(f.allows("C:/any", 0, true));
     }
 }

@@ -717,14 +717,48 @@ export function historyClearAll(): Promise<void> {
 
 // ── 本地文件搜索（桌面端搜索本机磁盘；网页端由服务器按用户权限搜索） ──
 
+/** 搜索过滤参数（下推到 Rust 查询层，避免被 limit 截断后才过滤） */
+export interface LocalSearchFilterArgs {
+  /** 允许的类型：markdown / code / image / other（空表示不限制） */
+  kinds?: string[];
+  /** 最早修改时间（Unix 毫秒） */
+  afterMs?: number;
+  /** 目录子树（绝对路径） */
+  scopeDir?: string;
+}
+
 /** 文件名搜索；seq 为本窗口递增序号，被更新的查询取代时返回 null */
-export function localSearchNames(query: string, seq: number, limit?: number): Promise<LocalSearchNameResult | null> {
-  return invoke<LocalSearchNameResult | null>('local_search_names', { query, seq, limit: limit ?? null });
+export function localSearchNames(
+  query: string,
+  seq: number,
+  limit?: number,
+  filter?: LocalSearchFilterArgs,
+): Promise<LocalSearchNameResult | null> {
+  return invoke<LocalSearchNameResult | null>('local_search_names', {
+    query,
+    seq,
+    limit: limit ?? null,
+    kinds: filter?.kinds ?? null,
+    afterMs: filter?.afterMs ?? null,
+    scopeDir: filter?.scopeDir ?? null,
+  });
 }
 
 /** 内容搜索；被更新的查询取代时返回 null */
-export function localSearchContent(query: string, seq: number, limit?: number): Promise<LocalSearchContentResult | null> {
-  return invoke<LocalSearchContentResult | null>('local_search_content', { query, seq, limit: limit ?? null });
+export function localSearchContent(
+  query: string,
+  seq: number,
+  limit?: number,
+  filter?: LocalSearchFilterArgs,
+): Promise<LocalSearchContentResult | null> {
+  return invoke<LocalSearchContentResult | null>('local_search_content', {
+    query,
+    seq,
+    limit: limit ?? null,
+    kinds: filter?.kinds ?? null,
+    afterMs: filter?.afterMs ?? null,
+    scopeDir: filter?.scopeDir ?? null,
+  });
 }
 
 /** 列出可添加为索引位置的磁盘 */

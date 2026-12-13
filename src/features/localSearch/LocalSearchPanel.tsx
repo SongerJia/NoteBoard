@@ -29,13 +29,7 @@ import { IS_WEB } from '../../core/platform';
 import { canManageInstance } from '../account/accountState';
 import { openSearchResult, revealSearchResult } from './openResult';
 import { loadSearchHistory, pushSearchHistory } from './searchHistory';
-import {
-  EMPTY_FILTERS,
-  directoryOptions,
-  filterContentResult,
-  filterNameResult,
-  type SearchFilters,
-} from './searchFilters';
+import { EMPTY_FILTERS, directoryOptions, type SearchFilters } from './searchFilters';
 import { loadSavedSearches, removeSavedSearch, saveSearch, type SavedSearch } from './savedSearchQueries';
 import './localSearch.css';
 
@@ -140,6 +134,12 @@ function LocalSearchDialog() {
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [history, setHistory] = useState<string[]>(() => loadSearchHistory());
   const [filters, setFilters] = useState<SearchFilters>(EMPTY_FILTERS);
+  // 过滤参数下推到 Rust：类型/时间/目录在查询循环里生效，避免被 limit 截断
+  const filterArgs = useMemo(() => {
+    const kinds = filters.kind === 'all' ? undefined : [filters.kind];
+    const afterMs = filters.days > 0 ? Date.now() - filters.days * 86_400_000 : undefined;
+    return { kinds, afterMs, scopeDir: filters.dir ?? undefined };
+  }, [filters]);
   const [saved, setSaved] = useState<SavedSearch[]>(() => loadSavedSearches());
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -189,7 +189,7 @@ function LocalSearchDialog() {
       const pendingTimer = silent ? 0 : window.setTimeout(() => {
         if (latestSeq.current === seq) setPending(true);
       }, PENDING_DELAY_MS);
-      ipc.localSearchNames(text, seq, 200).then(
+      ipc.localSearchNames(text, seq, 200, filterArgs).then(
         (result) => {
           if (!result || latestSeq.current !== seq) return;
           setNames(result);
@@ -197,7 +197,7 @@ function LocalSearchDialog() {
         },
         (error) => console.error('[localSearch] 文件名搜索失败:', error),
       );
-      ipc.localSearchContent(text, seq, 100).then(
+      ipc.localSearchContent(text, seq, 100, filterArgs).then(
         (result) => {
           if (latestSeq.current !== seq) return;
           window.clearTimeout(pendingTimer);
@@ -213,7 +213,7 @@ function LocalSearchDialog() {
         },
       );
     },
-    [ready],
+    [ready, filterArgs],
   );
 
   // 输入防抖后查询；首次打开带有上次查询时立即执行
@@ -254,8 +254,6 @@ function LocalSearchDialog() {
     input.style.height = `${Math.min(input.scrollHeight, lineHeight * MAX_INPUT_LINES + 2)}px`;
   }, [query]);
 
-  const filteredNames = useMemo(() => filterNameResult(names, filters), [names, filters]);
-  const filteredContents = useMemo(() => filterContentResult(contents, filters), [contents, filters]);
   const dirOptions = useMemo(() => directoryOptions(names, contents), [names, contents]);
   const filterSelectStyle: React.CSSProperties = {
     border: '1px solid var(--editor-border)',
@@ -265,7 +263,7 @@ function LocalSearchDialog() {
     background: 'var(--editor-bg)',
     color: 'var(--editor-text-secondary)',
   };
-  const rows = useMemo(() => buildRows(tab, filteredNames, filteredContents), [tab, filteredNames, filteredContents]);
+  const rows = useMemo(() => buildRows(tab, names, contents), [tab, names, contents]);
   const selectable = useMemo(() => rows.filter((r) => r.type !== 'header'), [rows]);
   // 选中项按 key 记忆：静默刷新后仍停留在同一文件
   const active = selectable.find((r) => r.key === activeKey) ?? selectable[0] ?? null;

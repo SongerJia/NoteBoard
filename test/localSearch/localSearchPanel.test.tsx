@@ -110,7 +110,7 @@ describe('本地文件搜索面板', () => {
     render();
     type('会议');
     await flush();
-    expect(names).toHaveBeenCalledWith('会议', expect.any(Number), 200);
+    expect(names).toHaveBeenCalledWith('会议', expect.any(Number), 200, expect.anything());
     expect(contents).toHaveBeenCalled();
     const titles = [...host.querySelectorAll('.nb-ls-row-title')].map((n) => n.textContent);
     expect(titles).toEqual(['会议纪要.md', '周报.md']);
