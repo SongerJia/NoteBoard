@@ -75,6 +75,7 @@
     "--editor-heading": "#121619",
     "--editor-link": "#a8443a",
     "--editor-quote-bg": "#f1ece0",
+    "--blockquote-bar-color": "#a8443a",
     "--editor-selection": "#eadfce",
     "--editor-surface": "#fffdf8",
     "--editor-text": "#1c2226",

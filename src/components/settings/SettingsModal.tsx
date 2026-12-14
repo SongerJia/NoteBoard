@@ -1126,6 +1126,24 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                     onChange={(checked) => setEditor({ codeBlockWrap: checked })}
                   />
 
+                  {/* 代码块显示样式：贴合 / 卡片 / 终端，仅影响可视化模式外观 */}
+                  <div data-setting-id="codeBlockStyle" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 13, padding: '2px 0' }}>
+                    <div>
+                      <div>代码块样式</div>
+                      <div style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>贴合正文 / 悬浮卡片 / 终端风，仅影响可视化模式外观</div>
+                    </div>
+                    <SettingsSelect
+                      ariaLabel="代码块样式"
+                      value={settings.editor.codeBlockStyle ?? 'flush'}
+                      options={[
+                        { value: 'flush', label: '贴合' },
+                        { value: 'card', label: '卡片' },
+                        { value: 'terminal', label: '终端' },
+                      ]}
+                      onChange={(v) => setEditor({ codeBlockStyle: v as 'flush' | 'card' | 'terminal' })}
+                    />
+                  </div>
+
                   <SettingsToggleRow
                     settingId="detailsExpanded"
                     compact

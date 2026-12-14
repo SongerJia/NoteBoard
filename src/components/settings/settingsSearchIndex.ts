@@ -112,6 +112,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   { id: 'codeBlockExpanded', tab: 'editor', section: 'Markdown', label: '代码块默认展开', keywords: ['收起代码块', '折叠代码'] },
   { id: 'codeBlockLineNumbers', tab: 'editor', section: 'Markdown', label: '代码块显示行号', keywords: ['行号', 'line number'] },
   { id: 'codeBlockWrap', tab: 'editor', section: 'Markdown', label: '代码块自动折行', keywords: ['折行', '换行', 'wrap'] },
+  { id: 'codeBlockStyle', tab: 'editor', section: 'Markdown', label: '代码块样式', keywords: ['代码块外观', '贴合', '卡片', '终端', 'terminal'] },
   { id: 'detailsExpanded', tab: 'editor', section: 'Markdown', label: '折叠块默认展开', keywords: ['details', '折叠'] },
   { id: 'outlinePosition', tab: 'editor', section: 'Markdown', label: 'Markdown 大纲位置', keywords: ['大纲', '目录', 'toc'] },
   { id: 'copyFormat', tab: 'editor', section: 'Markdown', label: 'Markdown 复制格式', keywords: ['复制', '纯文本', '带格式', 'ctrl+c'] },

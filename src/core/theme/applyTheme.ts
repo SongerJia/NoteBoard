@@ -48,6 +48,14 @@ export function applyTheme(themeId: ThemeSelection): void {
   window.setTimeout(() => root.classList.remove('theme-transitioning'), 280);
 }
 
+/** 代码块显示样式（flush / card / terminal）：写 data-code-style，由 globals.css 变体切换外观 */
+export function applyCodeBlockStyle(style: string | undefined): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  const normalized = style === 'card' || style === 'terminal' ? style : 'flush';
+  root.dataset.codeStyle = normalized;
+}
+
 // ── 排版变量注入 ──
 
 // 预设宽度与 CSS 值的映射

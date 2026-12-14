@@ -478,6 +478,8 @@ export interface EditorSettings {
   codeBlockLineNumbers?: boolean;
   /** Markdown 代码块自动折行 */
   codeBlockWrap?: boolean;
+  /** 代码块显示样式：贴合 / 卡片 / 终端（缺省视为 flush） */
+  codeBlockStyle?: 'flush' | 'card' | 'terminal';
   /** 文件树排序：名称 / 修改时间 / 大小 */
   explorerSort?: 'name' | 'mtime' | 'size';
   /** 文件树是否倒序 */

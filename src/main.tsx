@@ -33,6 +33,9 @@ if (!applyCachedTheme()) {
   document.documentElement.dataset.theme = prefersDark ? 'mo-ye' : 'chen-guang';
 }
 
+// 代码块样式首屏默认（贴合），设置加载后由 settingsStore 覆盖为实际值
+document.documentElement.dataset.codeStyle = 'flush';
+
 // 🔴 防首屏闪烁：同步注入排版变量
 applyCachedTypography();
 

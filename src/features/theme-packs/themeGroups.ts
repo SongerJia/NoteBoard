@@ -33,6 +33,7 @@ const PACK_GROUP: Record<string, ThemeGroupId> = {
   xuan: 'light-paper',
   terra: 'light-paper',
   morandi: 'light-paper',
+  moonstone: 'light-paper',
   'bamboo-shadow': 'light-paper',
   'warm-night': 'dark-warm',
   'high-contrast': 'special',

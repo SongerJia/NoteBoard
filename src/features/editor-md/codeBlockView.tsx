@@ -140,11 +140,13 @@ function CodeBlockComponent({ node, editor, getPos, updateAttributes }: NodeView
       style={{
         position: 'relative',
         margin: '16px 0',
-        borderRadius: 'var(--radius-md)',
+        borderRadius: 'var(--nb-codeblock-radius, var(--radius-md))',
         // 允许下拉浮层自由溢出，不受代码块自身低高度裁剪限制
         overflow: 'visible',
-        border: '1px solid var(--editor-border)',
-        background: 'var(--code-block-bg)',
+        border: 'var(--nb-codeblock-border, 1px solid var(--editor-border))',
+        borderLeft: 'var(--nb-codeblock-accent-bar, none)',
+        background: 'var(--nb-codeblock-bg, var(--code-block-bg))',
+        boxShadow: 'var(--nb-codeblock-shadow, none)',
       }}
     >
       {/* 代码块顶部工具条 */}
@@ -156,12 +158,12 @@ function CodeBlockComponent({ node, editor, getPos, updateAttributes }: NodeView
           alignItems: 'center',
           justifyContent: 'space-between',
           padding: '4px 10px 4px 4px',
-          background: 'var(--editor-surface)',
+          background: 'var(--nb-codeblock-header-bg, var(--editor-surface))',
           // 收起时工具条即整个代码块，去掉分隔线并补齐底部圆角
-          borderBottom: expanded ? '1px solid var(--editor-border)' : 'none',
+          borderBottom: expanded ? 'var(--nb-codeblock-header-divider, 1px solid var(--editor-border))' : 'none',
           borderRadius: expanded
-            ? 'calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px) 0 0'
-            : 'calc(var(--radius-md) - 1px)',
+            ? 'calc(var(--nb-codeblock-radius, var(--radius-md)) - 1px) calc(var(--nb-codeblock-radius, var(--radius-md)) - 1px) 0 0'
+            : 'calc(var(--nb-codeblock-radius, var(--radius-md)) - 1px)',
           fontSize: 12,
           color: 'var(--editor-text-muted)',
           userSelect: 'none',

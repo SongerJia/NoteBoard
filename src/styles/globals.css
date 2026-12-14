@@ -2480,7 +2480,7 @@ input[type="checkbox"]:not(.nb-raw-checkbox):focus-visible {
 
 /* 引用 */
 .ProseMirror blockquote {
-  border-left: var(--blockquote-bar-width, 4px) solid var(--blockquote-bar-color, var(--accent-500));
+  border-left: var(--blockquote-bar-width, 4px) solid var(--blockquote-bar-color, var(--accent-strong));
   background: var(--editor-quote-bg);
   color: var(--editor-text-secondary);
   padding: 8px 16px;
@@ -2530,12 +2530,10 @@ input[type="checkbox"]:not(.nb-raw-checkbox):focus-visible {
   z-index: 2;
   position: absolute;
   content: "";
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  background: var(--editor-selection);
-  border: 1px solid color-mix(in srgb, var(--editor-accent) 45%, transparent);
+  inset: 0;
+  /* 不填充底色，改为内描边，避免多选单元格被色块糊住文字 */
+  background: transparent;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--editor-accent) 55%, transparent);
   pointer-events: none;
 }
 
@@ -2935,6 +2933,53 @@ input[type="checkbox"]:not(.nb-raw-checkbox):focus-visible {
   vertical-align: baseline;
   word-break: break-word;
 }
+
+/* 代码块外观三套样式（:root[data-code-style] 切换）：贴合 / 卡片 / 终端。
+   仅调整代码块的「外壳」——边框、圆角、阴影、左侧色条与顶部工具条背景，
+   语法配色仍由代码高亮方案（--code-block-bg / --cm-* / --hljs-*）决定，二者互不打架。 */
+:root[data-code-style="flush"] {
+  --nb-codeblock-border: none;
+  --nb-codeblock-radius: 6px;
+  --nb-codeblock-accent-bar: 3px solid color-mix(in srgb, var(--accent-strong) 72%, transparent);
+  --nb-codeblock-bg: color-mix(in srgb, var(--code-block-bg) 60%, transparent);
+  --nb-codeblock-shadow: none;
+  --nb-codeblock-header-bg: transparent;
+  --nb-codeblock-header-divider: none;
+}
+:root[data-code-style="card"] {
+  --nb-codeblock-border: 1px solid var(--editor-border);
+  --nb-codeblock-radius: var(--radius-lg, 10px);
+  --nb-codeblock-accent-bar: none;
+  --nb-codeblock-bg: var(--code-block-bg);
+  --nb-codeblock-shadow: var(--shadow-md, 0 2px 8px rgba(0, 0, 0, 0.08));
+  --nb-codeblock-header-bg: var(--editor-surface);
+  --nb-codeblock-header-divider: 1px solid var(--editor-border);
+}
+:root[data-code-style="terminal"] {
+  --nb-codeblock-border: 1px solid color-mix(in srgb, var(--accent-strong) 26%, var(--editor-border));
+  --nb-codeblock-radius: 4px;
+  --nb-codeblock-accent-bar: none;
+  --nb-codeblock-bg: var(--code-block-bg);
+  --nb-codeblock-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-strong) 10%, transparent);
+  --nb-codeblock-header-bg: color-mix(in srgb, var(--accent-strong) 14%, var(--code-block-bg));
+  --nb-codeblock-header-divider: 1px solid color-mix(in srgb, var(--accent-strong) 26%, var(--editor-border));
+}
+/* 终端样式：顶部工具条前缀一个「▍」提示符，强化命令行观感 */
+:root[data-code-style="terminal"] .ProseMirror .nb-code-block-header { position: relative; }
+:root[data-code-style="terminal"] .ProseMirror .nb-code-block-header::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  width: 3px;
+  height: 14px;
+  transform: translateY(-50%);
+  background: color-mix(in srgb, var(--accent-strong) 75%, transparent);
+  border-radius: 1px;
+  pointer-events: none;
+}
+/* 终端样式左移工具条内边距，给提示符留位 */
+:root[data-code-style="terminal"] .ProseMirror .nb-code-block-header { padding-left: 12px; }
 
 /* 设置页代码预览的 code 元素需继承父级字体链，避免浏览器默认 monospace 覆盖所选中文字体。 */
 .nb-typography-code-preview > code {
@@ -3575,8 +3620,10 @@ input[type="checkbox"]:not(.nb-raw-checkbox):focus-visible {
   inset: -2px -6px;
   z-index: 1;
   border-radius: 8px;
-  background: var(--editor-selection);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--editor-accent) 45%, transparent);
+  /* 不填充底色，避免整块被色块盖住文字：仅描边 + 左侧主题色条标识「整块选中」 */
+  background: transparent;
+  border-left: 3px solid color-mix(in srgb, var(--editor-accent) 85%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--editor-accent) 34%, transparent);
   pointer-events: none;
   animation: nb-sel-block-in 140ms ease-out;
 }
@@ -3738,6 +3785,33 @@ input[type="checkbox"]:not(.nb-raw-checkbox):focus-visible {
   border-radius: var(--radius-sm, 4px);
   background-color: var(--editor-selection);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--editor-accent) 45%, transparent);
+}
+
+/* 活动行源码标记（features/editor-md/activeLineSource.ts）：光标所在块左侧浮出 # / > / - 等
+   Markdown 标记，并给当前行一道极淡主题色底板 + 左侧竖条，形成「当前行以源码形态呈现」的观感。
+   标记由 Decoration.node 挂 data-src-marker 属性、CSS ::before(attr) 渲染，不插入真实节点。 */
+.ProseMirror .nb-active-line {
+  position: relative;
+  background: color-mix(in srgb, var(--editor-accent) 5%, transparent);
+  border-radius: 3px;
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--editor-accent) 68%, transparent);
+  transition: background var(--transition-fast, 120ms ease);
+}
+.ProseMirror .nb-active-line[data-src-marker]::before {
+  content: attr(data-src-marker);
+  position: absolute;
+  top: 0.05em;
+  right: 100%;
+  margin-right: 6px;
+  color: var(--editor-text-muted, var(--editor-text-secondary));
+  opacity: 0.72;
+  font-family: var(--mono-font-family, monospace);
+  font-size: 0.82em;
+  line-height: inherit;
+  white-space: pre;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 @keyframes nb-sel-block-in {
   from { opacity: 0; }
