@@ -374,7 +374,7 @@ const toggleDocItem = (line: number, text: string) => {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <span style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>
               {openTasks.length} 项待办
-              {overdueCount > 0 && <span style={{ color: 'var(--danger-600, #dc2626)' }}> · {overdueCount} 项逾期</span>}
+              {overdueCount > 0 && <span style={{ color: 'var(--alert-caution-border)' }}> · {overdueCount} 项逾期</span>}
               {todayCount > 0 && <span> · {todayCount} 项今天到期</span>}
               {doneTasks.length > 0 && <span> · {doneTasks.length} 项已完成</span>}
             </span>
@@ -537,8 +537,8 @@ const toggleDocItem = (line: number, text: string) => {
                       gap: 8,
                       padding: '7px 8px',
                       borderRadius: 'var(--radius-sm)',
-                      background: isToday ? 'rgba(220, 38, 38, 0.08)' : 'var(--editor-bg)',
-                      border: `1px solid ${isToday ? 'var(--danger-600, #dc2626)' : 'var(--editor-border)'}`,
+                      background: isToday ? 'var(--alert-caution-bg)' : 'var(--editor-bg)',
+                      border: `1px solid ${isToday ? 'var(--alert-caution-border)' : 'var(--editor-border)'}`,
                     }}
                   >
                     <button
@@ -581,8 +581,8 @@ const toggleDocItem = (line: number, text: string) => {
                           padding: '1px 6px',
                           borderRadius: 10,
                           whiteSpace: 'nowrap',
-                          color: isToday || overdue ? 'var(--danger-600, #dc2626)' : 'var(--editor-text-muted)',
-                          background: isToday || overdue ? 'rgba(220, 38, 38, 0.1)' : 'transparent',
+                          color: isToday || overdue ? 'var(--alert-caution-border)' : 'var(--editor-text-muted)',
+                          background: isToday || overdue ? 'var(--alert-caution-bg)' : 'transparent',
                           flexShrink: 0,
                         }}
                       >

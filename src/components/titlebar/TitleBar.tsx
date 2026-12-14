@@ -333,7 +333,7 @@ export function TitleBar() {
                 justifyContent: 'center',
                 border: 'none',
                 background: 'transparent',
-                color: overdueTaskCount > 0 ? 'var(--danger-600, #dc2626)' : 'var(--editor-text-secondary)',
+                color: overdueTaskCount > 0 ? 'var(--error-600)' : 'var(--editor-text-secondary)',
                 cursor: 'pointer',
                 flexShrink: 0,
                 transition: 'all var(--transition-fast)',
@@ -361,7 +361,7 @@ export function TitleBar() {
                   background:
                     todayPendingCount > 0
                       ? overdueTaskCount > 0
-                        ? 'var(--danger-600, #dc2626)'
+                        ? 'var(--error-600)'
                         : 'var(--accent-strong)'
                       : 'var(--editor-border)',
                   color: todayPendingCount > 0 ? '#fff' : 'var(--editor-text-muted)',
