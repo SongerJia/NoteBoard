@@ -14,7 +14,7 @@ import { Eye, Code, CheckSquare } from 'lucide-react';
 import { Tooltip } from '../Tooltip';
 import { isSharedPath } from '../../features/account/accountState';
 import { formatShortcut } from '../../core/shortcuts';
-import { isOverdue, useTasksStore } from '../../features/tasks/tasksStore';
+import { isOverdue, countTodayPending, useTasksStore } from '../../features/tasks/tasksStore';
 import { extractDocTasks } from '../../features/tasks/docTasks';
 
 export function StatusBar() {
@@ -26,6 +26,8 @@ export function StatusBar() {
   // 任务中心入口：未完成数量徽标
   const openTaskCount = useTasksStore((s) => s.tasks.filter((task) => !task.done).length);
   const overdueTaskCount = useTasksStore((s) => s.tasks.filter((task) => isOverdue(task)).length);
+  // 当日待完成：未完成且结束日期 ≥ 今天
+  const todayPendingCount = useTasksStore((s) => countTodayPending(s.tasks));
   // 当前 Markdown 正文里的未完成 - [ ] 数量（点击进入任务中心查看）
   const docTaskCount = activeTab?.kind === 'markdown' && doc?.content
     ? extractDocTasks(doc.content).filter((item) => !item.done).length
@@ -327,8 +329,10 @@ export function StatusBar() {
       <Tooltip
         content={
           overdueTaskCount > 0
-            ? `任务中心 · ${openTaskCount} 项待办（${overdueTaskCount} 项逾期）`
-            : `任务中心 · ${openTaskCount} 项待办`
+            ? `任务中心 · ${todayPendingCount} 项今日待办（${overdueTaskCount} 项逾期）`
+            : todayPendingCount > 0
+              ? `任务中心 · ${todayPendingCount} 项今日待办`
+              : `任务中心 · ${openTaskCount} 项未完成`
         }
         side="top"
         sideOffset={4}
@@ -338,7 +342,7 @@ export function StatusBar() {
           onClick={() => useTasksStore.getState().setPanelOpen(true)}
         >
           <CheckSquare size={12} style={{ marginRight: 4 }} />
-          <span>{openTaskCount}</span>
+          <span>{todayPendingCount > 0 ? todayPendingCount : openTaskCount}</span>
         </div>
       </Tooltip>
 

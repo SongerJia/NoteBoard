@@ -16,7 +16,9 @@ export interface Task {
   createdAt: number;
   /** 关联文档路径（可空） */
   docPath?: string;
-  /** 到期日（YYYY-MM-DD，可空） */
+  /** 开始日期（YYYY-MM-DD，可空） */
+  startDate?: string;
+  /** 结束/截止日期（YYYY-MM-DD，可空） */
   dueDate?: string;
   /** 优先级（默认 normal） */
   priority: TaskPriority;
@@ -42,6 +44,7 @@ function normalizeTask(raw: unknown): Task | null {
     done: Boolean(item.done),
     createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
     docPath: typeof item.docPath === 'string' ? item.docPath : undefined,
+    startDate: isDateString(item.startDate) ? item.startDate : undefined,
     dueDate: isDateString(item.dueDate) ? item.dueDate : undefined,
     priority: PRIORITIES.includes(item.priority as TaskPriority) ? (item.priority as TaskPriority) : 'normal',
     updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : (typeof item.createdAt === 'number' ? item.createdAt : Date.now()),
@@ -71,11 +74,11 @@ function save(tasks: Task[]) {
 interface TasksState {
   tasks: Task[];
   panelOpen: boolean;
-  addTask: (title: string, docPath?: string, options?: { dueDate?: string; priority?: TaskPriority }) => void;
+  addTask: (title: string, docPath?: string, options?: { dueDate?: string; startDate?: string; priority?: TaskPriority }) => void;
   toggleTask: (id: string) => void;
-  updateTask: (id: string, patch: Partial<Pick<Task, 'title' | 'docPath' | 'dueDate' | 'priority'>>) => void;
+  updateTask: (id: string, patch: Partial<Pick<Task, 'title' | 'docPath' | 'startDate' | 'dueDate' | 'priority'>>) => void;
   /** 从表格回读：按外部时间戳写回任务（仅当任务存在） */
-  applyExternalUpdate: (id: string, patch: Partial<Pick<Task, 'title' | 'docPath' | 'dueDate' | 'priority' | 'done'>>, updatedAt: number) => void;
+  applyExternalUpdate: (id: string, patch: Partial<Pick<Task, 'title' | 'docPath' | 'startDate' | 'dueDate' | 'priority' | 'done'>>, updatedAt: number) => void;
   removeTask: (id: string) => void;
   clearDone: () => void;
   setPanelOpen: (open: boolean) => void;
@@ -96,6 +99,7 @@ export const useTasksStore = create<TasksState>((set) => ({
       done: false,
       createdAt: Date.now(),
       docPath,
+      startDate: options?.startDate && isDateString(options.startDate) ? options.startDate : undefined,
       dueDate: options?.dueDate && isDateString(options.dueDate) ? options.dueDate : undefined,
       priority: options?.priority && PRIORITIES.includes(options.priority) ? options.priority : 'normal',
       updatedAt: Date.now(),
@@ -122,6 +126,7 @@ export const useTasksStore = create<TasksState>((set) => ({
         return {
           ...task,
           ...patch,
+          startDate: patch.startDate === '' ? undefined : (patch.startDate ?? task.startDate),
           dueDate: patch.dueDate === '' ? undefined : (patch.dueDate ?? task.dueDate),
           priority: patch.priority && PRIORITIES.includes(patch.priority) ? patch.priority : task.priority,
           updatedAt: Date.now(),
@@ -139,6 +144,7 @@ export const useTasksStore = create<TasksState>((set) => ({
         return {
           ...task,
           ...patch,
+          startDate: patch.startDate === '' ? undefined : (patch.startDate ?? task.startDate),
           dueDate: patch.dueDate === '' ? undefined : (patch.dueDate ?? task.dueDate),
           updatedAt,
         };
@@ -186,4 +192,22 @@ export function isOverdue(task: Task, today = new Date()): boolean {
   const m = `${today.getMonth() + 1}`.padStart(2, '0');
   const d = `${today.getDate()}`.padStart(2, '0');
   return task.dueDate < `${y}-${m}-${d}`;
+}
+
+/** 今日日期字符串（YYYY-MM-DD） */
+export function todayStr(today = new Date()): string {
+  const m = `${today.getMonth() + 1}`.padStart(2, '0');
+  const d = `${today.getDate()}`.padStart(2, '0');
+  return `${today.getFullYear()}-${m}-${d}`;
+}
+
+/** 当日待完成：未完成且结束日期 ≥ 今天（今天及之后到期的未完成任务） */
+export function isTodayPending(task: Task, today = new Date()): boolean {
+  if (task.done || !task.dueDate) return false;
+  return task.dueDate >= todayStr(today);
+}
+
+/** 当日待完成数量（未完成 && dueDate ≥ 今天） */
+export function countTodayPending(tasks: Task[], today = new Date()): number {
+  return tasks.filter((task) => isTodayPending(task, today)).length;
 }

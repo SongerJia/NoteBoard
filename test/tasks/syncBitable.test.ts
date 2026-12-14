@@ -50,6 +50,13 @@ describe('mergeTasksIntoBitable', () => {
     expect(rowB[colId(merged, 'dueDate')]).toBe('');
   });
 
+  it('写入开始日期到开始列', () => {
+    const doc = freshDoc();
+    const { doc: merged } = mergeTasksIntoBitable(doc, [task({ id: 'a', title: '写周报', startDate: '2026-12-01' })]);
+    const row = merged.rows.find((row) => row.id === 'task-a')!;
+    expect(row[colId(merged, 'startDate')]).toBe('2026-12-01');
+  });
+
   it('重复同步是幂等的（不新增行，任务更新更晚时覆盖）', () => {
     const doc = freshDoc();
     const t1 = task({ id: 'a', title: '写周报' });

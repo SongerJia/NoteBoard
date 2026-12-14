@@ -55,6 +55,7 @@ export function mergeTasksIntoBitable(doc: BitableDocument, tasks: Task[]): Merg
   const nameCol = findColumn(doc, 'name', ['任务名称', '名称', '标题']);
   const statusCol = findColumn(doc, 'status', ['状态']);
   const priorityCol = findColumn(doc, 'priority', ['优先级']);
+  const startDateCol = findColumn(doc, 'startDate', ['开始', '起始', '开始日期']);
   const dueDateCol = findColumn(doc, 'dueDate', ['截止', '到期']);
   const notesCol = findColumn(doc, 'notes', ['说明', '备注']);
 
@@ -87,6 +88,7 @@ export function mergeTasksIntoBitable(doc: BitableDocument, tasks: Task[]): Merg
         : pickOption(statusCol, ['未开始', '待办', 'todo', '未处理']);
     }
     if (priorityCol) row[priorityCol.id] = pickOption(priorityCol, priorityLabel(task.priority));
+    if (startDateCol) row[startDateCol.id] = task.startDate ?? '';
     if (dueDateCol) row[dueDateCol.id] = task.dueDate ?? '';
     // 备注字段每次同步都更新（去掉 !existing 限制，关联文档变化时同步反映）
     if (notesCol) {
@@ -178,6 +180,7 @@ export async function pullTasksFromBitable(): Promise<PullResult> {
   const nameCol = findColumn(doc, 'name', ['任务名称', '名称', '标题']);
   const statusCol = findColumn(doc, 'status', ['状态']);
   const priorityCol = findColumn(doc, 'priority', ['优先级']);
+  const startDateCol = findColumn(doc, 'startDate', ['开始', '起始', '开始日期']);
   const dueDateCol = findColumn(doc, 'dueDate', ['截止', '到期']);
 
   const tasks = useTasksStore.getState().tasks;
@@ -193,7 +196,7 @@ export async function pullTasksFromBitable(): Promise<PullResult> {
     const taskUpdated = task.updatedAt ?? task.createdAt;
     if (rowUpdated <= taskUpdated) continue; // 任务更新更晚：保留任务值，等待下次推送
 
-    const patch: Partial<Pick<Task, 'title' | 'done' | 'dueDate' | 'priority'>> = {};
+    const patch: Partial<Pick<Task, 'title' | 'done' | 'startDate' | 'dueDate' | 'priority'>> = {};
     if (nameCol && typeof row[nameCol.id] === 'string' && row[nameCol.id] !== task.title) {
       patch.title = row[nameCol.id] as string;
     }
@@ -204,6 +207,11 @@ export async function pullTasksFromBitable(): Promise<PullResult> {
     if (priorityCol) {
       const priority = optionToPriority(priorityCol, row[priorityCol.id]);
       if (priority && priority !== task.priority) patch.priority = priority;
+    }
+    if (startDateCol) {
+      const raw = row[startDateCol.id];
+      const startDate = typeof raw === 'string' && raw.trim() ? raw.trim() : undefined;
+      if (startDate !== task.startDate) patch.startDate = startDate;
     }
     if (dueDateCol) {
       const raw = row[dueDateCol.id];

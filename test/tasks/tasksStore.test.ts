@@ -3,8 +3,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   countOpenTasks,
+  countTodayPending,
   isDueToday,
   isOverdue,
+  isTodayPending,
   useTasksStore,
   type Task,
 } from '../../src/features/tasks/tasksStore';
@@ -97,5 +99,34 @@ describe('统计辅助', () => {
 
   it('countOpenTasks 统计未完成数量', () => {
     expect(countOpenTasks([base({ done: false }), base({ done: true }), base({ done: false })])).toBe(2);
+  });
+
+  it('countTodayPending 统计未完成且结束日期≥今天', () => {
+    const list = [
+      base({ dueDate: '2026-12-12' }), // 今天
+      base({ dueDate: '2026-12-15' }), // 之后
+      base({ dueDate: '2026-12-11' }), // 之前（逾期，不算）
+      base({ dueDate: '2026-12-12', done: true }), // 已完成，不算
+      base({}), // 无日期，不算
+    ];
+    expect(countTodayPending(list, today)).toBe(2);
+    expect(isTodayPending(base({ dueDate: '2026-12-12' }), today)).toBe(true);
+    expect(isTodayPending(base({ dueDate: '2026-12-11' }), today)).toBe(false);
+    expect(isTodayPending(base({ dueDate: '2026-12-12', done: true }), today)).toBe(false);
+  });
+});
+
+describe('开始日期', () => {
+  it('addTask 可带开始日期', () => {
+    useTasksStore.getState().addTask('任务', undefined, { startDate: '2026-12-01', dueDate: '2026-12-20' });
+    const [task] = useTasksStore.getState().tasks;
+    expect(task).toMatchObject({ startDate: '2026-12-01', dueDate: '2026-12-20' });
+  });
+
+  it('updateTask 可清空开始日期', () => {
+    useTasksStore.getState().addTask('任务', undefined, { startDate: '2026-12-01' });
+    const id = useTasksStore.getState().tasks[0].id;
+    useTasksStore.getState().updateTask(id, { startDate: '' });
+    expect(useTasksStore.getState().tasks[0].startDate).toBeUndefined();
   });
 });

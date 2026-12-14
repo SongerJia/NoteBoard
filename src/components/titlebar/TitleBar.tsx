@@ -16,7 +16,7 @@ import { useUpdateStore } from '../../stores/updateStore';
 import { useTitleBarButtons } from '../../stores/settingsStore';
 import { IS_WEB, USES_MAC_TRAFFIC_LIGHTS } from '../../core/platform';
 import { supportsCompactMode } from '../../features/window/compactMode';
-import { isOverdue, useTasksStore } from '../../features/tasks/tasksStore';
+import { isOverdue, countTodayPending, useTasksStore } from '../../features/tasks/tasksStore';
 
 // macOS 红绿灯按钮占位宽度：左边距 14 + 三个按钮及间距约 54 + 右侧留白
 const MAC_TRAFFIC_LIGHTS_WIDTH = 76;
@@ -140,6 +140,8 @@ export function TitleBar() {
   // 任务入口：未完成数量与逾期数量（逾期时徽标变红）
   const openTaskCount = useTasksStore((s) => s.tasks.filter((task) => !task.done).length);
   const overdueTaskCount = useTasksStore((s) => s.tasks.filter((task) => isOverdue(task)).length);
+  // 当日待完成：未完成且结束日期 ≥ 今天（图标徽标显示的数字）
+  const todayPendingCount = useTasksStore((s) => countTodayPending(s.tasks));
 
   // 外层承载背景与底边框：上方拖动条 + 下方 36px 主行
   const titleBarStyle: React.CSSProperties = {
@@ -310,9 +312,11 @@ export function TitleBar() {
         {!compactMode && (
           <Tooltip
             content={
-              openTaskCount > 0
-                ? `任务中心 · ${openTaskCount} 项待办${overdueTaskCount > 0 ? `（${overdueTaskCount} 项逾期）` : ''}`
-                : '任务中心（暂无任务，点击新建）'
+              todayPendingCount > 0
+                ? `任务中心 · ${todayPendingCount} 项今日待办${overdueTaskCount > 0 ? `（${overdueTaskCount} 项逾期）` : ''}${openTaskCount > todayPendingCount ? ` · 共 ${openTaskCount} 项未完成` : ''}`
+                : openTaskCount > 0
+                  ? `任务中心 · ${openTaskCount} 项未完成`
+                  : '任务中心（暂无任务，点击新建）'
             }
             side="bottom"
             sideOffset={6}
@@ -342,7 +346,7 @@ export function TitleBar() {
                 e.currentTarget.style.background = 'transparent';
                 e.currentTarget.style.transform = 'scale(1)';
               }}
-              aria-label={openTaskCount > 0 ? `任务中心，${openTaskCount} 项待办` : '任务中心（新建任务）'}
+              aria-label={todayPendingCount > 0 ? `任务中心，${todayPendingCount} 项今日待办` : '任务中心（新建任务）'}
             >
               <CheckSquare size={15} />
               <span
@@ -355,19 +359,19 @@ export function TitleBar() {
                   padding: '0 3px',
                   borderRadius: 7,
                   background:
-                    openTaskCount > 0
+                    todayPendingCount > 0
                       ? overdueTaskCount > 0
                         ? 'var(--danger-600, #dc2626)'
                         : 'var(--accent-strong)'
                       : 'var(--editor-border)',
-                  color: openTaskCount > 0 ? '#fff' : 'var(--editor-text-muted)',
+                  color: todayPendingCount > 0 ? '#fff' : 'var(--editor-text-muted)',
                   fontSize: 9,
                   lineHeight: '14px',
                   textAlign: 'center',
                   pointerEvents: 'none',
                 }}
               >
-                {openTaskCount > 0 ? openTaskCount : '+'}
+                {todayPendingCount > 0 ? (todayPendingCount > 9 ? '9+' : todayPendingCount) : '+'}
               </span>
             </button>
           </Tooltip>
