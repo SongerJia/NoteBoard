@@ -2,7 +2,7 @@
 // 新增任务改为「新增任务」按钮 → 弹出独立新增表单（标题/优先级/开始日期/结束日期/关联文档）。
 
 import { useEffect, useMemo, useState } from 'react';
-import { CheckSquare, Plus, Check, Trash2, CalendarDays, ListChecks, ChevronDown, ChevronRight, LayoutGrid, Table2, FolderOpen, Search, Pencil, Link2 } from 'lucide-react';
+import { CheckSquare, Plus, Check, Trash2, CalendarDays, ListChecks, ChevronDown, ChevronRight, LayoutGrid, Table2, FolderOpen, Search, Pencil, Link2, X } from 'lucide-react';
 import { useTasksStore, isDueToday, isOverdue, type Task, type TaskPriority } from './tasksStore';
 import { loadTaskBitableTarget, saveTaskBitableTarget, clearTaskBitableTarget, locateTaskInBitable, loadSyncStatus, type TaskBitableTarget } from './taskBitableTarget';
 import { useWindowStore } from '../../stores/windowStore';
@@ -826,8 +826,8 @@ const toggleDocItem = (line: number, text: string) => {
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderBottom: '1px solid var(--editor-border)' }}>
               <span style={{ fontWeight: 600, fontSize: 14 }}>{editingTaskId ? '编辑任务' : '新增任务'}</span>
-              <button type="button" className="nb-btn nb-btn-soft" onClick={() => setAddModalOpen(false)} style={{ fontSize: 12 }}>
-                取消
+              <button type="button" className="nb-btn nb-btn-soft" onClick={() => setAddModalOpen(false)} aria-label="关闭" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 28, height: 28, padding: 0 }}>
+                <X size={14} />
               </button>
             </div>
             <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>

@@ -2534,7 +2534,7 @@ input[type="checkbox"]:not(.nb-raw-checkbox):focus-visible {
   right: 0;
   top: 0;
   bottom: 0;
-  background: var(--cm-selection-bg);
+  background: var(--editor-selection);
   border: 1px solid color-mix(in srgb, var(--editor-accent) 45%, transparent);
   pointer-events: none;
 }
@@ -3545,11 +3545,21 @@ input[type="checkbox"]:not(.nb-raw-checkbox):focus-visible {
 .ProseMirror .github-alert-warning { border-left-color: var(--alert-warning-border); background: var(--alert-warning-bg); }
 .ProseMirror .github-alert-caution { border-left-color: var(--alert-caution-border); background: var(--alert-caution-bg); }
 
-/* Markdown 可视化（及其他 ProseMirror 编辑器）文本选区：与 CodeMirror（TXT/代码/源码模式）
-   共用 --cm-selection-bg 主题 token，替代浏览器默认的系统深蓝选区，保证各编辑器选中效果一致。
+/* Markdown 可视化（及其他 ProseMirror 编辑器）正文文本选区：跟随主题 --editor-selection，
+   替代浏览器默认的系统深蓝选区。代码高亮方案只控制代码块/行内代码的选区（见下方 pre/code 规则），
+   不污染正文选区，避免高亮包的深色 --cm-selection-bg 把正文选中染黑。
    排除 ProseMirror-hideselection：节点选择 / 表格单元格选择时 ProseMirror 需要隐藏原生选区 */
 .ProseMirror:not(.ProseMirror-hideselection) ::selection,
 .ProseMirror:not(.ProseMirror-hideselection)::selection {
+  background-color: var(--editor-selection);
+}
+
+/* 代码块 / 行内代码的选区跟随代码高亮方案（--cm-selection-bg），与正文选区解耦；
+   选择器更特异（多一层元素），确保覆盖上方正文选区规则 */
+.ProseMirror:not(.ProseMirror-hideselection) pre ::selection,
+.ProseMirror:not(.ProseMirror-hideselection) pre::selection,
+.ProseMirror:not(.ProseMirror-hideselection) code ::selection,
+.ProseMirror:not(.ProseMirror-hideselection) code::selection {
   background-color: var(--cm-selection-bg);
 }
 
@@ -3565,7 +3575,7 @@ input[type="checkbox"]:not(.nb-raw-checkbox):focus-visible {
   inset: -2px -6px;
   z-index: 1;
   border-radius: 8px;
-  background: var(--cm-selection-bg);
+  background: var(--editor-selection);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--editor-accent) 45%, transparent);
   pointer-events: none;
   animation: nb-sel-block-in 140ms ease-out;
@@ -3599,7 +3609,7 @@ input[type="checkbox"]:not(.nb-raw-checkbox):focus-visible {
 .ProseMirror.ProseMirror-hideselection input {
   user-select: text;
   -webkit-user-select: text;
-  caret-color: var(--cm-cursor, var(--editor-text, currentColor));
+  caret-color: var(--editor-text, currentColor);
 }
 .ProseMirror textarea::selection,
 .ProseMirror input::selection,
@@ -3609,7 +3619,7 @@ input[type="checkbox"]:not(.nb-raw-checkbox):focus-visible {
 .ProseMirror:not(.ProseMirror-hideselection) .nb-sel-block input::selection,
 .ProseMirror.ProseMirror-hideselection .nb-sel-block textarea::selection,
 .ProseMirror.ProseMirror-hideselection .nb-sel-block input::selection {
-  background-color: var(--cm-selection-bg);
+  background-color: var(--editor-selection);
   color: inherit;
 }
 .ProseMirror textarea::-moz-selection,
@@ -3620,7 +3630,7 @@ input[type="checkbox"]:not(.nb-raw-checkbox):focus-visible {
 .ProseMirror:not(.ProseMirror-hideselection) .nb-sel-block input::-moz-selection,
 .ProseMirror.ProseMirror-hideselection .nb-sel-block textarea::-moz-selection,
 .ProseMirror.ProseMirror-hideselection .nb-sel-block input::-moz-selection {
-  background-color: var(--cm-selection-bg);
+  background-color: var(--editor-selection);
   color: inherit;
 }
 
@@ -3726,7 +3736,7 @@ input[type="checkbox"]:not(.nb-raw-checkbox):focus-visible {
 /* 部分选中的段落中，被完整选入的行内公式 / 脚注引用 / 行内 HTML 图片：没有文字可高亮，单独上色 */
 .ProseMirror .nb-sel-inline {
   border-radius: var(--radius-sm, 4px);
-  background-color: var(--cm-selection-bg);
+  background-color: var(--editor-selection);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--editor-accent) 45%, transparent);
 }
 @keyframes nb-sel-block-in {
