@@ -15,10 +15,11 @@ import { useWindowStore } from '../../stores/windowStore';
 import { newBitable } from '../welcome/welcomeActions';
 import type { Task, TaskPriority } from './tasksStore';
 import { useTasksStore } from './tasksStore';
-import { loadTaskBitableTarget, clearTaskBitableTarget, saveTaskBitableTarget } from './taskBitableTarget';
+import { loadTaskBitableTarget, clearTaskBitableTarget, saveTaskBitableTarget, saveSyncStatus } from './taskBitableTarget';
 import { pathKey } from '../explorer/pathUtils';
 import { pathExists } from '../../core/ipc/commands';
 import { showToast } from '../../stores/toastStore';
+import { openDocument } from '../editor-code/orchestration/openDocument';
 
 const ROW_PREFIX = 'task-';
 
@@ -228,8 +229,35 @@ export interface SyncResult {
   conflicts: number;
 }
 
-/** 找到目标表格：优先当前活动标签，其次任意已打开的多维表格；没有则新建 */
-function resolveTargetKey(): { key: string; created: boolean } | null {
+/** 找到目标表格：优先用户指定的目标（自动打开），其次当前活动标签，再次任意已打开的多维表格；没有则新建 */
+async function resolveTargetKey(): Promise<{ key: string; created: boolean } | null> {
+  // 优先用户指定的联动目标
+  const remembered = loadTaskBitableTarget();
+  if (remembered?.path) {
+    try {
+      const exists = await pathExists(remembered.path);
+      if (exists.exists) {
+        const windowState = useWindowStore.getState();
+        const openTab =
+          windowState.tabs.find((t) => t.key === remembered.key) ??
+          windowState.tabs.find((t) => t.path && pathKey(t.path) === pathKey(remembered.path));
+        if (openTab) return { key: openTab.key, created: false };
+        // 目标未打开：自动打开
+        const opened = await openDocument(remembered.path);
+        if (opened !== 'failed') {
+          const tab = useWindowStore.getState().tabs.find((t) => t.path && pathKey(t.path) === pathKey(remembered.path));
+          if (tab) return { key: tab.key, created: false };
+        }
+      } else {
+        // 文件已删除：清除死引用，回退自动选择
+        clearTaskBitableTarget();
+        showToast('原任务表格已删除，将使用其他表格', 'info');
+      }
+    } catch {
+      // 校验/打开失败，继续自动选择
+    }
+  }
+
   const windowState = useWindowStore.getState();
   const active = windowState.activeKey ? windowState.getTab(windowState.activeKey) : null;
   if (active?.kind === 'bitable') return { key: active.key, created: false };
@@ -246,7 +274,7 @@ function resolveTargetKey(): { key: string; created: boolean } | null {
 
 /** 同步任务到多维表格；失败抛错由调用方提示 */
 export async function syncTasksToBitable(tasks: Task[]): Promise<SyncResult> {
-  // 目标有效性校验：记住的联动目标若文件已删除，清除死引用，避免后续定位/回读失效
+  // 目标有效性预检：记住的联动目标若文件已删除，清除死引用
   const remembered = loadTaskBitableTarget();
   if (remembered?.path) {
     try {
@@ -260,17 +288,21 @@ export async function syncTasksToBitable(tasks: Task[]): Promise<SyncResult> {
     }
   }
 
-  const target = resolveTargetKey();
+  const target = await resolveTargetKey();
   if (!target) throw new Error('无法定位或新建多维表格');
 
 const docStore = useDocumentStore.getState();
   const existingDoc = docStore.getDocument(target.key);
-  // 会话恢复中的表格可能尚未加载完成：此时写空表会覆盖原内容，先挡住
-  if (!existingDoc || existingDoc.content == null) {
+  if (!existingDoc) throw new Error('目标表格尚未加载完成，请稍后重试');
+  // 会话恢复中的已保存表格可能尚未加载完成（tab 有 path 但 content 为空）：此时写空表会覆盖原内容，先挡住；
+  // 新建的未保存表格（content 为空、无 path）则直接创建默认表格。
+  const targetTab = useWindowStore.getState().getTab(target.key);
+  const isSaved = Boolean(targetTab?.path);
+  const content = existingDoc.content;
+  if (content == null && isSaved) {
     throw new Error('目标表格尚未加载完成，请稍后重试');
   }
-  const content = existingDoc.content;
-  const doc = content.trim() ? parseBitableDocument(content) : createDefaultBitableDocument('任务清单');
+  const doc = content?.trim() ? parseBitableDocument(content) : createDefaultBitableDocument('任务清单');
 
   const merged = mergeTasksIntoBitable(doc, tasks);
   docStore.setContent(target.key, serializeBitableDocument(merged.doc));
@@ -285,6 +317,8 @@ useWindowStore.getState().setTabDirty(target.key, true);
     displayName: tab?.displayName ?? '多维表格',
     title: merged.doc.title || '多维表格',
   });
+  // 记录同步状态，供面板显示「上次同步 / 待同步」
+  saveSyncStatus({ lastSyncedAt: Date.now(), lastSyncedCount: tasks.length });
 
   return {
     key: target.key,

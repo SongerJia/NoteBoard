@@ -3,9 +3,9 @@
 // 体验升级（S23）：逾期/今天优先排序、优先级标记、已完成折叠、点击「文档」图标跳回原文。
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckSquare, Trash2, ListChecks, Plus, Check, ChevronDown, ChevronRight, CalendarDays, LayoutGrid, Table2 } from 'lucide-react';
+import { CheckSquare, Trash2, ListChecks, Plus, Check, ChevronDown, ChevronRight, CalendarDays, LayoutGrid, Table2, FolderOpen } from 'lucide-react';
 import { useTasksStore, isDueToday, isOverdue, type Task, type TaskPriority } from './tasksStore';
-import { loadTaskBitableTarget, locateTaskInBitable, type TaskBitableTarget } from './taskBitableTarget';
+import { loadTaskBitableTarget, saveTaskBitableTarget, clearTaskBitableTarget, locateTaskInBitable, loadSyncStatus, type TaskBitableTarget } from './taskBitableTarget';
 import { useWindowStore } from '../../stores/windowStore';
 import { useDocumentStore } from '../../stores/documentStore';
 import { useLayoutStore } from '../../stores/layoutStore';
@@ -15,6 +15,8 @@ import { extractDocTasks } from './docTasks';
 import { revealDocTask } from './revealDocTask';
 import { toggleDocTask } from './toggleDocTask';
 import { showToast } from '../../stores/toastStore';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
+import { pathExists } from '../../core/ipc/commands';
 
 const PRIORITY_LABEL: Record<TaskPriority, string> = { low: '低', normal: '中', high: '高' };
 const PRIORITY_COLOR: Record<TaskPriority, string> = {
@@ -65,10 +67,82 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
   const [showDone, setShowDone] = useState(false);
   // 联动表格目标：同步成功后记住，用于任务行「在表格中查看」
   const [tableTarget, setTableTarget] = useState<TaskBitableTarget | null>(() => loadTaskBitableTarget());
+  // 选择目标表格的弹窗开关
+  const [selectTargetOpen, setSelectTargetOpen] = useState(false);
+  // 同步状态：上次同步时间与同步时任务数
+  const [syncStatus, setSyncStatus] = useState<{ lastSyncedAt: number; lastSyncedCount: number } | null>(() => loadSyncStatus());
   useEffect(() => {
     if (!isOpen) return;
     setTableTarget(loadTaskBitableTarget());
+    setSyncStatus(loadSyncStatus());
   }, [isOpen]);
+
+  // 已打开的多维表格列表（用于目标选择器）
+  const openedBitables = useMemo(() => {
+    return useWindowStore.getState().tabs.filter((tab) => tab.kind === 'bitable' && !tab.toolKind);
+  }, [tableTarget, isOpen]);
+
+  // 从文件选择 .bitable 文件
+  const pickBitableFile = async () => {
+    try {
+      const selected = await openDialog({
+        multiple: false,
+        title: '选择任务表格',
+        filters: [{ name: 'NoteBoard 多维表格', extensions: ['bitable'] }],
+      });
+      if (!selected || Array.isArray(selected)) return;
+      const path = selected as string;
+      // 校验文件存在
+      try {
+        const exists = await pathExists(path);
+        if (!exists.exists) {
+          showToast('文件不存在，请重新选择', 'error');
+          return;
+        }
+      } catch {
+        // 校验失败仍尝试打开
+      }
+      const { openDocument } = await import('../editor-code/orchestration/openDocument');
+      const opened = await openDocument(path);
+      if (opened === 'failed') {
+        showToast('打开表格失败', 'error');
+        return;
+      }
+      const tab = useWindowStore.getState().tabs.find((t) => t.path && t.path === path);
+      if (!tab) return;
+      saveTaskBitableTarget({
+        key: tab.key,
+        path: tab.path,
+        displayName: tab.displayName,
+        title: '多维表格',
+      });
+      setTableTarget(loadTaskBitableTarget());
+      showToast(`已指定同步目标：${tab.displayName}`, 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '选择表格失败', 'error');
+    }
+  };
+
+  // 从已打开的表格中选择
+  const pickOpenedBitable = (tab: { key: string; path: string | null; displayName: string }) => {
+    saveTaskBitableTarget({
+      key: tab.key,
+      path: tab.path ?? null,
+      displayName: tab.displayName,
+      title: '多维表格',
+    });
+    setTableTarget(loadTaskBitableTarget());
+    setSelectTargetOpen(false);
+    showToast(`已指定同步目标：${tab.displayName}`, 'success');
+  };
+
+  // 清除指定目标（回退自动选择）
+  const clearTarget = () => {
+    clearTaskBitableTarget();
+    setTableTarget(null);
+    setSelectTargetOpen(false);
+    showToast('已清除指定目标，将自动选择表格', 'info');
+  };
 
   // 表格 → 任务：打开面板时按时间戳回读（仅当目标表格已打开时生效）
   useEffect(() => {
@@ -250,7 +324,29 @@ const toggleDocItem = (line: number, text: string) => {
               {todayCount > 0 && <span> · {todayCount} 项今天到期</span>}
               {doneTasks.length > 0 && <span> · {doneTasks.length} 项已完成</span>}
             </span>
-<button
+            {syncStatus && (
+              tasks.length !== syncStatus.lastSyncedCount ? (
+                <span style={{ fontSize: 11, color: 'var(--warning-600)' }} title={`上次同步：${new Date(syncStatus.lastSyncedAt).toLocaleString('zh-CN')}`}>
+                  · 有未同步变更
+                </span>
+              ) : (
+                <span style={{ fontSize: 11, color: 'var(--editor-text-muted)' }} title={`上次同步：${new Date(syncStatus.lastSyncedAt).toLocaleString('zh-CN')}`}>
+                  · 已同步
+                </span>
+              )
+            )}
+            {!syncStatus && <span style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>· 未同步过</span>}
+            <button
+              type="button"
+              className="nb-btn nb-btn-soft"
+              onClick={() => setSelectTargetOpen(true)}
+              style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+              title={tableTarget ? `当前目标：${tableTarget.displayName}` : '选择同步目标表格'}
+            >
+              <FolderOpen size={13} />
+              选择表格
+            </button>
+            <button
               type="button"
               className="nb-btn nb-btn-soft"
               disabled={syncing}
@@ -512,6 +608,113 @@ const toggleDocItem = (line: number, text: string) => {
           )}
         </div>
       </div>
+
+      {/* 选择目标表格弹窗 */}
+      {selectTargetOpen && (
+        <div
+          role="dialog"
+          aria-label="选择同步目标"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setSelectTargetOpen(false);
+          }}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setSelectTargetOpen(false);
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 16, 18, 0.45)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9200,
+          }}
+        >
+          <div
+            style={{
+              width: 'min(420px, 92vw)',
+              maxHeight: '70vh',
+              display: 'flex',
+              flexDirection: 'column',
+              background: 'var(--editor-surface)',
+              border: '1px solid var(--editor-border)',
+              borderRadius: 'var(--radius-md)',
+              boxShadow: 'var(--shadow-lg)',
+              overflow: 'hidden',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderBottom: '1px solid var(--editor-border)' }}>
+              <span style={{ fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Table2 size={15} color="var(--accent-strong)" />
+                选择同步目标表格
+              </span>
+              <button type="button" className="nb-btn nb-btn-soft" onClick={() => setSelectTargetOpen(false)} style={{ fontSize: 12 }}>
+                关闭
+              </button>
+            </div>
+            <div style={{ flex: 1, overflowY: 'auto', padding: '10px' }}>
+              {tableTarget && (
+                <div
+                  style={{
+                    padding: '8px 10px',
+                    marginBottom: 8,
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--toolbar-hover)',
+                    fontSize: 12,
+                    color: 'var(--editor-text)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <span>当前目标：{tableTarget.displayName}</span>
+                  <button type="button" className="nb-btn nb-btn-soft" onClick={clearTarget} style={{ fontSize: 11 }}>
+                    清除
+                  </button>
+                </div>
+              )}
+              {openedBitables.length === 0 && !tableTarget && (
+                <div style={{ padding: '12px 8px', fontSize: 12, color: 'var(--editor-text-muted)' }}>
+                  没有已打开的多维表格，点击下方「从文件选择」指定一个。
+                </div>
+              )}
+              {openedBitables.map((tab) => {
+                const isCurrent = tableTarget?.key === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => pickOpenedBitable(tab)}
+                    style={{
+                      width: '100%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '8px 10px',
+                      marginBottom: 4,
+                      borderRadius: 'var(--radius-sm)',
+                      border: isCurrent ? '1px solid var(--accent-strong)' : '1px solid var(--editor-border)',
+                      background: isCurrent ? 'var(--toolbar-active)' : 'var(--editor-bg)',
+                      cursor: 'pointer',
+                      fontSize: 12,
+                      color: 'var(--editor-text)',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tab.displayName}</span>
+                    {isCurrent && <Check size={13} color="var(--accent-strong)" />}
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{ padding: '10px 16px', borderTop: '1px solid var(--editor-border)', display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="button" className="nb-btn nb-btn-primary" onClick={() => void pickBitableFile()} style={{ fontSize: 12 }}>
+                从文件选择
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

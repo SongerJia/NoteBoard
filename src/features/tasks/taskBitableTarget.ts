@@ -35,6 +35,40 @@ export function clearTaskBitableTarget(): void {
   }
 }
 
+// ── 同步状态 ──
+
+const SYNC_STATUS_KEY = 'nb.tasks.syncStatus';
+
+export interface SyncStatus {
+  /** 上次同步时间（毫秒） */
+  lastSyncedAt: number;
+  /** 上次同步时的任务数 */
+  lastSyncedCount: number;
+}
+
+export function saveSyncStatus(status: SyncStatus): void {
+  try {
+    localStorage.setItem(SYNC_STATUS_KEY, JSON.stringify(status));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadSyncStatus(): SyncStatus | null {
+  try {
+    const raw = localStorage.getItem(SYNC_STATUS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.lastSyncedAt !== 'number') return null;
+    return {
+      lastSyncedAt: parsed.lastSyncedAt,
+      lastSyncedCount: typeof parsed.lastSyncedCount === 'number' ? parsed.lastSyncedCount : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function loadTaskBitableTarget(): TaskBitableTarget | null {
   try {
     const raw = localStorage.getItem(STORE_KEY);
