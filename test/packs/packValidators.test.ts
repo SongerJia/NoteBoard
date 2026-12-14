@@ -1,10 +1,9 @@
-// 扩展包校验器单测：排版预设 / 代码高亮 / 画布风格 / 文档模板
+// 扩展包校验器单测：代码高亮 / 画布风格 / 文档模板
 
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  validateTypographyPack,
   validateHighlightPack,
   validateCanvasPack,
   validateTemplatePack,
@@ -18,22 +17,6 @@ function loadPack(category: string, name: string) {
 }
 
 describe('扩展包校验器', () => {
-  it('排版预设：合法包通过', () => {
-    const result = validateTypographyPack(loadPack('typography', 'handwriting.nbpack.json'), 'handwriting.nbpack.json');
-    expect(result.ok).toBe(true);
-    expect(result.pack?.id).toBe('handwriting');
-  });
-
-  it('排版预设：非法键与非法数值被拒', () => {
-    const pack = loadPack('typography', 'handwriting.nbpack.json');
-    pack.typography.unknownField = 'x';
-    pack.typography.contentFontSize = '巨大';
-    const result = validateTypographyPack(pack, 'bad.nbpack.json');
-    expect(result.ok).toBe(false);
-    expect(result.issues.map((i) => i.code)).toContain('key-invalid');
-    expect(result.issues.map((i) => i.code)).toContain('value-invalid');
-  });
-
   it('代码高亮：合法包通过，url() 被拒', () => {
     const ok = validateHighlightPack(loadPack('highlight', 'ink.nbpack.json'), 'ink.nbpack.json');
     expect(ok.ok).toBe(true);
@@ -42,6 +25,13 @@ describe('扩展包校验器', () => {
     const failed = validateHighlightPack(bad, 'bad.nbpack.json');
     expect(failed.ok).toBe(false);
     expect(failed.issues.some((i) => i.code === 'value-invalid')).toBe(true);
+  });
+
+  it('代码高亮：新增的 dawn / forest / plum 均合法', () => {
+    for (const name of ['dawn.nbpack.json', 'forest.nbpack.json', 'plum.nbpack.json']) {
+      const result = validateHighlightPack(loadPack('highlight', name), name);
+      expect(result.ok).toBe(true);
+    }
   });
 
   it('画布风格：未知键被拒', () => {
@@ -54,6 +44,13 @@ describe('扩展包校验器', () => {
     expect(failed.issues.some((i) => i.code === 'key-invalid')).toBe(true);
   });
 
+  it('画布风格：新增的 warm-brown / deep-space 均合法', () => {
+    for (const name of ['warm-brown.nbpack.json', 'deep-space.nbpack.json']) {
+      const result = validateCanvasPack(loadPack('canvas', name), name);
+      expect(result.ok).toBe(true);
+    }
+  });
+
   it('文档模板：合法包通过，空模板被拒', () => {
     const ok = validateTemplatePack(loadPack('template', 'daily.nbpack.json'), 'daily.nbpack.json');
     expect(ok.ok).toBe(true);
@@ -62,8 +59,8 @@ describe('扩展包校验器', () => {
   });
 
   it('通用：id 非法被拒', () => {
-    const result = validateTypographyPack(
-      { schema: 1, id: 'Bad Id', name: 'x', typography: { contentFontSize: 16 } },
+    const result = validateHighlightPack(
+      { schema: 1, id: 'Bad Id', name: 'x', colors: { '--hljs-keyword': '#ffffff' } },
       'bad-id.nbpack.json',
     );
     expect(result.ok).toBe(false);

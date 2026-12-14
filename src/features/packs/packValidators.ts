@@ -5,56 +5,6 @@ import type { PackCategory, PackIssue, PackValidation } from './packTypes';
 
 const ID_RE = /^[a-z0-9][a-z0-9-]{1,31}$/;
 
-/** 排版字段白名单（与 core/ipc/types 的 TypographySettings 对齐） */
-const TYPOGRAPHY_KEYS = new Set([
-  'contentFontFamily',
-  'contentFontFamilyZh',
-  'monoFontFamily',
-  'monoFontFamilyZh',
-  'contentFontSize',
-  'monoFontSize',
-  'contentLineHeight',
-  'contentParagraphSpacing',
-  'monoLineHeight',
-  'contentWidth',
-  'monoContentWidth',
-  'monoPaddingY',
-  'monoPaddingX',
-  'explorerFontFamily',
-  'explorerFontFamilyZh',
-  'explorerFontSize',
-  'explorerLineHeight',
-  'uiFontFamily',
-  'uiFontFamilyZh',
-  'uiFontSize',
-]);
-
-const FONT_KEYS = new Set([
-  'contentFontFamily',
-  'contentFontFamilyZh',
-  'monoFontFamily',
-  'monoFontFamilyZh',
-  'explorerFontFamily',
-  'explorerFontFamilyZh',
-  'uiFontFamily',
-  'uiFontFamilyZh',
-]);
-
-const WIDTH_KEYS = new Set(['contentWidth', 'monoContentWidth']);
-
-const NUMBER_KEYS = new Set([
-  'contentFontSize',
-  'monoFontSize',
-  'contentLineHeight',
-  'contentParagraphSpacing',
-  'monoLineHeight',
-  'monoPaddingY',
-  'monoPaddingX',
-  'explorerFontSize',
-  'explorerLineHeight',
-  'uiFontSize',
-]);
-
 /** 代码高亮方案：代码块、编辑器、diff 相关 token */
 const HIGHLIGHT_KEYS = new Set([
   '--code-inline-bg',
@@ -161,55 +111,6 @@ function validateColorMap(
   return Object.fromEntries(
     Object.entries(entries).filter(([, v]) => isSafeThemeTokenValue(v)),
   ) as Record<string, string>;
-}
-
-export function validateTypographyPack(raw: unknown, filePath: string): PackValidation {
-  const issues: PackIssue[] = [];
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { ok: false, issues: [issue('json', '内容不是 JSON 对象')] };
-  }
-  const pack = commonChecks(raw, 'typography', issues);
-  const typography = pack.typography;
-  if (!typography || typeof typography !== 'object' || Array.isArray(typography)) {
-    issues.push(issue('key-invalid', '缺少 typography 对象'));
-  } else {
-    const entries = typography as Record<string, unknown>;
-    const unknownKeys = Object.keys(entries).filter((key) => !TYPOGRAPHY_KEYS.has(key));
-    if (unknownKeys.length) {
-      issues.push(issue('key-invalid', `typography 含不支持的键：${unknownKeys.join('、')}`, unknownKeys));
-    }
-    const bad = Object.entries(entries)
-      .filter(([key, value]) => {
-        if (FONT_KEYS.has(key)) {
-          return typeof value !== 'string' || !/^[A-Za-z0-9\u4e00-\u9fa5 ,'._-]+$/.test(String(value).trim()) || String(value).trim().length > 160;
-        }
-        if (WIDTH_KEYS.has(key)) {
-          return value !== 'wide' && value !== 'standard' && value !== 'full';
-        }
-        if (NUMBER_KEYS.has(key)) {
-          const num = Number(value);
-          return !Number.isFinite(num) || num <= 0 || num > 1000;
-        }
-        return true;
-      })
-      .map(([key]) => key);
-    if (bad.length) issues.push(issue('value-invalid', `typography 值不合法：${bad.join('、')}`, bad));
-  }
-  if (issues.length) return { ok: false, issues };
-  return {
-    ok: true,
-    issues: [],
-    pack: {
-      id: String(pack._id),
-      name: String(pack._name),
-      description: typeof pack.description === 'string' ? pack.description : '',
-      author: typeof pack.author === 'string' ? pack.author : '',
-      version: typeof pack.version === 'string' ? pack.version : '1.0.0',
-      filePath,
-      category: 'typography',
-      data: (typography as Record<string, unknown>) ?? {},
-    },
-  };
 }
 
 export function validateHighlightPack(raw: unknown, filePath: string): PackValidation {

@@ -29,12 +29,22 @@ const APPLICATION_FONT_METADATA: FontFamily[] = [
   { family: PACKAGED_FONT_FAMILIES[1], isMonospace: true, hasCjk: true },
 ];
 
+// 系统级推荐字体：在 macOS 上原生可用；其他平台不可用时由浏览器回退到系统字体。
+const EXTRA_FONT_OPTIONS: FontFamily[] = [
+  { family: 'San Francisco', isMonospace: false, hasCjk: false },
+  { family: 'SF Mono', isMonospace: true, hasCjk: false },
+];
+
 /** 将系统字体与当前已注册应用字体去重合并，应用字体置顶便于快速选择。 */
 function mergeFonts(systemFonts: FontFamily[], applicationFamilies: readonly string[]): FontFamily[] {
   const map = new Map<string, FontFamily>();
   const active = new Set(applicationFamilies.map((family) => family.toLowerCase()));
   for (const font of APPLICATION_FONT_METADATA) {
     if (active.has(font.family.toLowerCase())) map.set(font.family.toLowerCase(), font);
+  }
+  for (const font of EXTRA_FONT_OPTIONS) {
+    const key = font.family.toLowerCase();
+    if (!map.has(key)) map.set(key, font);
   }
   for (const f of systemFonts) {
     const key = f.family.toLowerCase();

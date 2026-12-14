@@ -165,12 +165,10 @@ export function ThemeMenu() {
               bucket.push(opt);
               groups.set(opt.group, bucket);
             }
-            const order = ['basic', 'light-paper', 'light-screen', 'dark-quiet', 'dark-warm', 'special', 'custom'];
+            const order = ['basic', 'light-paper', 'dark-warm', 'special', 'custom'];
             const labels: Record<string, string> = {
               basic: '基础',
               'light-paper': '浅色 · 纸感',
-              'light-screen': '浅色 · 屏幕',
-              'dark-quiet': '深色 · 静谧',
               'dark-warm': '深色 · 暖夜',
               special: '特殊用途',
               custom: '自定义',

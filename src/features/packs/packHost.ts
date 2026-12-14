@@ -3,10 +3,8 @@
 
 import { invoke } from '@tauri-apps/api/core';
 import * as ipc from '../../core/ipc/commands';
-import { resolveContentWidth } from '../../core/theme/applyTheme';
 import {
   validateHighlightPack,
-  validateTypographyPack,
   validateCanvasPack,
   validateTemplatePack,
 } from './packValidators';
@@ -51,13 +49,6 @@ function toMeta(pack: LoadedPack) {
 }
 
 export const PACK_SPECS: Record<PackCategory, PackCategorySpec> = {
-  typography: {
-    category: 'typography',
-    label: '排版预设',
-    description: '控制正文/代码/界面的字体、字号、行高与行宽',
-    suffix: '.nbpack.json',
-    validate: validateTypographyPack,
-  },
   highlight: {
     category: 'highlight',
     label: '代码高亮方案',
@@ -264,59 +255,6 @@ export function getTemplatePacks(): Array<LoadedPack & { template: string }> {
   return getPacks('template').map((pack) => ({ ...pack, template: String(pack.data?.template ?? '') }));
 }
 
-/** 应用当前激活的排版预设（内联变量，覆盖排版设置） */
-export function applyTypographyPack(): void {
-  if (typeof document === 'undefined') return;
-  const active = getActivePackId('typography');
-  if (!active) return;
-  const pack = getPacks('typography').find((item) => item.id === active);
-  const data = (pack as unknown as { data?: Record<string, unknown> })?.data;
-  if (!data) return;
-
-  const root = document.documentElement;
-  const fontMap: Record<string, string> = {
-    contentFontFamily: '--content-font-family',
-    contentFontFamilyZh: '--content-font-family-zh',
-    monoFontFamily: '--mono-font-family',
-    monoFontFamilyZh: '--mono-font-family-zh',
-    explorerFontFamily: '--explorer-font-family',
-    explorerFontFamilyZh: '--explorer-font-family-zh',
-    uiFontFamily: '--ui-font-family',
-    uiFontFamilyZh: '--ui-font-family-zh',
-  };
-  const numberMap: Record<string, [string, boolean]> = {
-    contentFontSize: ['--content-font-size', true],
-    monoFontSize: ['--mono-font-size', true],
-    contentLineHeight: ['--content-line-height', false],
-    monoLineHeight: ['--mono-line-height', false],
-    contentParagraphSpacing: ['--content-paragraph-spacing', true],
-    monoPaddingY: ['--mono-padding-y', true],
-    monoPaddingX: ['--mono-padding-x', true],
-    explorerFontSize: ['--explorer-font-size', true],
-    explorerLineHeight: ['--explorer-item-height', true],
-    uiFontSize: ['--ui-font-size', true],
-  };
-  const widthMap: Record<string, string> = {
-    contentWidth: '--content-max-width',
-    monoContentWidth: '--mono-max-width',
-  };
-
-  for (const [key, varName] of Object.entries(fontMap)) {
-    if (typeof data[key] === 'string' && data[key]) root.style.setProperty(varName, String(data[key]));
-  }
-  for (const [key, [varName, asPx]] of Object.entries(numberMap)) {
-    if (typeof data[key] === 'number') {
-      root.style.setProperty(varName, asPx ? `${data[key]}px` : String(data[key]));
-    }
-  }
-  for (const [key, varName] of Object.entries(widthMap)) {
-    const value = data[key];
-    if (typeof value === 'string' && ['wide', 'standard', 'full'].includes(value)) {
-      root.style.setProperty(varName, resolveContentWidth(value));
-    }
-  }
-}
-
 /** 重新扫描某类别：目录 → 文件 → 校验 → 注册 → 应用 → 缓存 */
 export async function refreshPacks(category: PackCategory): Promise<PackScanResult> {
   const spec = PACK_SPECS[category];
@@ -418,16 +356,13 @@ export async function pickPackFiles(): Promise<string[]> {
   return Array.isArray(selected) ? selected : [selected];
 }
 
-/** 切换激活包：重应用 CSS / 排版 */
+/** 切换激活包：重应用 CSS */
 export function setActivePack(category: PackCategory, id: string | null): void {
   setActivePackId(category, id);
   const spec = PACK_SPECS[category];
   if (spec.buildCss) {
     const pack = getPacks(category).find((item) => item.id === id);
     applyPackCss(category, pack ? (spec.buildCss?.(pack as never) ?? '') : '');
-  }
-  if (category === 'typography') {
-    applyTypographyPack();
   }
   notify(category);
 }

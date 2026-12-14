@@ -21,43 +21,31 @@ const BUNDLED_PACK_DIRECTORIES: &[(&str, &[(&str, &str)])] = &[
     (
         "theme",
         &[
-            ("zhu-qing.nbtheme.json", include_str!("../../examples/theme-packs/zhu-qing.nbtheme.json")),
             ("xuan.nbtheme.json", include_str!("../../examples/theme-packs/xuan.nbtheme.json")),
-            ("mo-yu.nbtheme.json", include_str!("../../examples/theme-packs/mo-yu.nbtheme.json")),
             ("celadon.nbtheme.json", include_str!("../../examples/theme-packs/celadon.nbtheme.json")),
-            ("graphite.nbtheme.json", include_str!("../../examples/theme-packs/graphite.nbtheme.json")),
             ("terra.nbtheme.json", include_str!("../../examples/theme-packs/terra.nbtheme.json")),
-            ("indigo.nbtheme.json", include_str!("../../examples/theme-packs/indigo.nbtheme.json")),
             ("morandi.nbtheme.json", include_str!("../../examples/theme-packs/morandi.nbtheme.json")),
-            ("editorial.nbtheme.json", include_str!("../../examples/theme-packs/editorial.nbtheme.json")),
             ("bamboo-shadow.nbtheme.json", include_str!("../../examples/theme-packs/bamboo-shadow.nbtheme.json")),
-            ("dai-blue.nbtheme.json", include_str!("../../examples/theme-packs/dai-blue.nbtheme.json")),
-            ("ink-wash.nbtheme.json", include_str!("../../examples/theme-packs/ink-wash.nbtheme.json")),
-            ("moon-white.nbtheme.json", include_str!("../../examples/theme-packs/moon-white.nbtheme.json")),
-            ("pine-smoke.nbtheme.json", include_str!("../../examples/theme-packs/pine-smoke.nbtheme.json")),
             ("warm-night.nbtheme.json", include_str!("../../examples/theme-packs/warm-night.nbtheme.json")),
             ("high-contrast.nbtheme.json", include_str!("../../examples/theme-packs/high-contrast.nbtheme.json")),
             ("terminal.nbtheme.json", include_str!("../../examples/theme-packs/terminal.nbtheme.json")),
-            ("azure.nbtheme.json", include_str!("../../examples/theme-packs/azure.nbtheme.json")),
-        ],
-    ),
-    (
-        "typography",
-        &[
-            ("handwriting.nbpack.json", include_str!("../../examples/typography-packs/handwriting.nbpack.json")),
-            ("tight-code.nbpack.json", include_str!("../../examples/typography-packs/tight-code.nbpack.json")),
         ],
     ),
     (
         "highlight",
         &[
             ("ink.nbpack.json", include_str!("../../examples/highlight-packs/ink.nbpack.json")),
+            ("dawn.nbpack.json", include_str!("../../examples/highlight-packs/dawn.nbpack.json")),
+            ("forest.nbpack.json", include_str!("../../examples/highlight-packs/forest.nbpack.json")),
+            ("plum.nbpack.json", include_str!("../../examples/highlight-packs/plum.nbpack.json")),
         ],
     ),
     (
         "canvas",
         &[
             ("ink-board.nbpack.json", include_str!("../../examples/canvas-packs/ink-board.nbpack.json")),
+            ("warm-brown.nbpack.json", include_str!("../../examples/canvas-packs/warm-brown.nbpack.json")),
+            ("deep-space.nbpack.json", include_str!("../../examples/canvas-packs/deep-space.nbpack.json")),
         ],
     ),
     (

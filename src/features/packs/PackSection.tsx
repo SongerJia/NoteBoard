@@ -1,4 +1,4 @@
-// 设置页「扩展包」区块：排版预设 / 代码高亮 / 画布风格 / 文档模板
+// 设置页「扩展包」区块：代码高亮 / 画布风格 / 文档模板
 // 每个类别：导入、重扫、激活、删除；需要 CSS 的类别支持激活切换
 
 import { useEffect, useState } from 'react';
@@ -148,7 +148,7 @@ export function PackSection() {
         <Package size={15} color="var(--accent-strong)" />
         <span>扩展包</span>
         <span style={{ fontWeight: 400, fontSize: 12, color: 'var(--editor-text-muted)' }}>
-          放置 *.nbpack.json 到应用数据目录即可扩展排版、高亮、画布与模板
+          放置 *.nbpack.json 到应用数据目录即可扩展高亮、画布与模板
         </span>
       </div>
 

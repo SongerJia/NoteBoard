@@ -7,8 +7,6 @@ import type { ThemeMeta } from '../../core/theme/themes';
 export type ThemeGroupId =
   | 'basic'
   | 'light-paper'
-  | 'light-screen'
-  | 'dark-quiet'
   | 'dark-warm'
   | 'special'
   | 'custom';
@@ -16,8 +14,6 @@ export type ThemeGroupId =
 export const THEME_GROUP_ORDER: ThemeGroupId[] = [
   'basic',
   'light-paper',
-  'light-screen',
-  'dark-quiet',
   'dark-warm',
   'special',
   'custom',
@@ -26,8 +22,6 @@ export const THEME_GROUP_ORDER: ThemeGroupId[] = [
 export const THEME_GROUP_LABEL: Record<ThemeGroupId, string> = {
   basic: '基础',
   'light-paper': '浅色 · 纸感',
-  'light-screen': '浅色 · 屏幕',
-  'dark-quiet': '深色 · 静谧',
   'dark-warm': '深色 · 暖夜',
   special: '特殊用途',
   custom: '自定义',
@@ -40,16 +34,6 @@ const PACK_GROUP: Record<string, ThemeGroupId> = {
   terra: 'light-paper',
   morandi: 'light-paper',
   'bamboo-shadow': 'light-paper',
-  editorial: 'light-screen',
-  'zhu-qing': 'light-screen',
-  'moon-white': 'light-screen',
-  azure: 'light-screen',
-  graphite: 'dark-quiet',
-  indigo: 'dark-quiet',
-  'mo-yu': 'dark-quiet',
-  'dai-blue': 'dark-quiet',
-  'pine-smoke': 'dark-quiet',
-  'ink-wash': 'dark-quiet',
   'warm-night': 'dark-warm',
   'high-contrast': 'special',
   terminal: 'special',

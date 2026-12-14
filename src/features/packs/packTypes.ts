@@ -1,6 +1,6 @@
 // 声明式扩展包的通用类型（与主题包同构，但按类别区分）
 
-export type PackCategory = 'typography' | 'highlight' | 'canvas' | 'template';
+export type PackCategory = 'highlight' | 'canvas' | 'template';
 
 export interface PackMeta {
   id: string;
