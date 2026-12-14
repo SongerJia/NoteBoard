@@ -130,3 +130,21 @@ describe('开始日期', () => {
     expect(useTasksStore.getState().tasks[0].startDate).toBeUndefined();
   });
 });
+
+describe('已完成按时间清理', () => {
+  it('清理 N 天前完成的任务，保留近期完成与未完成', () => {
+    const now = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+    useTasksStore.setState({
+      tasks: [
+        { id: 'old', title: '旧完成', done: true, createdAt: now - 40 * day, priority: 'normal', updatedAt: now - 40 * day },
+        { id: 'recent', title: '新完成', done: true, createdAt: now - 1 * day, priority: 'normal', updatedAt: now - 1 * day },
+        { id: 'open', title: '未完成', done: false, createdAt: now - 60 * day, priority: 'normal', updatedAt: now - 60 * day },
+      ],
+    });
+    const removed = useTasksStore.getState().clearDoneBefore(30);
+    expect(removed).toBe(1);
+    const ids = useTasksStore.getState().tasks.map((t) => t.id).sort();
+    expect(ids).toEqual(['open', 'recent']);
+  });
+});

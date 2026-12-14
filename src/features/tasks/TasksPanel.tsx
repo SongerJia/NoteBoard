@@ -1,8 +1,8 @@
 // 任务中心弹窗：待办列表（按优先级倒序、今日高亮）+ 勾选/删除 + 正文待办 + 同步到表格；
 // 新增任务改为「新增任务」按钮 → 弹出独立新增表单（标题/优先级/开始日期/结束日期/关联文档）。
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckSquare, Plus, Check, Trash2, CalendarDays, ListChecks, ChevronDown, ChevronRight, LayoutGrid, Table2, FolderOpen } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { CheckSquare, Plus, Check, Trash2, CalendarDays, ListChecks, ChevronDown, ChevronRight, LayoutGrid, Table2, FolderOpen, Search, Pencil, Link2 } from 'lucide-react';
 import { useTasksStore, isDueToday, isOverdue, type Task, type TaskPriority } from './tasksStore';
 import { loadTaskBitableTarget, saveTaskBitableTarget, clearTaskBitableTarget, locateTaskInBitable, loadSyncStatus, type TaskBitableTarget } from './taskBitableTarget';
 import { useWindowStore } from '../../stores/windowStore';
@@ -22,9 +22,11 @@ import { pathExists } from '../../core/ipc/commands';
 export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const tasks = useTasksStore((s) => s.tasks);
   const addTask = useTasksStore((s) => s.addTask);
+  const updateTask = useTasksStore((s) => s.updateTask);
   const toggleTask = useTasksStore((s) => s.toggleTask);
   const removeTask = useTasksStore((s) => s.removeTask);
   const clearDone = useTasksStore((s) => s.clearDone);
+  const clearDoneBefore = useTasksStore((s) => s.clearDoneBefore);
 
   const activeDoc = useWindowStore((s) => s.tabs.find((tab) => tab.key === s.activeKey));
   const activePath = activeDoc?.path ?? undefined;
@@ -38,12 +40,18 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
   const readOnly = docReadonly || readingMode || sharedReadonly;
 
   const [syncing, setSyncing] = useState(false);
-  // 独立新增弹窗：标题/优先级/开始日期/结束日期/关联文档
+  // 列表排序：优先级 / 结束日期 / 开始日期
+  const [sortMode, setSortMode] = useState<'priority' | 'dueDate' | 'startDate'>('priority');
+  // 搜索
+  const [searchText, setSearchText] = useState('');
+  // 任务表单弹窗（新增/编辑共用）：标题/优先级/开始日期/结束日期/关联文档
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [addTitle, setAddTitle] = useState('');
   const [addPriority, setAddPriority] = useState<TaskPriority>('normal');
   const [addStartDate, setAddStartDate] = useState('');
   const [addDueDate, setAddDueDate] = useState('');
+  const [addDocPath, setAddDocPath] = useState<string | undefined>(undefined);
   // 已完成折叠
   const [showDone, setShowDone] = useState(false);
   // 联动表格目标：同步成功后记住，用于任务行「在表格中查看」
@@ -62,6 +70,48 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
   const openedBitables = useMemo(() => {
     return useWindowStore.getState().tabs.filter((tab) => tab.kind === 'bitable' && !tab.toolKind);
   }, [tableTarget, isOpen]);
+
+  // 已打开的 Markdown 文档（用于关联任意文档时的下拉）
+  const openedDocs = useMemo(() => {
+    return useWindowStore.getState().tabs.filter((tab) => tab.kind === 'markdown' && tab.path);
+  }, [isOpen, tableTarget]);
+
+  // 打开新增表单
+  const openAddForm = () => {
+    setEditingTaskId(null);
+    setAddTitle('');
+    setAddPriority('normal');
+    setAddStartDate('');
+    setAddDueDate('');
+    setAddDocPath(activePath);
+    setAddModalOpen(true);
+  };
+
+  // 打开编辑表单
+  const openEditForm = (task: Task) => {
+    setEditingTaskId(task.id);
+    setAddTitle(task.title);
+    setAddPriority(task.priority);
+    setAddStartDate(task.startDate ?? '');
+    setAddDueDate(task.dueDate ?? '');
+    setAddDocPath(task.docPath);
+    setAddModalOpen(true);
+  };
+
+  // 从文件选择关联文档
+  const pickDocFile = async () => {
+    try {
+      const selected = await openDialog({
+        multiple: false,
+        title: '选择关联文档',
+        filters: [{ name: '文档', extensions: ['md', 'markdown', 'txt'] }, { name: '所有文件', extensions: ['*'] }],
+      });
+      if (!selected || Array.isArray(selected)) return;
+      setAddDocPath(selected as string);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '选择文档失败', 'error');
+    }
+  };
 
   // 从文件选择 .bitable 文件
   const pickBitableFile = async () => {
@@ -178,25 +228,39 @@ const toggleDocItem = (line: number, text: string) => {
   };
 
   const { openTasks, doneTasks, overdueCount, todayCount } = useMemo(() => {
-    const open = tasks.filter((t) => !t.done);
-    const done = tasks.filter((t) => t.done);
-    // 优先级倒序（高→中→低），同级按结束日期升序（早的在前、无日期最后），再按创建时间新→旧
+    const openAll = tasks.filter((t) => !t.done);
+    const doneAll = tasks.filter((t) => t.done);
+    const q = searchText.trim().toLowerCase();
+    const match = (t: Task) => !q || t.title.toLowerCase().includes(q);
+    const open = openAll.filter(match);
+    const done = doneAll.filter(match);
+    const prio = (t: Task) => (t.priority === 'high' ? 0 : t.priority === 'normal' ? 1 : 2);
     open.sort((a, b) => {
-      const pa = a.priority === 'high' ? 0 : a.priority === 'normal' ? 1 : 2;
-      const pb = b.priority === 'high' ? 0 : b.priority === 'normal' ? 1 : 2;
-      if (pa !== pb) return pa - pb;
-      const da = a.dueDate ?? '9999-99-99';
-      const db = b.dueDate ?? '9999-99-99';
-      if (da !== db) return da < db ? -1 : 1;
+      if (sortMode === 'priority') {
+        const pa = prio(a);
+        const pb = prio(b);
+        if (pa !== pb) return pa - pb;
+        const dda = a.dueDate ?? '9999-99-99';
+        const ddb = b.dueDate ?? '9999-99-99';
+        if (dda !== ddb) return dda < ddb ? -1 : 1;
+      } else {
+        const keyOf = (t: Task) => (sortMode === 'startDate' ? (t.startDate ?? '9999-99-99') : (t.dueDate ?? '9999-99-99'));
+        const da = keyOf(a);
+        const db = keyOf(b);
+        if (da !== db) return da < db ? -1 : 1;
+        const pa = prio(a);
+        const pb = prio(b);
+        if (pa !== pb) return pa - pb;
+      }
       return b.createdAt - a.createdAt;
     });
     return {
       openTasks: open,
       doneTasks: done.sort((a, b) => b.createdAt - a.createdAt),
-      overdueCount: open.filter((t) => isOverdue(t, now)).length,
-      todayCount: open.filter((t) => isDueToday(t, now)).length,
+      overdueCount: openAll.filter((t) => isOverdue(t, now)).length,
+      todayCount: openAll.filter((t) => isDueToday(t, now)).length,
     };
-  }, [tasks, now]);
+  }, [tasks, now, sortMode, searchText]);
 
   // 命令面板等入口打开弹窗时焦点可能不在弹窗内，补全局 Esc 关闭
   useEffect(() => {
@@ -246,20 +310,27 @@ const toggleDocItem = (line: number, text: string) => {
 
   if (!isOpen) return null;
 
-  const submitAdd = () => {
+  const submitForm = () => {
     const title = addTitle.trim();
     if (!title) return;
-    addTask(title, activePath, {
-      priority: addPriority,
-      startDate: addStartDate || undefined,
-      dueDate: addDueDate || undefined,
-    });
-    setAddTitle('');
-    setAddStartDate('');
-    setAddDueDate('');
-    setAddPriority('normal');
+    if (editingTaskId) {
+      updateTask(editingTaskId, {
+        title,
+        priority: addPriority,
+        startDate: addStartDate || undefined,
+        dueDate: addDueDate || undefined,
+        docPath: addDocPath,
+      });
+      showToast('已更新任务', 'success');
+    } else {
+      addTask(title, addDocPath, {
+        priority: addPriority,
+        startDate: addStartDate || undefined,
+        dueDate: addDueDate || undefined,
+      });
+      showToast('已添加任务，同步到表格可查看', 'success');
+    }
     setAddModalOpen(false);
-    showToast('已添加任务，同步到表格可查看', 'success');
   };
 
   return (
@@ -346,16 +417,37 @@ const toggleDocItem = (line: number, text: string) => {
         </div>
 
         <div style={{ padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 10, overflowY: 'auto' }}>
-          {/* 新增任务：按钮 → 独立新增弹窗 */}
-          <button
-            type="button"
-            className="nb-btn nb-btn-secondary"
-            onClick={() => setAddModalOpen(true)}
-            style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}
-          >
-            <Plus size={13} />
-            新增任务
-          </button>
+          {/* 工具栏：新增 + 搜索 + 排序 */}
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="nb-btn nb-btn-secondary"
+              onClick={openAddForm}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}
+            >
+              <Plus size={13} />
+              新增任务
+            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, flex: '1 1 140px', minWidth: 120, border: '1px solid var(--editor-border)', borderRadius: 4, padding: '3px 8px', background: 'var(--editor-bg)' }}>
+              <Search size={12} color="var(--editor-text-muted)" />
+              <input
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                placeholder="搜索任务"
+                style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', fontSize: 12, color: 'var(--editor-text)' }}
+              />
+            </div>
+            <select
+              aria-label="排序"
+              value={sortMode}
+              onChange={(e) => setSortMode(e.target.value as 'priority' | 'dueDate' | 'startDate')}
+              style={{ border: '1px solid var(--editor-border)', borderRadius: 4, padding: '4px 6px', fontSize: 12, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
+            >
+              <option value="priority">按优先级</option>
+              <option value="dueDate">按结束日期</option>
+              <option value="startDate">按开始日期</option>
+            </select>
+          </div>
 
           {/* 正文里的待办（`- [ ]`）：勾选写回正文，点击文本定位 */}
           {docOpenTasks.length > 0 && (
@@ -430,7 +522,7 @@ const toggleDocItem = (line: number, text: string) => {
                 <div style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>没有待办任务，全部已完成。</div>
               ) : (
                 <div style={{ marginTop: 4, fontSize: 12, fontWeight: 600, color: 'var(--editor-text-secondary)' }}>
-                  待办 · {openTasks.length} 项（按优先级倒序）
+                  待办 · {openTasks.length} 项（{sortMode === 'priority' ? '按优先级倒序' : sortMode === 'dueDate' ? '按结束日期' : '按开始日期'}）
                 </div>
               )}
               {openTasks.map((task) => {
@@ -526,6 +618,9 @@ const toggleDocItem = (line: number, text: string) => {
                         <Table2 size={11} />
                       </button>
                     )}
+                    <button type="button" className="nb-btn nb-btn-soft" onClick={() => openEditForm(task)} aria-label="编辑任务" title="编辑任务" style={{ fontSize: 11 }}>
+                      <Pencil size={11} />
+                    </button>
                     <button type="button" className="nb-btn nb-btn-soft" onClick={() => removeTask(task.id)} aria-label="删除任务" style={{ fontSize: 11 }}>
                       <Trash2 size={11} />
                     </button>
@@ -566,9 +661,22 @@ const toggleDocItem = (line: number, text: string) => {
                         </button>
                       </div>
                     ))}
-                  <button type="button" className="nb-btn nb-btn-soft" onClick={clearDone} style={{ alignSelf: 'flex-end', fontSize: 12 }}>
-                    清空已完成（{doneTasks.length}）
-                  </button>
+                  <div style={{ display: 'flex', gap: 8, alignSelf: 'flex-end' }}>
+                    <button
+                      type="button"
+                      className="nb-btn nb-btn-soft"
+                      onClick={() => {
+                        const removed = clearDoneBefore(30);
+                        showToast(removed > 0 ? `已清理 ${removed} 项 30 天前完成的任务` : '没有 30 天前完成的任务', removed > 0 ? 'success' : 'info');
+                      }}
+                      style={{ fontSize: 12 }}
+                    >
+                      清理 30 天前
+                    </button>
+                    <button type="button" className="nb-btn nb-btn-soft" onClick={clearDone} style={{ fontSize: 12 }}>
+                      清空已完成（{doneTasks.length}）
+                    </button>
+                  </div>
                 </div>
               )}
             </>
@@ -582,7 +690,7 @@ const toggleDocItem = (line: number, text: string) => {
           role="dialog"
           aria-label="选择同步目标"
           onKeyDown={(e) => {
-            if (e.key === 'Escape') setSelectTargetOpen(false);
+            if (e.key === 'Escape') { e.stopPropagation(); setSelectTargetOpen(false); }
           }}
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setSelectTargetOpen(false);
@@ -683,13 +791,13 @@ const toggleDocItem = (line: number, text: string) => {
         </div>
       )}
 
-      {/* 新增任务弹窗 */}
+      {/* 新增/编辑任务弹窗 */}
       {addModalOpen && (
         <div
           role="dialog"
-          aria-label="新增任务"
+          aria-label={editingTaskId ? '编辑任务' : '新增任务'}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') setAddModalOpen(false);
+            if (e.key === 'Escape') { e.stopPropagation(); setAddModalOpen(false); }
           }}
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setAddModalOpen(false);
@@ -717,7 +825,7 @@ const toggleDocItem = (line: number, text: string) => {
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderBottom: '1px solid var(--editor-border)' }}>
-              <span style={{ fontWeight: 600, fontSize: 14 }}>新增任务</span>
+              <span style={{ fontWeight: 600, fontSize: 14 }}>{editingTaskId ? '编辑任务' : '新增任务'}</span>
               <button type="button" className="nb-btn nb-btn-soft" onClick={() => setAddModalOpen(false)} style={{ fontSize: 12 }}>
                 取消
               </button>
@@ -729,9 +837,9 @@ const toggleDocItem = (line: number, text: string) => {
                 value={addTitle}
                 onChange={(e) => setAddTitle(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') submitAdd();
+                  if (e.key === 'Enter') submitForm();
                 }}
-                placeholder="任务标题（回车添加）"
+                placeholder="任务标题（回车保存）"
                 style={{ border: '1px solid var(--editor-border)', borderRadius: 4, padding: '7px 10px', fontSize: 13, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
               />
               <div style={{ display: 'flex', gap: 8 }}>
@@ -762,16 +870,39 @@ const toggleDocItem = (line: number, text: string) => {
                   style={{ flex: 1, border: '1px solid var(--editor-border)', borderRadius: 4, padding: '6px 8px', fontSize: 12, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
                 />
               </div>
-              {activePath && (
-                <div style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>将关联当前文档：{activePath}</div>
-              )}
+              {/* 关联任意文档：已打开文档 / 当前文档 / 从文件选择 */}
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                <Link2 size={12} color="var(--editor-text-muted)" />
+                <select
+                  aria-label="关联文档"
+                  value={addDocPath ?? ''}
+                  onChange={(e) => setAddDocPath(e.target.value || undefined)}
+                  style={{ flex: '1 1 160px', minWidth: 120, border: '1px solid var(--editor-border)', borderRadius: 4, padding: '6px 8px', fontSize: 12, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
+                >
+                  <option value="">不关联文档</option>
+                  {activePath && <option value={activePath}>当前文档（{activePath.split(/[\\/]/).pop()}）</option>}
+                  {openedDocs
+                    .filter((t) => t.path && t.path !== activePath)
+                    .map((t) => (
+                      <option key={t.key} value={t.path as string}>
+                        {t.displayName}
+                      </option>
+                    ))}
+                  {addDocPath && addDocPath !== activePath && !openedDocs.some((t) => t.path === addDocPath) && (
+                    <option value={addDocPath}>{addDocPath.split(/[\\/]/).pop()}</option>
+                  )}
+                </select>
+                <button type="button" className="nb-btn nb-btn-soft" onClick={() => void pickDocFile()} style={{ fontSize: 11 }}>
+                  从文件选择
+                </button>
+              </div>
             </div>
             <div style={{ padding: '10px 16px', borderTop: '1px solid var(--editor-border)', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button type="button" className="nb-btn nb-btn-soft" onClick={() => setAddModalOpen(false)} style={{ fontSize: 12 }}>
                 取消
               </button>
-              <button type="button" className="nb-btn nb-btn-primary" onClick={submitAdd} style={{ fontSize: 12 }}>
-                添加
+              <button type="button" className="nb-btn nb-btn-primary" onClick={submitForm} style={{ fontSize: 12 }}>
+                {editingTaskId ? '保存' : '添加'}
               </button>
             </div>
           </div>

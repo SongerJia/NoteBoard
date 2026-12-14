@@ -81,6 +81,8 @@ interface TasksState {
   applyExternalUpdate: (id: string, patch: Partial<Pick<Task, 'title' | 'docPath' | 'startDate' | 'dueDate' | 'priority' | 'done'>>, updatedAt: number) => void;
   removeTask: (id: string) => void;
   clearDone: () => void;
+  /** 清理 N 天前完成的任务（按 updatedAt 作为完成时间），返回清理数量 */
+  clearDoneBefore: (days: number) => number;
   setPanelOpen: (open: boolean) => void;
 }
 
@@ -168,6 +170,21 @@ export const useTasksStore = create<TasksState>((set) => ({
       save(tasks);
       return { tasks };
     });
+  },
+
+  clearDoneBefore: (days) => {
+    const cutoff = Date.now() - Math.max(0, days) * 24 * 60 * 60 * 1000;
+    let removed = 0;
+    set((state) => {
+      const tasks = state.tasks.filter((task) => {
+        const keep = !(task.done && (task.updatedAt ?? task.createdAt) < cutoff);
+        if (!keep) removed += 1;
+        return keep;
+      });
+      save(tasks);
+      return { tasks };
+    });
+    return removed;
   },
 }));
 
