@@ -167,10 +167,18 @@ const toggleDocItem = (line: number, text: string) => {
       const result = await syncTasksToBitable(tasks);
       setTableTarget(loadTaskBitableTarget());
       const extra = result.removed > 0 ? `，清理 ${result.removed} 行` : '';
-      showToast(
-        `已同步 ${result.synced} 项到「${result.title}」${result.created ? '（新建表格）' : ''}${extra}；记得 Ctrl+S 保存`,
-        'success',
-      );
+      if (result.conflicts > 0) {
+        const conflictExtra = `；${result.conflicts} 项以表格为准（表格更新更晚，已保留表格值）`;
+        showToast(
+          `已同步 ${result.synced} 项到「${result.title}」${result.created ? '（新建表格）' : ''}${extra}${conflictExtra}；记得 Ctrl+S 保存`,
+          'warning',
+        );
+      } else {
+        showToast(
+          `已同步 ${result.synced} 项到「${result.title}」${result.created ? '（新建表格）' : ''}${extra}；记得 Ctrl+S 保存`,
+          'success',
+        );
+      }
       onClose();
     } catch (error) {
       showToast(error instanceof Error ? error.message : '同步失败', 'error');

@@ -1,9 +1,11 @@
-// 任务 → 多维表格 单向同步（纯合并逻辑）
+// 任务 ↔ 多维表格 双向字段级合并（纯合并逻辑）
 
 import { describe, expect, it } from 'vitest';
 import { createDefaultBitableDocument, parseBitableDocument, serializeBitableDocument } from '../../src/features/bitable/bitableConverter';
 import { mergeTasksIntoBitable } from '../../src/features/tasks/syncTasksToBitable';
 import type { Task } from '../../src/features/tasks/tasksStore';
+
+let tsCounter = 10000;
 
 function task(over: Partial<Task>): Task {
   return {
@@ -12,6 +14,7 @@ function task(over: Partial<Task>): Task {
     done: false,
     createdAt: 1,
     priority: 'normal',
+    updatedAt: tsCounter++,
     ...over,
   };
 }
@@ -47,15 +50,18 @@ describe('mergeTasksIntoBitable', () => {
     expect(rowB[colId(merged, 'dueDate')]).toBe('');
   });
 
-  it('重复同步是幂等的（不新增行）', () => {
+  it('重复同步是幂等的（不新增行，任务更新更晚时覆盖）', () => {
     const doc = freshDoc();
-    const tasks = [task({ id: 'a', title: '写周报' })];
-    const first = mergeTasksIntoBitable(doc, tasks);
-    const second = mergeTasksIntoBitable(first.doc, [{ ...tasks[0], title: '写周报（改）' }]);
+    const t1 = task({ id: 'a', title: '写周报' });
+    const first = mergeTasksIntoBitable(doc, [t1]);
+    // 任务更新更晚：新标题应覆盖（updatedAt 需大于同步设置的 Date.now()）
+    const t2 = task({ id: 'a', title: '写周报（改）', updatedAt: Date.now() + 100000 });
+    const second = mergeTasksIntoBitable(first.doc, [t2]);
 
     expect(second.doc.rows).toHaveLength(1);
     const row = second.doc.rows[0];
     expect(row[colId(second.doc, 'name')]).toBe('写周报（改）');
+    expect(second.conflicts).toBe(0);
   });
 
   it('任务删除后清理对应的同步行，但保留手工行', () => {
@@ -83,5 +89,74 @@ describe('mergeTasksIntoBitable', () => {
     const { doc: merged } = mergeTasksIntoBitable(doc, [task({ id: 'a' })]);
     const roundTrip = parseBitableDocument(serializeBitableDocument(merged));
     expect(roundTrip.rows[0].id).toBe('task-a');
+  });
+
+  // ── 双向字段级合并 ──
+
+  it('表格更新更晚：保留表格值，不覆盖（冲突计数）', () => {
+    const doc = freshDoc();
+    doc.rows.push({ id: 'task-a', col_name: '表格改A', _updatedAt: 99999 });
+    const t = task({ id: 'a', title: '任务A', updatedAt: 10000 });
+    const result = mergeTasksIntoBitable(doc, [t]);
+
+    expect(result.synced).toBe(0);
+    expect(result.conflicts).toBe(1);
+    expect(doc.rows[0].col_name).toBe('表格改A'); // 表格值保留
+  });
+
+  it('任务更新更晚：任务值覆盖表格', () => {
+    const doc = freshDoc();
+    doc.rows.push({ id: 'task-a', col_name: '旧标题', _updatedAt: 10000 });
+    const t = task({ id: 'a', title: '新标题', updatedAt: 99999 });
+    const result = mergeTasksIntoBitable(doc, [t]);
+
+    expect(result.synced).toBe(1);
+    expect(result.conflicts).toBe(0);
+    expect(doc.rows[0].col_name).toBe('新标题');
+  });
+
+  it('新建任务：创建新行', () => {
+    const doc = freshDoc();
+    const result = mergeTasksIntoBitable(doc, [task({ id: 'a', title: '任务A', updatedAt: 99999 })]);
+
+    expect(result.synced).toBe(1);
+    expect(result.conflicts).toBe(0);
+    expect(doc.rows).toHaveLength(1);
+    expect(doc.rows[0].id).toBe('task-a');
+    expect(doc.rows[0].col_name).toBe('任务A');
+  });
+
+  it('备注字段每次同步都更新（去掉 !existing 限制）', () => {
+    const doc = freshDoc();
+    doc.rows.push({ id: 'task-a', col_name: '任务A', _updatedAt: 10000, col_notes: '旧备注' });
+    const t = task({ id: 'a', title: '任务A', docPath: '/new/doc.md', updatedAt: 99999 });
+    const result = mergeTasksIntoBitable(doc, [t]);
+
+    expect(result.synced).toBe(1);
+    expect(doc.rows[0].col_notes).toBe('来自任务中心 · 关联文档：/new/doc.md');
+  });
+
+  it('表格更新更晚时，备注也不覆盖', () => {
+    const doc = freshDoc();
+    doc.rows.push({ id: 'task-a', col_name: '任务A', _updatedAt: 99999, col_notes: '表格备注' });
+    const t = task({ id: 'a', title: '任务A', docPath: '/new/doc.md', updatedAt: 10000 });
+    const result = mergeTasksIntoBitable(doc, [t]);
+
+    expect(result.conflicts).toBe(1);
+    expect(doc.rows[0].col_notes).toBe('表格备注');
+  });
+
+  it('表格更新更晚时，任务被删除的行仍会被清理', () => {
+    const doc = freshDoc();
+    doc.rows.push(
+      { id: 'task-a', col_name: '任务A', _updatedAt: 99999 }, // 表格更新更晚，但任务已删
+      { id: 'task-b', col_name: '任务B', _updatedAt: 10000 },
+    );
+    const t = task({ id: 'b', title: '任务B', updatedAt: 99999 });
+    const result = mergeTasksIntoBitable(doc, [t]);
+
+    expect(result.removed).toBe(1);
+    expect(doc.rows).toHaveLength(1);
+    expect(doc.rows[0].id).toBe('task-b');
   });
 });

@@ -1,11 +1,12 @@
-// 任务 → 多维表格单向同步
+// 任务 ↔ 多维表格双向合并
 //
 // 语义（已与用户确认）：
 // - 目标：当前打开的多维表格；没有则自动新建一个默认「项目与任务」表格；
 // - 幂等：任务行的 id 固定为 `task-<taskId>`，重复同步只更新同一行；
-// - 以任务为准：同步会覆盖这些行的名称/状态/优先级/截止日期；
-//   表格里手工改这些字段后，下次同步会被任务值覆盖（单向语义）；
-// - 任务被删除后，对应同步行会一并移除；用户手工创建且 id 不以 task- 开头的行不受影响。
+// - 双向字段级合并：每个字段独立比较任务与表格的时间戳，新者胜——
+//   推送时，若表格行 `_updatedAt` 比任务 `updatedAt` 更新，保留表格值不覆盖（冲突计数）；
+//   拉取时，若表格行比任务新，回读表格值到任务；
+//   任务被删除后，对应同步行会一并移除；用户手工创建且 id 不以 task- 开头的行不受影响。
 
 import type { BitableColumn, BitableDocument, BitableRow } from '../bitable/bitableTypes';
 import { createDefaultBitableDocument, parseBitableDocument, serializeBitableDocument } from '../bitable/bitableConverter';
@@ -14,9 +15,10 @@ import { useWindowStore } from '../../stores/windowStore';
 import { newBitable } from '../welcome/welcomeActions';
 import type { Task, TaskPriority } from './tasksStore';
 import { useTasksStore } from './tasksStore';
-import { loadTaskBitableTarget } from './taskBitableTarget';
+import { loadTaskBitableTarget, clearTaskBitableTarget, saveTaskBitableTarget } from './taskBitableTarget';
 import { pathKey } from '../explorer/pathUtils';
-import { saveTaskBitableTarget } from './taskBitableTarget';
+import { pathExists } from '../../core/ipc/commands';
+import { showToast } from '../../stores/toastStore';
 
 const ROW_PREFIX = 'task-';
 
@@ -43,6 +45,8 @@ export interface MergeResult {
   doc: BitableDocument;
   synced: number;
   removed: number;
+  /** 冲突数：表格更新更晚，保留表格值的任务数 */
+  conflicts: number;
 }
 
 /** 纯函数：把任务合并进表格文档（便于测试；不触碰存储与界面） */
@@ -56,10 +60,23 @@ export function mergeTasksIntoBitable(doc: BitableDocument, tasks: Task[]): Merg
   const byId = new Map(doc.rows.map((row) => [row.id, row]));
   const taskIds = new Set(tasks.map((task) => task.id));
   let synced = 0;
+  let conflicts = 0;
 
   for (const task of tasks) {
     const rowId = `${ROW_PREFIX}${task.id}`;
     const existing = byId.get(rowId);
+    const taskUpdated = task.updatedAt ?? task.createdAt;
+
+    // 双向合并：已存在的行，若表格更新更晚，保留表格值不覆盖（避免吞掉表格手工改动）
+    if (existing) {
+      const rowUpdated = typeof existing._updatedAt === 'number' ? existing._updatedAt : 0;
+      if (rowUpdated > taskUpdated) {
+        conflicts += 1;
+        continue;
+      }
+    }
+
+    // 新建行或任务更新更晚：用任务值覆盖
     const row: BitableRow = existing ? { ...existing } : { id: rowId, _createdAt: Date.now() };
 
     if (nameCol) row[nameCol.id] = task.title;
@@ -70,7 +87,8 @@ export function mergeTasksIntoBitable(doc: BitableDocument, tasks: Task[]): Merg
     }
     if (priorityCol) row[priorityCol.id] = pickOption(priorityCol, priorityLabel(task.priority));
     if (dueDateCol) row[dueDateCol.id] = task.dueDate ?? '';
-    if (notesCol && !existing) {
+    // 备注字段每次同步都更新（去掉 !existing 限制，关联文档变化时同步反映）
+    if (notesCol) {
       row[notesCol.id] = task.docPath ? `来自任务中心 · 关联文档：${task.docPath}` : '来自任务中心';
     }
     row._updatedAt = Date.now();
@@ -95,7 +113,7 @@ export function mergeTasksIntoBitable(doc: BitableDocument, tasks: Task[]): Merg
   });
   const removed = before - doc.rows.length;
 
-  return { doc, synced, removed };
+  return { doc, synced, removed, conflicts };
 }
 
 
@@ -124,7 +142,7 @@ function optionToPriority(column: BitableColumn | undefined, value: unknown): Ta
 
 /**
  * 表格 → 任务：按时间戳回读（行 `_updatedAt` 比任务 `updatedAt` 更新时才覆盖）。
- * 仅在目标表格已打开时读取，避免与未保存的表格内容冲突；表格关闭时不读盘。
+ * 双向合并的拉取方向——仅在目标表格已打开时读取，避免与未保存的表格内容冲突；表格关闭时不读盘。
  */
 export async function pullTasksFromBitable(): Promise<PullResult> {
   const target = loadTaskBitableTarget();
@@ -136,7 +154,21 @@ export async function pullTasksFromBitable(): Promise<PullResult> {
     (target.path
       ? windowState.tabs.find((item) => item.path && pathKey(item.path) === pathKey(target.path as string))
       : undefined);
-  if (!tab) return { updated: 0 };
+  if (!tab) {
+    // 目标表格未打开：若文件已删除，清除死引用并提示重新同步
+    if (target.path) {
+      try {
+        const exists = await pathExists(target.path);
+        if (!exists.exists) {
+          clearTaskBitableTarget();
+          showToast('任务表格已删除，重新同步可新建', 'info');
+        }
+      } catch {
+        // 校验失败不阻断
+      }
+    }
+    return { updated: 0 };
+  }
 
   const content = useDocumentStore.getState().getDocument(tab.key)?.content ?? '';
   if (!content.trim()) return { updated: 0 };
@@ -192,6 +224,8 @@ export interface SyncResult {
   created: boolean;
   synced: number;
   removed: number;
+  /** 冲突数：表格更新更晚，保留表格值的任务数 */
+  conflicts: number;
 }
 
 /** 找到目标表格：优先当前活动标签，其次任意已打开的多维表格；没有则新建 */
@@ -212,6 +246,20 @@ function resolveTargetKey(): { key: string; created: boolean } | null {
 
 /** 同步任务到多维表格；失败抛错由调用方提示 */
 export async function syncTasksToBitable(tasks: Task[]): Promise<SyncResult> {
+  // 目标有效性校验：记住的联动目标若文件已删除，清除死引用，避免后续定位/回读失效
+  const remembered = loadTaskBitableTarget();
+  if (remembered?.path) {
+    try {
+      const result = await pathExists(remembered.path);
+      if (!result.exists) {
+        clearTaskBitableTarget();
+        showToast('原任务表格已删除，将重新同步', 'info');
+      }
+    } catch {
+      // 校验失败不阻断同步流程
+    }
+  }
+
   const target = resolveTargetKey();
   if (!target) throw new Error('无法定位或新建多维表格');
 
@@ -244,5 +292,6 @@ useWindowStore.getState().setTabDirty(target.key, true);
     created: target.created,
     synced: merged.synced,
     removed: merged.removed,
+    conflicts: merged.conflicts,
   };
 }

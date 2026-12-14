@@ -7,6 +7,7 @@ import { openDocument } from '../editor-code/orchestration/openDocument';
 import { pathKey } from '../explorer/pathUtils';
 import { requestBitableRecord } from '../bitable/recordOpenRequests';
 import { showToast } from '../../stores/toastStore';
+import { pathExists } from '../../core/ipc/commands';
 
 const STORE_KEY = 'nb.tasks.bitableTarget';
 
@@ -22,6 +23,15 @@ export function saveTaskBitableTarget(target: TaskBitableTarget): void {
     localStorage.setItem(STORE_KEY, JSON.stringify(target));
   } catch {
     // 隐私模式等场景忽略
+  }
+}
+
+/** 清除联动目标（目标表格已删除时调用，避免死引用） */
+export function clearTaskBitableTarget(): void {
+  try {
+    localStorage.removeItem(STORE_KEY);
+  } catch {
+    // ignore
   }
 }
 
@@ -53,8 +63,22 @@ export async function locateTaskInBitable(taskId: string): Promise<boolean> {
       showToast('任务表格尚未保存，保存后才能再次定位', 'info');
       return false;
     }
+    // 文件已删除：清除死引用并提示重新同步
+    try {
+      const exists = await pathExists(target.path);
+      if (!exists.exists) {
+        clearTaskBitableTarget();
+        showToast('原任务表格已删除，请重新同步以新建表格', 'warning');
+        return false;
+      }
+    } catch {
+      // 校验失败时继续尝试打开
+    }
     const opened = await openDocument(target.path);
-    if (opened === 'failed') return false;
+    if (opened === 'failed') {
+      showToast('任务表格已删除或无法打开，请重新同步', 'warning');
+      return false;
+    }
     const tab = useWindowStore
       .getState()
       .tabs.find((item) => item.path && pathKey(item.path) === pathKey(target.path as string));
