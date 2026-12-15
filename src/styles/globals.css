@@ -3617,13 +3617,12 @@ input[type="checkbox"]:not(.nb-raw-checkbox):focus-visible {
 .ProseMirror .nb-sel-block::after {
   content: "";
   position: absolute;
-  inset: -2px -6px;
+  inset: -1px -2px;
   z-index: 1;
-  border-radius: 8px;
-  /* 不填充底色，避免整块被色块盖住文字：仅描边 + 左侧主题色条标识「整块选中」 */
+  border-radius: 6px;
+  /* 不填充底色、不加左侧粗条：仅整圈细描边标识「整块选中」，看起来就是正常选中的一块，不遮挡文字也无不协调的左侧色块 */
   background: transparent;
-  border-left: 3px solid color-mix(in srgb, var(--editor-accent) 85%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--editor-accent) 34%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--editor-accent) 30%, transparent);
   pointer-events: none;
   animation: nb-sel-block-in 140ms ease-out;
 }
@@ -3788,13 +3787,12 @@ input[type="checkbox"]:not(.nb-raw-checkbox):focus-visible {
 }
 
 /* 活动行源码标记（features/editor-md/activeLineSource.ts）：光标所在块左侧浮出 # / > / - 等
-   Markdown 标记，并给当前行一道极淡主题色底板 + 左侧竖条，形成「当前行以源码形态呈现」的观感。
+   Markdown 标记，并给当前行一道极淡整行底色，作为「当前行」高亮（不加左侧竖条，看起来就是正常的一行）。
    标记由 Decoration.node 挂 data-src-marker 属性、CSS ::before(attr) 渲染，不插入真实节点。 */
 .ProseMirror .nb-active-line {
   position: relative;
   background: color-mix(in srgb, var(--editor-accent) 5%, transparent);
   border-radius: 3px;
-  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--editor-accent) 68%, transparent);
   transition: background var(--transition-fast, 120ms ease);
 }
 .ProseMirror .nb-active-line[data-src-marker]::before {
