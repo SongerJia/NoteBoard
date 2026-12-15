@@ -3793,31 +3793,6 @@ input[type="checkbox"]:not(.nb-raw-checkbox):focus-visible {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--editor-accent) 45%, transparent);
 }
 
-/* 活动行源码标记（features/editor-md/activeLineSource.ts）：光标所在块左侧浮出 # / > / - 等
-   Markdown 标记，并给当前行一道极淡整行底色，作为「当前行」高亮（不加左侧竖条，看起来就是正常的一行）。
-   标记由 Decoration.node 挂 data-src-marker 属性、CSS ::before(attr) 渲染，不插入真实节点。 */
-.ProseMirror .nb-active-line {
-  position: relative;
-  background: color-mix(in srgb, var(--editor-accent) 5%, transparent);
-  border-radius: 3px;
-  transition: background var(--transition-fast, 120ms ease);
-}
-.ProseMirror .nb-active-line[data-src-marker]::before {
-  content: attr(data-src-marker);
-  position: absolute;
-  top: 0.05em;
-  right: 100%;
-  margin-right: 6px;
-  color: var(--editor-text-muted, var(--editor-text-secondary));
-  opacity: 0.72;
-  font-family: var(--mono-font-family, monospace);
-  font-size: 0.82em;
-  line-height: inherit;
-  white-space: pre;
-  pointer-events: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
 @keyframes nb-sel-block-in {
   from { opacity: 0; }
   to { opacity: 1; }

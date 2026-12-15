@@ -29,7 +29,6 @@ import { AlternateCopyShortcut, MarkdownClipboard } from '../markdownClipboard';
 import { PasteFormatDetect } from '../pasteFormatDetect';
 import { ListEmptyItemBackspaceFix } from '../listItemBackspace';
 import { SelectionHighlight } from '../selectionHighlight';
-import { ActiveLineSource } from '../activeLineSource';
 import { ReactSelectionTrackingBypass } from '../selectionPerformance';
 import { InlineEmojiRender } from '../inlineEmoji';
 import { MultiClickSelectionFix } from '../multiClickSelection';
@@ -225,8 +224,6 @@ export function buildExtensions(docKey = '', options?: BuildExtensionsOptions): 
 
     // 选区可视化：完整选中的块（列表、代码块、折叠块、图片等）整体显示底板
     SelectionHighlight,
-    // 活动行源码标记：光标所在行浮出 # / > / - 等 Markdown 标记并高亮当前行
-    ActiveLineSource,
     // 长文档大选区：React 提交时不再逐节点遍历正文计算选区偏移（全选后卡顿数秒的根因）
     ReactSelectionTrackingBypass,
     // 粘贴 / 拖入 / 选择本地图片时，保存期间在插入位置显示预览与加载动画
