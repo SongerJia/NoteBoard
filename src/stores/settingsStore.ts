@@ -27,7 +27,6 @@ import {
   startSystemThemeListener,
   stopSystemThemeListener,
 } from '../core/theme/applyTheme';
-import { refreshPacks } from '../features/packs/packHost';
 import { useFontPackStore } from './fontPackStore';
 import { useLayoutStore } from './layoutStore';
 import { refreshThemePacks } from '../features/theme-packs/themePackStore';
@@ -306,10 +305,6 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
       set({ settings: loaded, resolvedTheme: resolved, initialized: true });
       // 主题包：文件为准，启动后异步扫描一次并刷新注册表（首屏已由 localStorage 缓存放行）
       void refreshThemePacks();
-      // 扩展包（代码高亮 / 画布风格 / 文档模板）
-      for (const category of ['highlight', 'canvas', 'template'] as const) {
-        void refreshPacks(category);
-      }
       // 开启“左侧栏自动关闭”时，启动默认不展开左侧栏（后续选择打开文件夹时仍会展开）
       if (loaded.layout?.autoCloseExplorer) {
         useLayoutStore.getState().setExplorerVisible(false);

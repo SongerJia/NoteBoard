@@ -13,7 +13,6 @@ import { useCollapsibleState } from './collapsibleState';
 import { codeHighlightPlugin } from './codeHighlightPlugin';
 import { handleCodeBlockTab } from './tabKeyBehavior';
 import { CodeBlockViewCore } from './codeBlockCore';
-import { BlockHeightResizeHandle } from './BlockHeightResizeHandle';
 
 // 语言标签是纯元数据，不让普通 Markdown 首开加载全部高亮语法。
 
@@ -32,7 +31,6 @@ function CodeBlockComponent({ node, editor, getPos, updateAttributes }: NodeView
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [copied, setCopied] = useState(false);
-  const [customHeight, setCustomHeight] = useState<number | null>(null);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -412,7 +410,7 @@ function CodeBlockComponent({ node, editor, getPos, updateAttributes }: NodeView
       {/* 代码内容区域（TipTap 可直接输入）；收起时仅隐藏，保持 ProseMirror 内容 DOM 常驻 */}
       <div style={{ display: expanded ? 'flex' : 'none', alignItems: 'stretch', minWidth: 0 }}>
         {/* 行号槽：折行或固定高度（内部滚动）时隐藏，避免行号与文本错位 */}
-        {showLineNumbers && !codeBlockWrap && customHeight === null && (
+        {showLineNumbers && !codeBlockWrap && (
           <div
             contentEditable={false}
             aria-hidden="true"
@@ -444,8 +442,6 @@ function CodeBlockComponent({ node, editor, getPos, updateAttributes }: NodeView
           overflowX: codeBlockWrap ? 'hidden' : 'auto',
           whiteSpace: codeBlockWrap ? 'pre-wrap' : 'pre',
           wordBreak: codeBlockWrap ? 'break-word' : undefined,
-          overflowY: customHeight !== null ? 'auto' : undefined,
-          height: customHeight ?? undefined,
           borderBottomLeftRadius: 'calc(var(--radius-md) - 1px)',
           borderBottomRightRadius: 'calc(var(--radius-md) - 1px)',
           fontSize: 'var(--mono-font-size)',
@@ -458,16 +454,6 @@ function CodeBlockComponent({ node, editor, getPos, updateAttributes }: NodeView
         <NodeViewContent<'code'> as="code" className={`language-${language}`} />
       </pre>
       </div>
-      {expanded && (
-        <BlockHeightResizeHandle
-          targetRef={preRef}
-          height={customHeight}
-          onHeightChange={setCustomHeight}
-          minHeight={80}
-          maxHeight={1600}
-          label="调整代码块高度"
-        />
-      )}
     </NodeViewWrapper>
   );
 }

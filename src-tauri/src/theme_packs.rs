@@ -32,30 +32,6 @@ const BUNDLED_PACK_DIRECTORIES: &[(&str, &[(&str, &str)])] = &[
                 ("moonstone.nbtheme.json", include_str!("../../examples/theme-packs/moonstone.nbtheme.json")),
         ],
     ),
-    (
-        "highlight",
-        &[
-            ("ink.nbpack.json", include_str!("../../examples/highlight-packs/ink.nbpack.json")),
-            ("dawn.nbpack.json", include_str!("../../examples/highlight-packs/dawn.nbpack.json")),
-            ("forest.nbpack.json", include_str!("../../examples/highlight-packs/forest.nbpack.json")),
-            ("plum.nbpack.json", include_str!("../../examples/highlight-packs/plum.nbpack.json")),
-        ],
-    ),
-    (
-        "canvas",
-        &[
-            ("ink-board.nbpack.json", include_str!("../../examples/canvas-packs/ink-board.nbpack.json")),
-            ("warm-brown.nbpack.json", include_str!("../../examples/canvas-packs/warm-brown.nbpack.json")),
-            ("deep-space.nbpack.json", include_str!("../../examples/canvas-packs/deep-space.nbpack.json")),
-        ],
-    ),
-    (
-        "template",
-        &[
-            ("blank.nbpack.json", include_str!("../../examples/template-packs/blank.nbpack.json")),
-            ("daily.nbpack.json", include_str!("../../examples/template-packs/daily.nbpack.json")),
-        ],
-    ),
 ];
 
 /// 类别白名单：只接受这里列出的目录

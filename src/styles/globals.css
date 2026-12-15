@@ -3605,7 +3605,9 @@ input[type="checkbox"]:not(.nb-raw-checkbox):focus-visible {
 .ProseMirror:not(.ProseMirror-hideselection) pre::selection,
 .ProseMirror:not(.ProseMirror-hideselection) code ::selection,
 .ProseMirror:not(.ProseMirror-hideselection) code::selection {
-  background-color: var(--cm-selection-bg);
+  /* 代码块/行内代码选区用半透明主色，底层文字始终透出可见，不会被实心色块盖住 */
+  background-color: color-mix(in srgb, var(--accent-strong) 30%, transparent);
+  color: inherit;
 }
 
 /* 整块选中底板（features/editor-md/selectionHighlight.ts）：选区完整覆盖的块整体铺一层主题色底板 + 细描边，
