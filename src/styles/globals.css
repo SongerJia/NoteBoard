@@ -2925,7 +2925,7 @@ input[type="checkbox"]:not(.nb-raw-checkbox):focus-visible {
 .ProseMirror code:not(pre code) {
   background: var(--code-inline-bg);
   color: var(--code-inline-text);
-  padding: 2px 6px;
+  padding: 1px 4px;
   border-radius: var(--inline-code-radius, var(--radius-sm));
   font-family: var(--mono-font-family);
   font-size: 0.88em;
