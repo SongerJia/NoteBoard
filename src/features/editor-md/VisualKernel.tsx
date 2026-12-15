@@ -188,7 +188,7 @@ export function VisualKernel({
     editorProps: {
       attributes: {
         class: 'nb-prose',
-        style: 'outline: none; max-width: var(--content-max-width); margin: 0 auto; padding: 16px 24px; min-height: 100%; font-size: var(--content-font-size); line-height: var(--content-line-height); font-family: var(--content-font-family); color: var(--editor-text);',
+        style: 'outline: none; max-width: var(--content-max-width); margin: 0 auto; padding: 16px 24px var(--nb-mode-clearance, 16px); min-height: 100%; font-size: var(--content-font-size); line-height: var(--content-line-height); font-family: var(--content-font-family); color: var(--editor-text);',
       },
       handlePaste: (view, event, slice) => {
         // Excel 复制单元格时可同时携带图片、HTML 表格和文本；表格内优先交给表格插件及默认文本粘贴。
@@ -269,9 +269,17 @@ export function VisualKernel({
       });
     };
 
+    // 事务应用前保留原选区，排除正文加载、输入引起的光标跟随。
+    const trackSelection = ({ nextState }: { nextState: typeof editor.state }) => {
+      if (isInitializingRef.current || !editor.isFocused || editor.state.doc !== nextState.doc) return;
+      const before = editor.state.selection;
+      if (!before.eq(nextState.selection)) emit('cursor-moved', { key: docKey, anchor: before.anchor, head: before.head });
+    };
+    editor.on('beforeTransaction', trackSelection);
     editor.on('selectionUpdate', saveRecoveryCheckpoint);
     scrollContainer.addEventListener('scroll', saveRecoveryCheckpoint, { passive: true });
     return () => {
+      editor.off('beforeTransaction', trackSelection);
       editor.off('selectionUpdate', saveRecoveryCheckpoint);
       scrollContainer.removeEventListener('scroll', saveRecoveryCheckpoint);
     };

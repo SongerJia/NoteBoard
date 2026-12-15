@@ -472,6 +472,8 @@ export interface EditorSettings {
   showLineEndings: boolean;
   // 允许进入列编辑模式（缺省视为 true；关闭时已进入的编辑器立即退出）
   enableColumnEdit?: boolean;
+  // 桌面端 Markdown 悬浮切换按钮，旧配置默认开启。
+  showMarkdownModeToggle?: boolean;
   // 可视化模式中代码块默认展开（缺省视为 true；仅影响显示，不写入文件）
   codeBlockDefaultExpanded?: boolean;
   /** Markdown 代码块显示行号（折行/固定高度时自动隐藏） */
@@ -629,6 +631,8 @@ export interface LayoutSettings {
   uiScale: number;
   createFormats: CreateFormatsLayout;
   titleBarButtons: TitleBarButtons;
+  /** 未列出的导航快捷键默认开启，兼容旧配置。 */
+  disabledNavigationShortcuts?: string[];
   /** 左侧栏自动关闭（缺省视为 false，保持默认展开；开启后在 Home 及打开文件时不自动展开，打开文件夹时仍会展开） */
   autoCloseExplorer?: boolean;
 }

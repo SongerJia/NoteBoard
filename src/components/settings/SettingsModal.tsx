@@ -18,7 +18,8 @@ import { FontPackSettingsCard } from './FontPackSettingsCard';
 import { ImageStorageSettingsCard } from './ImageStorageSettingsCard';
 import { SettingsRange } from './SettingsRange';
 import { SettingsSelect } from './SettingsSelect';
-import { SettingsToggleRow } from './SettingsSwitch';
+import { NAVIGATION_SHORTCUTS } from '../../core/navigationShortcuts';
+import { SettingsSwitch, SettingsToggleRow } from './SettingsSwitch';
 import { TabSizeSelect } from './TabSizeSelect';
 import { ReleaseNotes } from './ReleaseNotes';
 import { UPDATE_CHANNEL_ORDER, UpdateChannelSelector } from './UpdateChannelSelector';
@@ -87,6 +88,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   useEffect(() => { if (!isOpen && settingsTarget) useLayoutStore.setState({settingsTarget:null}); }, [isOpen, settingsTarget]);
   const { settings, setTypography, setEditor, setFile, setLayout, setSystem } = useSettingsStore();
   const titleBarButtons = useTitleBarButtons();
+  const disabledNavigation = settings.layout.disabledNavigationShortcuts ?? [];
 
   // 使用全局更新状态 Store
   const { checking: checkingUpdate, checkForUpdates } = useUpdateStore();
@@ -1095,6 +1097,18 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                     />
                   </div>
 
+                  {/* 移动端通过更多菜单切换，没有悬浮按钮。 */}
+                  {!IS_MOBILE_UI && (
+                    <SettingsToggleRow
+                      settingId="showMarkdownModeToggle"
+                      compact
+                      title="显示悬浮模式切换按钮"
+                      description="鼠标靠近编辑器左下角时显示。关闭后仍可点击状态栏切换可视化和源码模式"
+                      checked={settings.editor.showMarkdownModeToggle ?? true}
+                      onChange={(checked) => setEditor({ showMarkdownModeToggle: checked })}
+                    />
+                  )}
+
                   {/* 可视化模式中代码块 / 折叠块的初始展开状态（仅影响显示，不写入文件） */}
                   <SettingsToggleRow
                     settingId="codeBlockExpanded"
@@ -1604,6 +1618,26 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                   <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>快捷键一览</h3>
                 </div>
 
+                {/* 每个方向独立开关，关闭后按键交还编辑器。 */}
+                <div data-setting-id="navigationShortcuts" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent-strong)', marginBottom: 4 }}>
+                    标签页与光标导航
+                  </div>
+                  {NAVIGATION_SHORTCUTS.map(({ id, label, key }) => (
+                    <ShortcutItem
+                      key={id}
+                      label={label}
+                      keyCombo={key.replaceAll('+', ' + ').replace('ArrowLeft', '←').replace('ArrowRight', '→')}
+                      checked={!disabledNavigation.includes(id)}
+                      onChange={(enabled) => setLayout({
+                        disabledNavigationShortcuts: enabled
+                          ? disabledNavigation.filter((item) => item !== id)
+                          : [...disabledNavigation, id],
+                      })}
+                    />
+                  ))}
+                </div>
+
                 {/* JSON 与代码快捷操作 */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent-strong)', marginBottom: 4 }}>
@@ -2071,7 +2105,9 @@ function PreviewCollapse({ children }: { children: React.ReactNode }) {
 }
 
 
-function ShortcutItem({ keyCombo, label, tip }: { keyCombo: string; label: string; tip?: string }) {
+function ShortcutItem({ keyCombo, label, tip, checked, onChange }: {
+  keyCombo: string; label: string; tip?: string; checked?: boolean; onChange?: (enabled: boolean) => void;
+}) {
   return (
     <div
       style={{
@@ -2088,9 +2124,10 @@ function ShortcutItem({ keyCombo, label, tip }: { keyCombo: string; label: strin
       }}
     >
       <ShortcutLabel label={label} tip={tip} />
-      <kbd className="nb-shortcut-kbd">
+      <kbd className="nb-shortcut-kbd" style={{ marginLeft: 'auto' }}>
         {formatShortcut(keyCombo)}
       </kbd>
+      {onChange && <SettingsSwitch size="sm" ariaLabel={label} checked={!!checked} onChange={onChange} />}
     </div>
   );
 }

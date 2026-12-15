@@ -217,6 +217,9 @@ pub struct EditorSettings {
     // 允许进入列编辑模式（默认 true；关闭时已进入的编辑器立即退出）
     #[serde(default = "default_true")]
     pub enable_column_edit: bool,
+    // 旧配置沿用桌面端悬浮切换入口，移动端仍使用更多菜单。
+    #[serde(default = "default_true")]
+    pub show_markdown_mode_toggle: bool,
     // 可视化模式中代码块默认展开（默认 true，仅影响显示，不写入文件）
     #[serde(default = "default_true")]
     pub code_block_default_expanded: bool,
@@ -277,6 +280,7 @@ impl Default for EditorSettings {
             show_whitespace: false,
             show_line_endings: false,
             enable_column_edit: true,
+            show_markdown_mode_toggle: true,
             code_block_default_expanded: true,
             details_default_expanded: false,
             bitable_subtask_default_collapsed: false,
@@ -388,6 +392,9 @@ pub struct LayoutSettings {
     // 标题栏可选按钮是否展示（默认全部展示）
     #[serde(default)]
     pub title_bar_buttons: TitleBarButtons,
+    // 只保存关闭的导航快捷键，旧配置和新增动作均默认开启。
+    #[serde(default)]
+    pub disabled_navigation_shortcuts: Vec<String>,
     // 左侧栏自动关闭（默认 false，保持默认展开；开启后在 Home 及打开文件时不自动展开，打开文件夹时仍展开）
     #[serde(default)]
     pub auto_close_explorer: bool,
@@ -400,6 +407,7 @@ impl Default for LayoutSettings {
             ui_scale: 100,
             create_formats: CreateFormatsLayout::default(),
             title_bar_buttons: TitleBarButtons::default(),
+            disabled_navigation_shortcuts: Vec::new(),
             auto_close_explorer: false,
         }
     }
@@ -725,6 +733,29 @@ mod tests {
             .expect("旧版设置应能补全新建格式布局");
         assert_eq!(settings.layout.create_formats.primary.first().map(String::as_str), Some("markdown"));
         assert_eq!(settings.layout.create_formats.more.len(), 6);
+    }
+
+    /// 旧版编辑器配置保留悬浮入口，手动关闭后重载仍生效。
+    #[test]
+    fn markdown_toggle_defaults_on_and_round_trips() {
+        let mut editor: EditorSettings = serde_json::from_str("{}").unwrap();
+        assert!(editor.show_markdown_mode_toggle);
+        editor.show_markdown_mode_toggle = false;
+        let saved = serde_json::to_value(editor).unwrap();
+        assert_eq!(saved["showMarkdownModeToggle"], false);
+        assert!(!serde_json::from_value::<EditorSettings>(saved).unwrap().show_markdown_mode_toggle);
+    }
+
+    /// 旧配置默认开启所有导航键，已关闭的方向可独立持久化。
+    #[test]
+    fn navigation_shortcuts_default_on_and_round_trip() {
+        let mut settings: Settings = serde_json::from_str("{}").unwrap();
+        assert!(settings.layout.disabled_navigation_shortcuts.is_empty());
+        settings.layout.disabled_navigation_shortcuts.push("cursorBack".into());
+        let saved = serde_json::to_value(settings).unwrap();
+        assert_eq!(saved["layout"]["disabledNavigationShortcuts"][0], "cursorBack");
+        let restored: Settings = serde_json::from_value(saved).unwrap();
+        assert_eq!(restored.layout.disabled_navigation_shortcuts, ["cursorBack"]);
     }
 
     /// 旧版 layout 不含标题栏按钮开关时默认全部展示，缺失的单项同样补为展示

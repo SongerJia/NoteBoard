@@ -10,6 +10,7 @@
 // 3. 编辑器内核持有内容权威副本，store 里的是防抖后镜像。
 // 4. onUpdate 500ms → store；自动保存间隔（默认 1s）→ 盘（auto 策略，VisualKernel/源码模式各自实现）。
 
+import { trackCodeSelection } from '../session/cursorSelection';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import type { Editor } from '@tiptap/core';
 import { EditorView, keymap } from '@codemirror/view';
@@ -37,6 +38,7 @@ import { useDocumentStore } from '../../stores/documentStore';
 import { useWindowStore } from '../../stores/windowStore';
 import { getAutoSaveDelayMs, useSettingsStore } from '../../stores/settingsStore';
 import { on, off, emit } from '../../core/emitter';
+import { IS_MOBILE_UI } from '../../core/platform';
 import { MarkdownModeToggle } from './MarkdownModeToggle';
 import { InlineOutline } from '../outline/InlineOutline';
 import { ReadingModeOverlay } from '../reading/ReadingModeOverlay';
@@ -129,7 +131,7 @@ function createSourceTypographyTheme() {
     },
     '.cm-content': {
       // 行号槽已有右边线分隔，左内边距取设置值的一半，避免正文被挤得过窄
-      padding: 'var(--mono-padding-y, 16px) var(--mono-padding-x, 24px) var(--mono-padding-y, 16px) calc(var(--mono-padding-x, 24px) / 2)',
+      padding: 'var(--mono-padding-y, 16px) var(--mono-padding-x, 24px) max(var(--mono-padding-y, 16px), var(--nb-mode-clearance, 0px)) calc(var(--mono-padding-x, 24px) / 2)',
     },
   });
 }
@@ -340,6 +342,7 @@ export function TipTapEditor({ docKey, onEditorReady }: TipTapEditorProps) {
 
     // 源码模式输入监听与自动标脏
     const updateListener = EditorView.updateListener.of((update) => {
+      trackCodeSelection(docKey, update);
       // 大纲等订阅者跟随源码的文档、选区与视口变化
       notifyMdSourceViewUpdate(update);
       // 外部重载只呈现磁盘正文，不能走真实输入的快照和自动保存链。
@@ -998,9 +1001,13 @@ export function TipTapEditor({ docKey, onEditorReady }: TipTapEditorProps) {
     </div>
   ) : null;
 
+  // 仅悬浮入口需要末尾滚动余量，保活的后台标签保留布局但不监听鼠标。
+  const showModeToggle = !IS_MOBILE_UI && !isReading && !showLargeBanner
+    && (settings.editor.showMarkdownModeToggle ?? true);
+
   return (
     <div
-      className={[isReading ? 'nb-md-reading' : '', (largeVerdict?.charCount ?? 0) >= VISUAL_PREPARATION_THRESHOLD ? 'nb-md-large-visual' : ''].filter(Boolean).join(' ') || undefined}
+      className={[showModeToggle ? 'nb-md-with-toggle' : '', isReading ? 'nb-md-reading' : '', (largeVerdict?.charCount ?? 0) >= VISUAL_PREPARATION_THRESHOLD ? 'nb-md-large-visual' : ''].filter(Boolean).join(' ') || undefined}
       style={{ height: '100%', overflow: 'hidden', position: 'relative' }}
       ref={editorRef}
     >
@@ -1049,7 +1056,7 @@ export function TipTapEditor({ docKey, onEditorReady }: TipTapEditorProps) {
       </div>
 
       {/* 底部左侧模式切换器：可视化 / 源码模式，具备热区靠近唤出与 Hover、Active 状态反馈，仅对当前文档生效 */}
-      {!isReading && !showLargeBanner && <MarkdownModeToggle viewMode={viewMode} onToggle={toggleViewMode} />}
+      {showModeToggle && isActiveDocument && !visualProgress && <MarkdownModeToggle key={viewMode} viewMode={viewMode} onToggle={toggleViewMode} />}
 
       {/* 编辑区内目录（设置为「编辑区内」时）：固定在编辑区一侧，沉浸阅读时同样显示 */}
       {!showLargeBanner && <InlineOutline editor={editor} docKey={docKey} active={isActiveDocument} reading={isReading} />}

@@ -2,6 +2,7 @@
 // 由 CodeEditor 挂载时调用 createCodeEditorCapabilities 并注册到 core 注册表；
 // core 层只持有 editorTypes 声明的接口，不接触 EditorView。
 
+import { restoreCodeSelection } from '../session/cursorSelection';
 import type { EditorView } from '@codemirror/view';
 import { foldState } from '@codemirror/language';
 import type {
@@ -88,6 +89,7 @@ export function createCodeEditorCapabilities(
       submitCapturedContent(docKey, { instanceId, revision: getDocumentRevision(docKey), content }, sessionGeneration);
       return { docKey, instanceId, revision: getDocumentRevision(docKey), content };
     },
+    restoreSelection: (anchor, head) => restoreCodeSelection(view, anchor, head),
     focus: () => view.focus(),
     getSelectedText: () => {
       const sel = view.state.selection.main;

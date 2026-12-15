@@ -113,6 +113,7 @@ export const DEFAULT_SETTINGS: Settings = {
     showWhitespace: false,
     showLineEndings: false,
     enableColumnEdit: true,
+    showMarkdownModeToggle: true,
     codeBlockDefaultExpanded: true,
     codeBlockLineNumbers: false,
     codeBlockWrap: false,
@@ -158,6 +159,7 @@ export const DEFAULT_SETTINGS: Settings = {
       more: [...DEFAULT_CREATE_FORMATS.more],
     },
     titleBarButtons: { ...DEFAULT_TITLE_BAR_BUTTONS },
+    disabledNavigationShortcuts: [],
     autoCloseExplorer: false,
   },
   system: {

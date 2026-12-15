@@ -109,6 +109,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   { id: 'tabSize', tab: 'editor', section: '代码与纯文本', label: 'Tab 缩进宽度', keywords: ['缩进', '空格数'] },
   { id: 'insertSpaces', tab: 'editor', section: '代码与纯文本', label: '空格代替 Tab', keywords: ['缩进', '制表符'] },
   { id: 'defaultViewMode', tab: 'editor', section: 'Markdown', label: 'Markdown 默认视图模式', keywords: ['源码模式', '可视化', '所见即所得'] },
+  { id: 'showMarkdownModeToggle', tab: 'editor', section: 'Markdown', label: '显示悬浮模式切换按钮', keywords: ['可视化', '源码', '左下角', '遮挡'], available: NOT_MOBILE },
   { id: 'codeBlockExpanded', tab: 'editor', section: 'Markdown', label: '代码块默认展开', keywords: ['收起代码块', '折叠代码'] },
   { id: 'codeBlockLineNumbers', tab: 'editor', section: 'Markdown', label: '代码块显示行号', keywords: ['行号', 'line number'] },
   { id: 'codeBlockWrap', tab: 'editor', section: 'Markdown', label: '代码块自动折行', keywords: ['折行', '换行', 'wrap'] },
@@ -161,6 +162,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   { id: 'pluginFonts', tab: 'plugins', section: '字体', label: '字体下载', keywords: ['手写体', '小赖', '画板字体', '字体包'] },
 
   // 快捷键
+  { id: 'navigationShortcuts', tab: 'shortcuts', section: '快捷键一览', label: '标签页与光标导航', keywords: ['切换标签页', '上一个', '下一个', '光标位置', '回退', '前进', 'tab', '导航'] },
   { id: 'shortcutList', tab: 'shortcuts', section: '快捷键一览', label: '快捷键一览', keywords: ['热键', '按键', '键盘'] },
   { id: 'globalShortcut', tab: 'shortcuts', section: '全局与文件操作', label: '全局唤起窗口', keywords: ['热键', '唤起', '全局快捷键'], available: DESKTOP_ONLY },
 
