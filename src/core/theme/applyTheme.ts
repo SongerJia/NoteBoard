@@ -56,6 +56,12 @@ export function applyCodeBlockStyle(style: string | undefined): void {
   root.dataset.codeStyle = normalized;
 }
 
+/** 中文排版增强开关：写 data-cjk-typography，由 globals.css 打开中英微间距与中文避头尾 */
+export function applyCjkTypography(on: boolean | undefined): void {
+  if (typeof document === 'undefined') return;
+  document.documentElement.dataset.cjkTypography = on ? 'on' : 'off';
+}
+
 // ── 排版变量注入 ──
 
 // 预设宽度与 CSS 值的映射

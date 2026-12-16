@@ -293,7 +293,7 @@ describe('图表源码选区、块级调高与全屏/分屏预览缩放', () => 
     });
     expect(readVal()).toBe('auto');
 
-    // 验证 CodeBlockView 与 RawHtmlBlock 均渲染调高手柄，且 HTML 块双击手柄不进入编辑态
+    // 验证：代码块已移除高度拖拽手柄；RawHtmlBlock 仍渲染调高手柄，且 HTML 块双击手柄不进入编辑态
     const htmlEditor = new Editor({
       extensions: createTestExtensions(),
       content: {
@@ -309,7 +309,7 @@ describe('图表源码选区、块级调高与全屏/分屏预览缩放', () => 
         root.render(<EditorContent editor={htmlEditor} />);
       });
       const codeHandle = host.querySelector<HTMLDivElement>('[data-nb-block-resize-handle][aria-label="调整代码块高度"]');
-      expect(codeHandle).not.toBeNull();
+      expect(codeHandle).toBeNull();
       const htmlHandle = host.querySelector<HTMLDivElement>('.nb-raw-html [data-nb-block-resize-handle]')!;
       expect(htmlHandle).not.toBeNull();
       await act(async () => {

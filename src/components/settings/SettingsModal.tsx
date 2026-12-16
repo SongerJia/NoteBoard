@@ -1155,6 +1155,16 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                     />
                   </div>
 
+                  {/* 中文排版增强：中英/数字微间距 + 中文标点避头尾，仅依赖浏览器原生能力 */}
+                  <SettingsToggleRow
+                    settingId="cjkTypography"
+                    compact
+                    title="中文排版增强"
+                    description="中英文/数字间自动微间距；中文标点行首避头、行末悬挂（按浏览器支持生效）"
+                    checked={settings.editor.cjkTypography ?? false}
+                    onChange={(checked) => setEditor({ cjkTypography: checked })}
+                  />
+
                   <SettingsToggleRow
                     settingId="detailsExpanded"
                     compact

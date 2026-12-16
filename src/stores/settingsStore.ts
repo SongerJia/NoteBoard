@@ -23,6 +23,7 @@ import {
   applyTheme,
   applyTypography,
   applyCodeBlockStyle,
+  applyCjkTypography,
   applyThemePackFonts,
   startSystemThemeListener,
   stopSystemThemeListener,
@@ -118,6 +119,7 @@ export const DEFAULT_SETTINGS: Settings = {
     codeBlockLineNumbers: false,
     codeBlockWrap: false,
     codeBlockStyle: 'flush',
+    cjkTypography: false,
     explorerSort: 'name',
     explorerSortDesc: false,
     detailsDefaultExpanded: false,
@@ -270,6 +272,7 @@ function resolveAndApply(s: Settings): ThemeSelection {
   applyTheme(resolved);
   applyTypography(s.typography);
   applyCodeBlockStyle(s.editor.codeBlockStyle);
+  applyCjkTypography(s.editor.cjkTypography);
   // 主题包字体最后应用：覆盖排版设置写下的内联变量
   applyThemePackFonts(resolved);
   return resolved;
@@ -384,6 +387,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
       editor: { ...current.editor, ...patch },
     };
     if (patch.codeBlockStyle !== undefined) applyCodeBlockStyle(patch.codeBlockStyle);
+    if (patch.cjkTypography !== undefined) applyCjkTypography(patch.cjkTypography);
     set({ settings: updated });
     try {
       await ipc.saveSettings(updated);

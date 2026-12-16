@@ -2939,6 +2939,14 @@ input[type="checkbox"]:not(.nb-raw-checkbox):focus-visible {
   word-break: break-word;
 }
 
+/* 中文排版增强（设置 → 编辑器 → 中文排版增强）：中英/中数字间自动微间距、中文标点避头尾。
+   仅依赖浏览器原生排版能力，不支持的引擎会安全忽略，不影响普通排版。 */
+:root[data-cjk-typography="on"] .ProseMirror {
+  text-autospace: ideograph-alpha ideograph-numeric;
+  line-break: strict;
+  hanging-punctuation: allow-end;
+}
+
 /* 代码块外观三套样式（:root[data-code-style] 切换）：贴合 / 卡片 / 终端。
    仅调整代码块的「外壳」——边框、圆角、阴影、左侧色条与顶部工具条背景，
    语法配色仍由代码高亮方案（--code-block-bg / --cm-* / --hljs-*）决定，二者互不打架。 */

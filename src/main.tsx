@@ -32,6 +32,8 @@ if (!applyCachedTheme()) {
 
 // 代码块样式首屏默认（贴合），设置加载后由 settingsStore 覆盖为实际值
 document.documentElement.dataset.codeStyle = 'flush';
+// 中文排版增强首屏默认关闭，设置加载后按实际值覆盖
+document.documentElement.dataset.cjkTypography = 'off';
 
 // 🔴 防首屏闪烁：同步注入排版变量
 applyCachedTypography();

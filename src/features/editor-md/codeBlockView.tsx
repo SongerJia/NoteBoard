@@ -2,7 +2,7 @@
 // 语言选择（带模糊搜索与键盘导航） + 复制按钮 + 自由编辑 NodeViewContent
 // 详见 docs/09-开发路线图.md 7.8
 
-import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import { NodeViewWrapper, NodeViewContent, type NodeViewProps } from '@tiptap/react';
 import { contentReactNodeViewRenderer } from './contentNodeView';
 import { Copy, Check, ChevronDown, ChevronRight, Search, X } from 'lucide-react';
@@ -38,6 +38,39 @@ function CodeBlockComponent({ node, editor, getPos, updateAttributes }: NodeView
   const preRef = useRef<HTMLPreElement>(null);
 
   const language = normalizeLanguage(node.attrs.language || 'plaintext');
+
+  const title = (node.attrs.title as string | null | undefined) || '';
+  const highlightLines = (node.attrs.highlightLines as string | null | undefined) || '';
+
+  // 行区间高亮：用 <pre> 背景渐变实现，按实际行高定位，避免在可编辑文本里插入额外节点
+  const [hlBackground, setHlBackground] = useState('none');
+  useLayoutEffect(() => {
+    if (!highlightLines || codeBlockWrap || !expanded) { setHlBackground('none'); return; }
+    const codeEl = preRef.current?.querySelector('code') as HTMLElement | null;
+    if (!codeEl) { setHlBackground('none'); return; }
+    const cs = getComputedStyle(codeEl);
+    let lh = parseFloat(cs.lineHeight);
+    if (!Number.isFinite(lh) || lh <= 0) lh = parseFloat(cs.fontSize) * 1.5;
+    const padTop = 12; // 与 <pre> padding-top 一致
+    const ranges: Array<[number, number]> = [];
+    for (const seg of highlightLines.split(',')) {
+      const m = seg.trim().match(/^(\d+)(?:-(\d+))?$/);
+      if (!m) continue;
+      const a = parseInt(m[1], 10);
+      const b = m[2] ? parseInt(m[2], 10) : a;
+      if (a >= 1) ranges.push([Math.min(a, b), Math.max(a, b)]);
+    }
+    ranges.sort((x, y) => x[0] - y[0]);
+    if (!ranges.length) { setHlBackground('none'); return; }
+    const color = 'color-mix(in srgb, var(--accent-strong) 13%, transparent)';
+    const stops: string[] = [];
+    for (const [a, b] of ranges) {
+      const top = padTop + (a - 1) * lh;
+      const bottom = padTop + b * lh;
+      stops.push(`transparent ${top}px`, `${color} ${top}px`, `${color} ${bottom}px`, `transparent ${bottom}px`);
+    }
+    setHlBackground(`linear-gradient(to bottom, ${stops.join(', ')})`);
+  }, [highlightLines, codeBlockWrap, expanded, node.textContent, node.attrs.language]);
 
   // 当打开下拉面板时重置搜索词与焦点
   useEffect(() => {
@@ -407,6 +440,16 @@ function CodeBlockComponent({ node, editor, getPos, updateAttributes }: NodeView
         </Tooltip>
       </div>
 
+      {expanded && title ? (
+        <div
+          contentEditable={false}
+          className="nb-code-block-title"
+          style={{ textAlign: 'center', fontFamily: 'var(--mono-font-family)', fontSize: 12, color: 'var(--editor-text-secondary)', padding: '6px 12px', borderBottom: '1px solid var(--code-block-border-color, var(--editor-border))' }}
+        >
+          {title}
+        </div>
+      ) : null}
+
       {/* 代码内容区域（TipTap 可直接输入）；收起时仅隐藏，保持 ProseMirror 内容 DOM 常驻 */}
       <div style={{ display: expanded ? 'flex' : 'none', alignItems: 'stretch', minWidth: 0 }}>
         {/* 行号槽：折行或固定高度（内部滚动）时隐藏，避免行号与文本错位 */}
@@ -447,7 +490,8 @@ function CodeBlockComponent({ node, editor, getPos, updateAttributes }: NodeView
           fontSize: 'var(--mono-font-size)',
           fontFamily: 'var(--mono-font-family)',
           lineHeight: 1.5,
-          background: 'transparent',
+          backgroundImage: hlBackground,
+          backgroundColor: 'transparent',
           border: 'none',
         }}
       >

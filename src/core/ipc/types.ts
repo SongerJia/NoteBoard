@@ -482,6 +482,8 @@ export interface EditorSettings {
   codeBlockWrap?: boolean;
   /** 代码块显示样式：贴合 / 卡片 / 终端（缺省视为 flush） */
   codeBlockStyle?: 'flush' | 'card' | 'terminal';
+  /** 中文排版增强：中英文/中文数字间自动微间距、中文标点避头尾 */
+  cjkTypography?: boolean;
   /** 文件树排序：名称 / 修改时间 / 大小 */
   explorerSort?: 'name' | 'mtime' | 'size';
   /** 文件树是否倒序 */
