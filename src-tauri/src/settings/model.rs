@@ -223,6 +223,18 @@ pub struct EditorSettings {
     // 可视化模式中代码块默认展开（默认 true，仅影响显示，不写入文件）
     #[serde(default = "default_true")]
     pub code_block_default_expanded: bool,
+    // 可视化模式代码块显示行号（仅影响显示，不写入文件）
+    #[serde(default)]
+    pub code_block_line_numbers: bool,
+    // 可视化模式代码块自动折行（仅影响显示，不写入文件）
+    #[serde(default)]
+    pub code_block_wrap: bool,
+    // 代码块外壳样式：flush / card / terminal（仅影响显示，不写入文件）
+    #[serde(default = "default_code_block_style")]
+    pub code_block_style: String,
+    // 中文排版增强：中英微间距与中文避头尾（仅影响显示，不写入文件）
+    #[serde(default)]
+    pub cjk_typography: bool,
     // 可视化模式中折叠块 <details> 默认展开（默认 false；源码带 open 属性时始终展开）
     #[serde(default)]
     pub details_default_expanded: bool,
@@ -264,6 +276,10 @@ pub struct CustomColorSettings {
     pub highlight: Vec<String>,
 }
 
+fn default_code_block_style() -> String {
+    "flush".to_string()
+}
+
 impl Default for EditorSettings {
     fn default() -> Self {
         Self {
@@ -282,6 +298,10 @@ impl Default for EditorSettings {
             enable_column_edit: true,
             show_markdown_mode_toggle: true,
             code_block_default_expanded: true,
+            code_block_line_numbers: false,
+            code_block_wrap: false,
+            code_block_style: default_code_block_style(),
+            cjk_typography: false,
             details_default_expanded: false,
             bitable_subtask_default_collapsed: false,
             mindmap_node_max_width: default_mindmap_node_max_width(),

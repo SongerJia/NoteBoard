@@ -85,7 +85,12 @@ export function SettingsToggleRow({
     .join(' ');
 
   return (
-    <div data-setting-id={settingId} className={rowClasses}>
+    <div
+      data-setting-id={settingId}
+      className={rowClasses}
+      onClick={disabled ? undefined : () => onChange(!checked)}
+      style={disabled ? undefined : { cursor: 'pointer' }}
+    >
       <div id={labelId} className="nb-settings-toggle-label">
         {icon && (
           <span className="nb-settings-toggle-icon" aria-hidden="true">

@@ -3391,6 +3391,10 @@ input[type="checkbox"]:not(.nb-raw-checkbox):focus-visible {
 }
 
 /* 设置页现代化滑动开关：底层使用原生 checkbox (role="switch") 保留键盘与无障碍语义 */
+/* 设置开关行整行可点：开关本身不再单独吃点击（透明绝对定位的原生 input 在部分 WebView 下
+   真实点击不触发切换），统一由整行点击切换，鼠标目标也更大更好点。 */
+.nb-settings-toggle-row .nb-settings-switch { pointer-events: none; }
+
 .nb-settings-switch {
   position: relative;
   display: inline-flex;
