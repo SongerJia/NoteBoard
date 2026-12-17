@@ -29,6 +29,7 @@ import { markOpenDocumentDeleted } from '../external/missingFileGuard';
 import { getExplorerFileIcon } from './fileIcons';
 import { useTagsStore } from '../tags/tagsStore';
 import { FileTagDialog } from '../tags/FileTagDialog';
+import { dotFromColor, paletteFromName } from '../tags/tagColors';
 import { isValidMoveTarget, useDragMoveStore, type DragSource } from './dragMoveStore';
 import { moveNodes } from './moveNode';
 import { useDocumentStore } from '../../stores/documentStore';
@@ -280,10 +281,10 @@ const TreeNodeImpl = memo(function TreeNodeImpl({
   const menuRef = useRef<HTMLDivElement>(null);
   // 标签：右键「标签…」弹窗 + 行尾色点（仅文件；目录不参与）
   const [tagDialogOpen, setTagDialogOpen] = useState(false);
-  const docTagIds = useTagsStore((s) => s.docTags[node.path]);
-  const allTags = useTagsStore((s) => s.tags);
-  const tagColors = !node.isDir && docTagIds?.length
-    ? allTags.filter((tag) => docTagIds.includes(tag.id)).map((tag) => tag.color)
+  const docTagNames = useTagsStore((s) => s.docs[node.path]);
+  const tagColorMap = useTagsStore((s) => s.colors);
+  const tagColors = !node.isDir && docTagNames?.length
+    ? docTagNames.map((name) => dotFromColor(tagColorMap[name.toLowerCase()] ?? paletteFromName(name)))
     : [];
   const rowRef = useRef<HTMLDivElement>(null);
   const lastScrolledCountRef = useRef<number>(-1);

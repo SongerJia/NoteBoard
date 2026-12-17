@@ -1,185 +1,99 @@
-// 给文件打标签的弹窗：支持单个文件（资源管理器右键）与批量（多选后点「标签…」）
-//
-// 批量语义：勾选 = 应用到全部选中文件；若全部已带该标签则整体移除。
-// 标签归属仍是本地元数据（docTags），只读/共享文件也可标注。
-
+// 文件标签（按项目既有设计语言）：展示当前标签 + 增删。单个或批量。
 import { useEffect, useMemo, useState } from 'react';
-import { Tag, Plus, Check, X } from 'lucide-react';
+import { Tag, X, Plus } from 'lucide-react';
 import { useTagsStore } from './tagsStore';
-
-const DEFAULT_COLORS = ['#3b82f6', '#16a34a', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4'];
+import { styleFromColor, paletteFromName } from './tagColors';
 
 export function FileTagDialog({ isOpen, path, fileName, paths, onClose }: {
   isOpen: boolean;
-  /** 单文件模式：文件路径与显示名 */
   path?: string;
   fileName?: string;
-  /** 批量模式：多个文件路径（优先于 path） */
   paths?: string[];
   onClose: () => void;
 }) {
-  const tags = useTagsStore((s) => s.tags);
-  const docTags = useTagsStore((s) => s.docTags);
+  const docs = useTagsStore((s) => s.docs);
+  const tagColors = useTagsStore((s) => s.colors);
   const setDocTags = useTagsStore((s) => s.setDocTags);
-  const addTag = useTagsStore((s) => s.addTag);
+  const [input, setInput] = useState('');
 
-  const [newName, setNewName] = useState('');
+  const targets = useMemo(() => (paths && paths.length ? paths : path ? [path] : []), [paths, path]);
+  const currentTags = useMemo(() => {
+    if (targets.length === 1) return docs[targets[0]] ?? [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const t of targets) for (const n of docs[t] ?? []) { const k = n.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(n); } }
+    return out;
+  }, [docs, targets]);
 
-  const targetPaths = useMemo(() => {
-    if (paths && paths.length > 0) return paths;
-    return path ? [path] : [];
-  }, [paths, path]);
-  const isBulk = targetPaths.length > 1;
-  const title = isBulk ? `${targetPaths.length} 个文件` : (fileName ?? targetPaths[0] ?? '');
-
-  // 命令面板等入口打开弹窗时焦点可能不在弹窗内，补全局 Esc 关闭
   useEffect(() => {
     if (!isOpen) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        onClose();
-      }
-    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, onClose]);
+  useEffect(() => { if (isOpen) setInput(''); }, [isOpen]);
 
   if (!isOpen) return null;
 
-  const allHave = (tagId: string) => targetPaths.length > 0 && targetPaths.every((p) => (docTags[p] ?? []).includes(tagId));
-  const someHave = (tagId: string) => targetPaths.some((p) => (docTags[p] ?? []).includes(tagId));
-
-  const applyToAll = (tagId: string, add: boolean) => {
-    for (const target of targetPaths) {
-      const current = docTags[target] ?? [];
-      const next = add
-        ? Array.from(new Set([...current, tagId]))
-        : current.filter((id) => id !== tagId);
-      setDocTags(target, next);
+  const addTag = () => {
+    const name = input.trim().replace(/^#+/, '');
+    if (!name) return;
+    for (const t of targets) {
+      const names = docs[t] ?? [];
+      if (!names.some((n) => n.toLowerCase() === name.toLowerCase())) setDocTags(t, [...names, name]);
+    }
+    setInput('');
+  };
+  const removeTag = (name: string) => {
+    for (const t of targets) {
+      const names = docs[t] ?? [];
+      setDocTags(t, names.filter((n) => n.toLowerCase() !== name.toLowerCase()));
     }
   };
-
-  const toggle = (tagId: string) => {
-    // 全部已带 → 整体移除；否则整体补上
-    applyToAll(tagId, !allHave(tagId));
-  };
-
-  const createAndApply = () => {
-    const name = newName.trim();
-    if (!name) return;
-    const tag = addTag(name, DEFAULT_COLORS[tags.length % DEFAULT_COLORS.length]);
-    applyToAll(tag.id, true);
-    setNewName('');
-  };
+  const title = targets.length > 1 ? `批量标签（${targets.length} 个文件）` : (fileName || '文件标签');
 
   return (
     <div
       role="dialog"
-      aria-label={`编辑标签：${title}`}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') onClose();
-      }}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(15, 16, 18, 0.45)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 9100,
-      }}
+      aria-label="文件标签"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      style={{ position: 'fixed', inset: 0, background: 'rgba(15,16,18,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10000 }}
     >
-      <div
-        style={{
-          width: 'min(440px, 92vw)',
-          maxHeight: '70vh',
-          display: 'flex',
-          flexDirection: 'column',
-          background: 'var(--editor-surface)',
-          border: '1px solid var(--editor-border)',
-          borderRadius: 'var(--radius-md)',
-          boxShadow: 'var(--shadow-lg)',
-          overflow: 'hidden',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 16px', borderBottom: '1px solid var(--editor-border)' }}>
-          <Tag size={15} color="var(--accent-strong)" />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--editor-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {title}
-            </div>
-            <div style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>
-              {isBulk ? '勾选将应用到全部选中文件' : '勾选即可立即生效'}
-            </div>
-          </div>
-          <button type="button" className="nb-btn nb-btn-soft" onClick={onClose} aria-label="关闭" style={{ fontSize: 12 }}>
-            <X size={13} />
-          </button>
+      <div style={{ width: 'min(460px, 92vw)', display: 'flex', flexDirection: 'column', background: 'var(--editor-surface)', border: '1px solid var(--editor-border)', borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-lg)', overflow: 'hidden' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderBottom: '1px solid var(--editor-border)' }}>
+          <span style={{ fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+            <Tag size={15} color="var(--accent-strong)" />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
+          </span>
+          <button type="button" className="nb-btn nb-btn-soft" onClick={onClose} aria-label="关闭" style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', padding: '3px 6px' }}><X size={13} /></button>
         </div>
 
-        <div style={{ padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 10, overflowY: 'auto' }}>
-          {targetPaths.length === 0 && (
-            <div style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>没有可操作的文件</div>
-          )}
-
-          {tags.length === 0 && (
-            <div style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>还没有标签，在下面新建一个。</div>
-          )}
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {tags.map((tag) => {
-              const checked = allHave(tag.id);
-              const partial = !checked && someHave(tag.id);
-              return (
-                <button
-                  key={tag.id}
-                  type="button"
-                  onClick={() => toggle(tag.id)}
-                  title={checked ? '全部已带：点击移除' : partial ? '部分已带：点击补齐' : '点击添加到全部'}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    fontSize: 12,
-                    padding: '3px 10px',
-                    borderRadius: 999,
-                    border: `1px ${partial ? 'dashed' : 'solid'} ${tag.color}`,
-                    background: checked ? tag.color : 'transparent',
-                    color: checked ? '#fff' : 'var(--editor-text)',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {checked ? <Check size={11} /> : partial ? <span style={{ width: 5, height: 5, borderRadius: '50%', background: tag.color }} /> : null}
-                  {tag.name}
-                </button>
-              );
-            })}
+        <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, minHeight: 24 }}>
+            {currentTags.length === 0 ? (
+              <span style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>暂无标签</span>
+            ) : currentTags.map((name) => (
+              <span key={name} style={{ ...styleFromColor(tagColors[name.toLowerCase()] ?? paletteFromName(name)), display: 'inline-flex', alignItems: 'center', gap: 6, border: '1px solid', borderRadius: 999, padding: '2px 8px', fontSize: 12 }}>
+                {name}
+                <button type="button" onClick={() => removeTag(name)} aria-label={`移除 ${name}`} style={{ border: 0, background: 'transparent', cursor: 'pointer', fontSize: 12, lineHeight: 1, color: 'inherit', padding: 0 }}>×</button>
+              </span>
+            ))}
           </div>
 
           <div style={{ display: 'flex', gap: 8 }}>
             <input
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') createAndApply();
-              }}
-              placeholder="新建标签…"
-              style={{ flex: 1, border: '1px solid var(--editor-border)', borderRadius: 4, padding: '5px 8px', fontSize: 13, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } }}
+              placeholder="输入标签名，如 技术/Java（回车添加）"
+              style={{ flex: 1, padding: '6px 8px', fontSize: 13, border: '1px solid var(--editor-border)', borderRadius: 4, background: 'var(--editor-surface)', color: 'var(--editor-text)' }}
             />
-            <button
-              type="button"
-              className="nb-btn nb-btn-secondary"
-              onClick={createAndApply}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}
-            >
-              <Plus size={13} />
-              {isBulk ? '新建并应用到全部' : '新建并勾选'}
-            </button>
+            <button type="button" className="nb-btn nb-btn-secondary" onClick={addTag} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}><Plus size={13} />添加</button>
           </div>
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '10px 16px', borderTop: '1px solid var(--editor-border)' }}>
+          <button type="button" className="nb-btn nb-btn-soft" onClick={onClose} style={{ fontSize: 12 }}>完成</button>
         </div>
       </div>
     </div>

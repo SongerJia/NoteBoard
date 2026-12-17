@@ -30,6 +30,7 @@ import { PasteFormatDetect } from '../pasteFormatDetect';
 import { ListEmptyItemBackspaceFix } from '../listItemBackspace';
 import { SelectionHighlight } from '../selectionHighlight';
 import { ReactSelectionTrackingBypass } from '../selectionPerformance';
+import { InlineTagChips } from '../../tags/inlineTagChips';
 import { InlineEmojiRender } from '../inlineEmoji';
 import { MultiClickSelectionFix } from '../multiClickSelection';
 import { CollapsedBlockSelection } from '../collapsedBlockSelection';
@@ -226,6 +227,8 @@ export function buildExtensions(docKey = '', options?: BuildExtensionsOptions): 
     SelectionHighlight,
     // 长文档大选区：React 提交时不再逐节点遍历正文计算选区偏移（全选后卡顿数秒的根因）
     ReactSelectionTrackingBypass,
+    // 正文行内 #标签：chip 装饰（仅样式，不改文本）
+    InlineTagChips,
     // 粘贴 / 拖入 / 选择本地图片时，保存期间在插入位置显示预览与加载动画
     ImageUploadPlaceholder,
     // 正文表情：表情库内的 Unicode 表情显示为与表情面板一致的 Noto SVG（文件中仍是标准字符）

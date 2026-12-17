@@ -4,7 +4,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Settings as SettingsIcon, RefreshCw, CheckSquare } from 'lucide-react';
+import { Settings as SettingsIcon, RefreshCw, CheckSquare, Tag } from 'lucide-react';
+import { useTagsStore } from '../../features/tags/tagsStore';
 import { TabBar, TITLEBAR_BOTTOM_GAP } from './TabBar';
 import { WindowControls } from './WindowControls';
 import { ThemeMenu } from './ThemeMenu';
@@ -382,6 +383,22 @@ export function TitleBar() {
 
         {/* 极窄模式入口（位于主题与设置之间，仅桌面端） */}
         {!compactMode && titleBarButtons.compactMode && supportsCompactMode() && <CompactModeToggle />}
+
+        {/* 标签入口 */}
+        {!compactMode && <Tooltip content="标签" side="bottom" sideOffset={6}>
+          <button
+            type="button"
+            onClick={() => useTagsStore.getState().setManagerOpen(true)}
+            style={{ width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: 'transparent', color: 'var(--editor-text-secondary)', cursor: 'pointer', flexShrink: 0, transition: 'all var(--transition-fast)' }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--toolbar-hover)'; e.currentTarget.style.color = 'var(--editor-text)'; e.currentTarget.style.transform = 'scale(1.05)'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--editor-text-secondary)'; e.currentTarget.style.transform = 'scale(1)'; }}
+            onMouseDown={(e) => { e.currentTarget.style.background = 'var(--toolbar-active)'; e.currentTarget.style.transform = 'scale(0.92)'; }}
+            onMouseUp={(e) => { e.currentTarget.style.background = 'var(--toolbar-hover)'; e.currentTarget.style.transform = 'scale(1.05)'; }}
+            aria-label="打开标签"
+          >
+            <Tag size={15} />
+          </button>
+        </Tooltip>}
 
         {/* 设置中心按钮 */}
         {!compactMode && <Tooltip content="设置" side="bottom" sideOffset={6}>

@@ -3395,6 +3395,26 @@ input[type="checkbox"]:not(.nb-raw-checkbox):focus-visible {
    真实点击不触发切换），统一由整行点击切换，鼠标目标也更大更好点。 */
 .nb-settings-toggle-row .nb-settings-switch { pointer-events: none; }
 
+/* 正文行内 #标签 chip：色相由标签名派生（--nb-tag-h），底色/描边与主题表面混合，随浅深主题自适应。
+   不加 padding，避免撑动文本布局；多行折行时每行各自成块。 */
+.ProseMirror .nb-inline-tag {
+  background: color-mix(in srgb, hsl(var(--nb-tag-h, 210) var(--nb-tag-s, 55%) var(--nb-tag-l, 50%)) 24%, var(--editor-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, hsl(var(--nb-tag-h, 210) var(--nb-tag-s, 55%) var(--nb-tag-l, 50%)) 52%, transparent);
+  border-radius: 5px;
+  -webkit-box-decoration-break: clone;
+box-decoration-break: clone;
+}
+
+/* 标签树子级：缩进 + 左侧连接线（竖线），形成层级树观感 */
+.nb-tag-branch {
+  margin-left: 12px;
+  padding-left: 6px;
+  border-left: 1px solid var(--editor-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .nb-settings-switch {
   position: relative;
   display: inline-flex;

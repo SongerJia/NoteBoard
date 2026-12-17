@@ -11,6 +11,8 @@ import {
   clearDocumentHistory,
 } from '../features/history/documentHistory';
 import { normalizePath, pathKey, PATH_SEP } from '../features/explorer/pathUtils';
+import { extractDocTags } from '../features/tags/tagIndex';
+import { useTagsStore } from '../features/tags/tagsStore';
 import { extFromPath } from '../core/docKind';
 
 export interface Document {
@@ -158,6 +160,11 @@ export const useDocumentStore = create<DocumentStore>((set, get) => ({
       return { documents: newMap };
     });
 
+    // 标签体系：打开/重载 Markdown 后，从内容派生该文档标签（行内 #tag ∪ frontmatter tags）
+    if (doc.kind === 'markdown' && doc.content != null) {
+      try { useTagsStore.getState().setDocTags(doc.key, extractDocTags(doc.content)); } catch { /* ignore */ }
+    }
+
     return doc;
   },
 
@@ -195,6 +202,11 @@ export const useDocumentStore = create<DocumentStore>((set, get) => ({
   },
 
   updateBaseline: (key, savedContent, mtime, size) => {
+    // 标签体系：保存后用实际写入内容重新派生该文档标签
+    const currentDoc = get().documents.get(key);
+    if (currentDoc?.kind === 'markdown') {
+      try { useTagsStore.getState().setDocTags(key, extractDocTags(savedContent)); } catch { /* ignore */ }
+    }
     set((state) => {
       const doc = state.documents.get(key);
       if (!doc) return {};

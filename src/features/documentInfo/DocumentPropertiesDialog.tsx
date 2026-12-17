@@ -4,11 +4,12 @@
 // tagsStore（标签）、docTasks（正文待办）。不写盘、不改变任何状态。
 
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { Info, X, Copy, Tag as TagIcon } from 'lucide-react';
+import { Info, X, Copy } from 'lucide-react';
 import { useWindowStore } from '../../stores/windowStore';
 import { useDocumentStore } from '../../stores/documentStore';
 import { getEditorCapabilities } from '../../core/editor/editorRegistry';
 import { useTagsStore } from '../tags/tagsStore';
+import { styleFromColor, paletteFromName } from '../tags/tagColors';
 import { extractDocTasks } from '../tasks/docTasks';
 import { showToast } from '../../stores/toastStore';
 
@@ -34,8 +35,8 @@ export function DocumentPropertiesDialog({ isOpen, onClose }: { isOpen: boolean;
   const activeKey = useWindowStore((s) => s.activeKey);
   const activeTab = useWindowStore((s) => (activeKey ? s.getTab(activeKey) : null));
   const doc = useDocumentStore((s) => (activeKey ? s.getDocument(activeKey) : undefined));
-  const tags = useTagsStore((s) => s.tags);
-  const docTags = useTagsStore((s) => s.docTags);
+  const docs = useTagsStore((s) => s.docs);
+  const tagColors = useTagsStore((s) => s.colors);
 
   // 命令面板/其他入口打开时焦点可能不在弹窗内，补全局 Esc
   useEffect(() => {
@@ -67,9 +68,8 @@ export function DocumentPropertiesDialog({ isOpen, onClose }: { isOpen: boolean;
 
   const tagList = useMemo(() => {
     if (!activeTab?.path) return [];
-    const ids = docTags[activeTab.path] ?? [];
-    return tags.filter((tag) => ids.includes(tag.id));
-  }, [activeTab?.path, docTags, tags]);
+    return docs[activeTab.path] ?? [];
+  }, [activeTab?.path, docs]);
 
   if (!isOpen) return null;
 
@@ -189,22 +189,12 @@ export function DocumentPropertiesDialog({ isOpen, onClose }: { isOpen: boolean;
               {tagList.length === 0 ? (
                 <span style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>未打标签</span>
               ) : (
-                tagList.map((tag) => (
+                tagList.map((name) => (
                   <span
-                    key={tag.id}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      fontSize: 11,
-                      padding: '1px 8px',
-                      borderRadius: 999,
-                      border: `1px solid ${tag.color}`,
-                      color: 'var(--editor-text)',
-                    }}
+                    key={name}
+                    style={{ ...styleFromColor(tagColors[name.toLowerCase()] ?? paletteFromName(name)), display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, padding: '1px 8px', borderRadius: 999, border: '1px solid' }}
                   >
-                    <TagIcon size={10} color={tag.color} />
-                    {tag.name}
+                    {name}
                   </span>
                 ))
               )}
