@@ -18,7 +18,15 @@ export type BitableFieldType =
   | 'checkbox'
   | 'rating'
   | 'progress'
-  | 'link';
+  | 'link'
+  /** 链接（URL）：单元格显示可点击链接，编辑同文本 */
+  | 'url'
+  /** 文件：单元格存本地文件路径，可一键用系统应用打开 */
+  | 'file'
+  /** 关联：指向其它记录的引用文本（按名称/ID） */
+  | 'relation'
+  /** 公式：按公式表达式从同行列值计算（只读） */
+  | 'formula';
 
 /**
  * 日期格式 ID
@@ -142,6 +150,8 @@ export interface BitableColumn {
   longText?: Partial<LongTextConfig>;
   /** 日期时间的显示格式配置，仅 type 为 date / time / dateTime 时生效 */
   dateTime?: Partial<DateTimeConfig>;
+  /** 公式表达式（仅 type === 'formula'）：用 {列名} 引用同行的列并参与运算，如 {单价} * {数量} */
+  formula?: string;
 }
 
 /** 日期时间三兄弟：凡是要按「日期类字段」统一处理的地方都用它，避免各处手写联合类型漏项 */
@@ -162,7 +172,19 @@ export interface BitableRow {
 }
 
 /** 视图类型 */
-export type BitableViewType = 'grid' | 'kanban' | 'gantt' | 'workbench';
+export type BitableViewType = 'grid' | 'kanban' | 'gantt' | 'workbench' | 'calendar' | 'gallery';
+
+/** 日历视图配置：按日期字段把记录摆到月历上 */
+export interface CalendarViewConfig {
+  dateColumnId?: string;
+  titleColumnId?: string;
+}
+
+/** 画廊视图配置：卡片式展示，标题列 + 可选封面列 */
+export interface GalleryViewConfig {
+  titleColumnId?: string;
+  coverColumnId?: string;
+}
 
 /** 甘特图时间刻度：周 / 月 / 季 / 年 */
 export type GanttZoom = 'week' | 'month' | 'quarter' | 'year';
@@ -241,6 +263,10 @@ export interface BitableViewConfig {
   gantt?: GanttViewConfig;
   /** 工作台配置随原始文件同步，插件停用或卸载时不得移除。 */
   workbench?: import('../plugins/workbenchTypes').WorkbenchConfig;
+  /** 日历视图专属配置 */
+  calendar?: CalendarViewConfig;
+  /** 画廊视图专属配置 */
+  gallery?: GalleryViewConfig;
 }
 
 /**

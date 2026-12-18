@@ -77,3 +77,33 @@ export function getStreakDays(now = new Date()): number {
 export function countNonSpaceChars(text: string): number {
   return text.replace(/\s/g, '').length;
 }
+
+/** 读取全部按日字数（yyyy-MM-dd -> chars） */
+export function getDailyMap(): Record<string, number> {
+  const map = load();
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(map)) out[k] = v?.chars ?? 0;
+  return out;
+}
+
+/** 某年某月（month 从 0 开始）的净增字数合计 */
+export function getMonthChars(year: number, month: number): number {
+  const map = getDailyMap();
+  const prefix = `${year}-${`${month + 1}`.padStart(2, '0')}-`;
+  return Object.entries(map)
+    .filter(([k]) => k.startsWith(prefix))
+    .reduce((sum, [, chars]) => sum + chars, 0);
+}
+
+/** 取最近 N 天的 (日期, 字数) 序列，按日期升序 */
+export function getRecentDaily(count: number, now = new Date()): Array<{ date: string; chars: number }> {
+  const map = getDailyMap();
+  const out: Array<{ date: string; chars: number }> = [];
+  const cursor = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  for (let i = 0; i < count; i++) {
+    const key = dayKey(cursor);
+    out.push({ date: key, chars: map[key] ?? 0 });
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return out.reverse();
+}

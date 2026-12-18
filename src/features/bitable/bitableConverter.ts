@@ -258,6 +258,10 @@ const KNOWN_FIELD_TYPES: ReadonlySet<string> = new Set([
   'rating',
   'progress',
   'link',
+  'url',
+  'file',
+  'relation',
+  'formula',
 ]);
 
 /**

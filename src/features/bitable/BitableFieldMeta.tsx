@@ -17,6 +17,10 @@ import {
   Star,
   BarChart2,
   Link,
+  Globe,
+  FileText,
+  GitBranch,
+  Sigma,
   ChevronDown,
 } from 'lucide-react';
 
@@ -52,6 +56,14 @@ export function getFieldTypeMeta(type: BitableFieldType): FieldTypeMeta {
       return { icon: <BarChart2 size={13} color="#3b82f6" />, label: '进度' };
     case 'link':
       return { icon: <Link size={13} color="#6366f1" />, label: '超链接' };
+    case 'url':
+      return { icon: <Globe size={13} color="#6366f1" />, label: '链接 URL' };
+    case 'file':
+      return { icon: <FileText size={13} color="#0ea5e9" />, label: '文件' };
+    case 'relation':
+      return { icon: <GitBranch size={13} color="#8b5cf6" />, label: '关联' };
+    case 'formula':
+      return { icon: <Sigma size={13} color="#16a34a" />, label: '公式' };
     default:
       // 未知类型兜底：外部数据可能携带本版本不认识的字段类型，不能让渲染崩掉
       return { icon: <Type size={13} color="#94a3b8" />, label: '未知字段' };

@@ -3,6 +3,7 @@ import { showConfirm } from '../../stores/promptDialogStore';
 import { useToastStore } from '../../stores/toastStore';
 import { basenameOf } from '../explorer/pathUtils';
 import { exportBlobWithDialog } from '../export/chartExport';
+import { markExportDone, verifyArchiveBlob } from '../export/exportManifest';
 import { MARKDOWN_FILE, suggestedArchiveName } from './archivePaths';
 import type { ExportRequest } from './noteArchiveExport';
 
@@ -31,7 +32,18 @@ export async function exportNoteArchive(request: ExportRequest): Promise<void> {
     const name = suggestedArchiveName(base, request.kind === 'note' ? '未命名' : '文件夹');
     const blob = await archive.generateAsync({ type: 'blob', streamFiles: true, compression: 'DEFLATE', compressionOptions: { level: 3 } });
     const file = await exportBlobWithDialog(blob, `${name}${request.kind === 'backup' ? '-备份' : ''}.zip`, [{ name: 'ZIP 压缩包', extensions: ['zip'] }]);
-    if (file) showExportSuccess({ ...file, openExternal: true }, request.kind === 'backup' ? '已导出文件夹备份' : '已导出 Markdown');
+    if (file) {
+      // 导出后校验：按附带的 manifest 逐文件核对 SHA-256（失败不影响导出），并记录导出时间用于周期提醒
+      let verifyNote = '';
+      try {
+        const verify = await verifyArchiveBlob(blob);
+        verifyNote = verify.ok ? `（校验通过 · ${verify.total} 个文件）` : `（校验发现 ${verify.mismatches.length} 处不一致）`;
+      } catch {
+        // 校验异常时不阻断导出结果
+      }
+      markExportDone();
+      showExportSuccess({ ...file, openExternal: true }, `${request.kind === 'backup' ? '已导出文件夹备份' : '已导出 Markdown'}${verifyNote}`);
+    }
   } catch (error) {
     showExportError(error, '导出笔记失败');
   } finally {

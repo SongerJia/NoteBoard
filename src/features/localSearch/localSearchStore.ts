@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import { IS_NATIVE_MOBILE, IS_WEB } from '../../core/platform';
 import { canManageInstance } from '../account/accountState';
+import type { SearchFilters } from './searchFilters';
 
 /**
  * 桌面端搜索本机磁盘；网页端由服务器提供全局搜索（管理员开启，按用户权限限定范围）。
@@ -18,9 +19,12 @@ interface LocalSearchState {
   webAvailable: boolean;
   /** 网页端：管理员是否已开启全局搜索 */
   webEnabled: boolean;
+  /** 智能文件夹应用的待消费过滤条件（LocalSearchPanel 打开时取走并清空） */
+  pendingFilters: SearchFilters | null;
   setOpen: (open: boolean) => void;
   toggle: () => void;
   setQuery: (query: string) => void;
+  setPendingFilters: (filters: SearchFilters | null) => void;
   setWebState: (state: { available?: boolean; enabled?: boolean }) => void;
 }
 
@@ -29,9 +33,11 @@ export const useLocalSearchStore = create<LocalSearchState>((set) => ({
   query: '',
   webAvailable: false,
   webEnabled: false,
+  pendingFilters: null,
   setOpen: (open) => set({ open }),
   toggle: () => set((s) => ({ open: !s.open })),
   setQuery: (query) => set({ query }),
+  setPendingFilters: (pendingFilters) => set({ pendingFilters }),
   setWebState: ({ available, enabled }) => set((s) => ({
     webAvailable: available ?? s.webAvailable,
     webEnabled: enabled ?? s.webEnabled,

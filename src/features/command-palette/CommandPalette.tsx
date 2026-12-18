@@ -31,6 +31,9 @@ History,
   Info,
   Keyboard,
   ListTree,
+  CalendarDays,
+  FolderSearch,
+  NotebookPen,
 } from 'lucide-react';
 import * as ipc from '../../core/ipc/commands';
 import type { LocalSearchNameHit } from '../../core/ipc/types';
@@ -39,8 +42,13 @@ import { openFileDialog, openFolderDialog, newMarkdown, newText, newBoard, newMi
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useLayoutStore } from '../../stores/layoutStore';
 import { useLocalSearchStore } from '../localSearch/localSearchStore';
+import { useSmartFoldersStore } from '../localSearch/smartFoldersStore';
 import { useTagsStore } from '../tags/tagsStore';
 import { useTasksStore } from '../tasks/tasksStore';
+import { useCalendarStore } from '../calendar/calendarStore';
+import { openJournal } from '../calendar/journal';
+import { toDateKey } from '../calendar/calendarCore';
+import { useTemplatePickerStore } from '../templates/templatePickerStore';
 import { useDocumentPropertiesStore } from '../documentInfo/documentPropertiesStore';
 import { useAttachmentManagerStore } from '../attachments/attachmentManagerStore';
 import { useHealthCheckStore } from '../health/healthCheckStore';
@@ -90,6 +98,8 @@ function buildActions(): PaletteItem[] {
   const setThemeMode = useSettingsStore.getState().setThemeMode;
   return [
     { id: 'new-markdown', group: '新建', title: '新建 Markdown 文档', icon: FilePlus2, keywords: '新建 markdown 文档 create', source: 'action', run: newMarkdown },
+    { id: 'new-from-template', group: '新建', title: '从模板新建笔记', subtitle: '使用 模板/ 目录下的 md 模板', icon: FileText, keywords: '模板 模板新建 template 新建', source: 'action', run: () => useTemplatePickerStore.getState().setOpen(true) },
+    { id: 'new-journal-today', group: '新建', title: '写今天的日记', subtitle: '在 日记/ 目录创建或打开今天的日记', icon: NotebookPen, keywords: '日记 journal 今日日记 daily', source: 'action', run: async () => { await openJournal(toDateKey(new Date())); } },
     { id: 'new-text', group: '新建', title: '新建纯文本文档', icon: FilePlus2, keywords: '新建 文本 txt', source: 'action', run: newText },
     { id: 'new-board', group: '新建', title: '新建画板', icon: FilePlus2, keywords: '新建 画板 白板 excalidraw', source: 'action', run: newBoard },
     { id: 'new-mindmap', group: '新建', title: '新建思维导图', icon: FilePlus2, keywords: '新建 脑图 思维导图', source: 'action', run: newMindmap },
@@ -302,9 +312,11 @@ function buildActions(): PaletteItem[] {
     })),
     { id: 'open-settings', group: '设置', title: '打开设置', icon: Settings, keywords: '设置 偏好 外观', source: 'action', run: () => useLayoutStore.getState().setSettingsModalVisible(true) },
     { id: 'open-local-search', group: '设置', title: '打开本地文件搜索', subtitle: '在索引目录中按名称检索', icon: Search, keywords: '搜索 文件 全盘 索引', shortcut: 'Ctrl+Shift+F', source: 'action', run: () => useLocalSearchStore.getState().setOpen(true) },
+    { id: 'open-smart-folders', group: '组织', title: '智能文件夹', subtitle: '已保存的搜索：一键重放查询与过滤', icon: FolderSearch, keywords: '智能文件夹 保存 搜索 过滤 smart folder', source: 'action', run: () => useSmartFoldersStore.getState().setOpen(true) },
     { id: 'open-tags', group: '组织', title: '管理标签', subtitle: '给文档打标签、整理标签', icon: Tag, keywords: '标签 tag 管理', source: 'action', run: () => useTagsStore.getState().setManagerOpen(true) },
     { id: 'browse-tags', group: '组织', title: '按标签浏览文档', subtitle: '按标签聚合、点击即打开', icon: Tag, keywords: '标签 tag 浏览 文档', source: 'action', run: () => useTagsStore.getState().setBrowseOpen(true) },
     { id: 'open-tasks', group: '组织', title: '打开任务中心', icon: CheckSquare, keywords: '任务 待办 todo 清单', source: 'action', run: () => useTasksStore.getState().setPanelOpen(true) },
+    { id: 'open-calendar', group: '组织', title: '打开日历', subtitle: '月历：任务到期与日记', icon: CalendarDays, keywords: '日历 日程 月历 日记 calendar', source: 'action', run: () => useCalendarStore.getState().setOpen(true) },
   ];
 }
 

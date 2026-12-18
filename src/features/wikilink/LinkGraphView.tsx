@@ -26,6 +26,10 @@ interface Palette {
   border: string;
   surface: string;
   font: string;
+  /** 连线（边）专用色，缺省回退到 muted */
+  edge: string;
+  /** 文件节点（附件/画板等）专用色，缺省回退到 link */
+  file: string;
 }
 
 interface Transform {
@@ -94,6 +98,8 @@ function readPalette(probe: HTMLElement): Palette {
     border: read('--editor-border', '#e5e7eb'),
     surface: read('--editor-surface', '#ffffff'),
     font: getComputedStyle(probe).fontFamily || 'sans-serif',
+    edge: read('--editor-graph-edge', '#94a3b8'),
+    file: read('--editor-graph-file', '#2563eb'),
   };
 }
 
@@ -197,7 +203,7 @@ export function LinkGraphView({ graph, focusId, onOpenNode, variant }: LinkGraph
     // ── 边（世界坐标，线宽保持 1 像素） ──
     context.setTransform(dpr * k, 0, 0, dpr * k, dpr * tx, dpr * ty);
     context.lineWidth = 1 / k;
-    context.strokeStyle = palette.muted;
+    context.strokeStyle = palette.edge;
     context.globalAlpha = hover ? 0.1 : 0.4;
     context.beginPath();
     const highlighted: SimLink[] = [];
@@ -251,7 +257,7 @@ export function LinkGraphView({ graph, focusId, onOpenNode, variant }: LinkGraph
       context.fillStyle = node.id === focus || node.id === hover
         ? palette.accent
         : info?.kind === 'file'
-          ? palette.link
+          ? palette.file
           : palette.muted;
       context.fill();
       if (node.id === focus) {

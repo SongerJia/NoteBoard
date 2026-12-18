@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronRight,
   FolderSearch,
+  History,
   HardDrive,
   RefreshCw,
   Trash2,
@@ -22,6 +23,12 @@ import { confirmDanger } from '../explorer/confirmDanger';
 import { showToast } from '../../stores/toastStore';
 import { openDocument } from '../editor-code/orchestration/openDocument';
 import { revealDocTask } from '../tasks/revealDocTask';
+import {
+  listAttachmentVersions,
+  restoreAttachmentVersion,
+  snapshotAttachment,
+  type AttachmentVersion,
+} from './attachmentVersions';
 
 type Filter = 'all' | 'referenced' | 'orphan' | 'missing';
 // 引用位置过滤：全部 / 只看结构化链接 / 只看文本提及
@@ -62,6 +69,9 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
   const [filter, setFilter] = useState<Filter>('all');
   const [refKindFilter, setRefKindFilter] = useState<RefKindFilter>('all');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // 附件版本：当前展开版本列表的附件路径与版本记录
+  const [versionPath, setVersionPath] = useState<string | null>(null);
+  const [versions, setVersions] = useState<AttachmentVersion[]>([]);
 
   const extraDirs = useMemo(() => {
     if (imageStorageMode === 'global' && imageGlobalRoot) return [imageGlobalRoot];
@@ -159,6 +169,33 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
       return next;
     });
   }, []);
+
+  // 附件版本：展开/收起某附件的版本列表
+  const toggleVersions = useCallback((path: string) => {
+    setVersionPath((current) => {
+      if (current === path) return null;
+      setVersions(listAttachmentVersions(path));
+      return path;
+    });
+  }, []);
+  const handleSnapshotAttachment = async (path: string) => {
+    try {
+      await snapshotAttachment(path);
+      setVersions(listAttachmentVersions(path));
+      showToast('已存档当前版本', 'success');
+    } catch (e) {
+      showToast('存档失败：' + (e instanceof Error ? e.message : String(e)), 'error');
+    }
+  };
+  const handleRestoreAttachment = async (path: string, versionId: string) => {
+    const ok = await restoreAttachmentVersion(path, versionId);
+    if (ok) {
+      setVersions(listAttachmentVersions(path));
+      showToast('已恢复该版本（恢复前当前版本已自动另存）', 'success');
+    } else {
+      showToast('恢复版本失败', 'error');
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -407,6 +444,17 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
                             <FolderSearch size={11} />
                             定位
                           </button>
+                          <button
+                            type="button"
+                            className="nb-btn nb-btn-soft"
+                            onClick={() => toggleVersions(item.path)}
+                            aria-label={`查看 ${item.name} 的版本`}
+                            title="附件版本：可存档当前版本并恢复旧版本"
+                            style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                          >
+                            <History size={11} />
+                            版本
+                          </button>
                           {!item.referenced && (
                             <button
                               type="button"
@@ -487,6 +535,50 @@ export function AttachmentManagerDialog({ isOpen, onClose }: { isOpen: boolean; 
                               <div style={{ fontSize: 10, color: 'var(--editor-text-muted)' }}>
                                 仅展示前 {item.references.length} 处，共 {item.reference_count} 处
                               </div>
+                            )}
+                          </div>
+                        )}
+                        {versionPath === item.path && (
+                          <div
+                            style={{
+                              borderTop: '1px dashed var(--editor-border)',
+                              padding: '4px 8px 6px',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 4,
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <span style={{ fontSize: 10, color: 'var(--editor-text-muted)' }}>版本（{versions.length}）</span>
+                              <button
+                                type="button"
+                                className="nb-btn nb-btn-soft"
+                                onClick={() => void handleSnapshotAttachment(item.path)}
+                                style={{ fontSize: 11 }}
+                              >
+                                存档当前版本
+                              </button>
+                              <button type="button" className="nb-btn nb-btn-soft" onClick={() => setVersionPath(null)} style={{ fontSize: 11 }}>
+                                收起
+                              </button>
+                            </div>
+                            {versions.length === 0 ? (
+                              <div style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>还没有存档版本</div>
+                            ) : (
+                              [...versions].reverse().map((v) => (
+                                <div key={v.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
+                                  <span style={{ color: 'var(--editor-text-muted)' }}>{new Date(v.at).toLocaleString()}</span>
+                                  <span style={{ color: 'var(--editor-text-muted)' }}>{formatBytes(v.size)}</span>
+                                  <button
+                                    type="button"
+                                    className="nb-btn nb-btn-soft"
+                                    onClick={() => void handleRestoreAttachment(item.path, v.id)}
+                                    style={{ fontSize: 11, marginLeft: 'auto' }}
+                                  >
+                                    恢复
+                                  </button>
+                                </div>
+                              ))
                             )}
                           </div>
                         )}

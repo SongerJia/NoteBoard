@@ -536,6 +536,24 @@ export function executeReplaceAll(
   return { success: false, replacedCount: 0, matchIndex: 0, matchCount: 0 };
 }
 
+/** 替换前预览：第一处匹配的原文与替换后文本（受当前搜索选项约束）；无匹配或正则非法返回 null */
+export function previewReplace(
+  target: EditorTarget,
+  options: SearchOptions,
+): { matched: string; replaced: string } | null {
+  if (!target || !options.searchText) return null;
+  try {
+    const source = target.type === 'tiptap' ? target.editor.state.doc.textContent : target.view.state.doc.toString();
+    const regex = buildSearchRegExp(options, true);
+    if (!regex) return null;
+    const match = regex.exec(source);
+    if (!match) return null;
+    return { matched: match[0], replaced: options.replaceText };
+  } catch {
+    return null;
+  }
+}
+
 /** 获取编辑器中当前选中的文本（用于填充搜索初始词） */
 export function getSelectedText(target: EditorTarget): string {
   if (!target) return '';
@@ -609,5 +627,6 @@ export function createCodeMirrorSearchCapabilities(
     findLast: (options) => executeFindLast(target(options), options),
     replace: (options) => executeReplace(target(options), options),
     replaceAll: (options) => executeReplaceAll(target(options), options),
+    previewReplace: (options) => previewReplace(target(options), options),
   };
 }

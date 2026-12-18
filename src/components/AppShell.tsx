@@ -174,12 +174,29 @@ readingMode,
       detach?.();
     };
   }, [focusActive, typewriterMode]);
-  // 任务到期提醒：启动后一次性提示（每天一次），动态加载避免把任务逻辑放进壳
+  // 任务到期提醒：启动后一次性提示（每天一次）+ 到点提醒调度器，动态加载避免把任务逻辑放进壳
   useEffect(() => {
+    let stopScheduler: (() => void) | null = null;
+    let cancelled = false;
     const timer = window.setTimeout(() => {
       void import('../features/tasks/dueReminder').then((m) => m.maybeShowDueReminder());
+      void import('../features/tasks/taskReminderScheduler').then((m) => {
+        if (!cancelled) stopScheduler = m.startTaskReminderScheduler();
+      });
+      // 周期导出提醒：距上次导出超过 7 天时提示一次
+      void import('../features/export/exportManifest').then(async (m) => {
+        const days = m.daysSinceLastExport();
+        if (days !== null && days >= 7) {
+          const { showToast } = await import('../stores/toastStore');
+          showToast(`距上次导出已有 ${days} 天，建议做一次完整导出备份`, 'info');
+        }
+      });
     }, 1500);
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      stopScheduler?.();
+    };
   }, []);
 
   // 网页只读共享：隐藏格式操作栏，避免通过工具栏命令改动无法保存的正文

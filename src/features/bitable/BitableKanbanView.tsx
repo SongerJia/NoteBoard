@@ -25,6 +25,7 @@ import {
 } from './bitableUtils';
 import { usePointerReorder } from './usePointerReorder';
 import { FieldSelectButton } from './BitableFieldMeta';
+import { formulaValue } from './bitableFormula';
 import type { ColumnOptionAction, SelectOptionColor, SortRule } from './bitableTypes';
 import {
   Plus,
@@ -858,7 +859,7 @@ export function BitableKanbanView({
                     {columns
                       .filter((c) => c.id !== groupColumn.id && c.id !== titleCol?.id)
                       .map((c) => {
-                        const val = row[c.id];
+                        const val = c.type === 'formula' ? formulaValue(c, row, columns) : row[c.id];
                         if (val === undefined || val === null || val === '') return null;
 
                         // 多行文本：按列配置渲染，全显示时不套胶囊样式，否则整段内容会被挤成一行

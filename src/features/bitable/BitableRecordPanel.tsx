@@ -6,6 +6,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { BitableColumn, BitableRow, ColumnOptionAction } from './bitableTypes';
 import { BitableCellEditor } from './BitableCellEditor';
+import { formulaValue } from './bitableFormula';
 import { getFieldTypeMeta } from './BitableFieldMeta';
 import {
   KEYBOARD_SCOPE_ATTR,
@@ -20,6 +21,10 @@ import { Tooltip } from '../../components/Tooltip';
 interface RecordPanelProps {
   row: BitableRow;
   columns: BitableColumn[];
+  /** 关联字段点选可用：本表全部行（传了才能在表单里点选/解析关联记录） */
+  rows?: BitableRow[];
+  /** 打开目标记录（记录详情面板切换） */
+  onOpenRecord?: (rowId: string) => void;
   /** 该行的层级信息，用于在标题区展示父子关系 */
   parentTitle?: string;
   onUpdateRow: (rowId: string, columnId: string, value: unknown) => void;
@@ -75,6 +80,8 @@ function resolveRecordTitle(row: BitableRow, columns: BitableColumn[]): string {
 export function BitableRecordPanel({
   row,
   columns,
+  rows,
+  onOpenRecord,
   parentTitle,
   onUpdateRow,
   onManageColumnOption,
@@ -303,10 +310,14 @@ export function BitableRecordPanel({
 
               <BitableCellEditor
                 column={col}
-                value={row[col.id]}
+                value={col.type === 'formula' ? formulaValue(col, row, columns) : row[col.id]}
                 variant="form"
                 onChange={(newVal) => onUpdateRow(row.id, col.id, newVal)}
                 onManageColumnOption={onManageColumnOption}
+                columns={columns}
+                rows={rows}
+                activeRowId={row.id}
+                onOpenRecord={onOpenRecord}
               />
             </div>
           );

@@ -6,7 +6,7 @@
 import * as ipc from '../../core/ipc/commands';
 import { useDocumentStore } from '../../stores/documentStore';
 import { pathKey } from '../explorer/pathUtils';
-import { loadNoteIndex, resolveVaultRoot, resolveWikiTarget, type NoteEntry, type NoteIndexSnapshot } from './noteIndex';
+import { loadNoteIndex, noteBaseName, resolveVaultRoot, resolveWikiTarget, type NoteEntry, type NoteIndexSnapshot } from './noteIndex';
 import { extractWikiLinks, parseWikiLinkInner, type WikiLinkOccurrence } from './wikiLinkSyntax';
 
 /** 超过该大小的文件不参与扫描（几乎不可能是手写笔记，且读取代价高） */
@@ -126,6 +126,117 @@ export async function collectBacklinks(targetPath: string, signal?: AbortSignal)
   return collectFromSnapshot(snapshot, targetPath, signal);
 }
 
+// ── 未链接提及（Unlinked mentions） ──
+
+/** 一处「未链接提及」 */
+export interface UnlinkedMentionItem {
+  line: number;
+  snippet: string;
+}
+
+export interface UnlinkedMentionGroup {
+  path: string;
+  name: string;
+  relPath: string;
+  items: UnlinkedMentionItem[];
+}
+
+const contentCache = new Map<string, { mtime: number; size: number; content: string }>();
+
+/** 读取笔记全文（缓存键同 backlinks 缓存；已打开文档用内存最新内容） */
+async function readNoteContent(entry: NoteEntry): Promise<string> {
+  const open = openDocumentContent(entry.path);
+  if (open !== null) return open;
+  const key = pathKey(entry.path);
+  const cached = contentCache.get(key);
+  if (cached && cached.mtime === entry.mtime && cached.size === entry.size) return cached.content;
+  if (entry.size > MAX_SCANNED_FILE_SIZE) return '';
+  try {
+    const payload = await ipc.readDocument(entry.path);
+    const content = payload.content ?? '';
+    contentCache.set(key, { mtime: entry.mtime, size: entry.size, content });
+    return content;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * 纯函数：在正文里找「提到了标题但没链接」的行。
+ * - 先把每行里的 `[[...]]` / `![[...]]` 去掉再找标题（避免把已有链接算作未链接提及）；
+ * - 跳过代码块（``` 和 ~~~ 内的行）与行内代码片段；
+ * - 大小写不敏感。
+ */
+export function findUnlinkedMentions(content: string, title: string): UnlinkedMentionItem[] {
+  const needle = title.trim();
+  if (!needle) return [];
+  const lowerNeedle = needle.toLowerCase();
+  const lines = content.split(/\r?\n/);
+  const items: UnlinkedMentionItem[] = [];
+  let inFence = false;
+  let fenceMarker = '';
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const fence = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
+    if (fence) {
+      if (!inFence) {
+        inFence = true;
+        fenceMarker = fence[1][0];
+      } else if (fence[1][0] === fenceMarker) {
+        inFence = false;
+      }
+      continue;
+    }
+    if (inFence) continue;
+    if (!line.toLowerCase().includes(lowerNeedle)) continue;
+    // 去掉双链/嵌入与行内代码之后再找
+    const stripped = line
+      .replace(/!?\[\[[^\[\]\r\n]*\]\]/g, (m) => ' '.repeat(m.length))
+      .replace(/`[^`\r\n]*`/g, (m) => ' '.repeat(m.length));
+    if (!stripped.toLowerCase().includes(lowerNeedle)) continue;
+    const text = line.trim().replace(/^(?:[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+|>\s*|#{1,6}\s+)+/, '');
+    const snippet = text.length <= SNIPPET_MAX_LENGTH ? text : `${text.slice(0, SNIPPET_MAX_LENGTH)}…`;
+    items.push({ line: i, snippet });
+  }
+  return items;
+}
+
+/** 在快照内收集「未链接提及」：提到标题但没有用 [[...]] 链接的笔记与所在行 */
+async function collectUnlinkedFromSnapshot(
+  snapshot: NoteIndexSnapshot,
+  targetPath: string,
+  signal?: AbortSignal,
+): Promise<UnlinkedMentionGroup[]> {
+  const title = noteBaseName(targetPath);
+  if (!title) return [];
+  const targetKey = pathKey(targetPath);
+  const sources = snapshot.entries.filter((entry) => entry.isMarkdown && pathKey(entry.path) !== targetKey);
+  const groups: UnlinkedMentionGroup[] = [];
+
+  for (let start = 0; start < sources.length; start += READ_CONCURRENCY) {
+    if (signal?.aborted) return [];
+    const batch = sources.slice(start, start + READ_CONCURRENCY);
+    const contents = await Promise.all(batch.map(readNoteContent));
+    batch.forEach((source, index) => {
+      const items = findUnlinkedMentions(contents[index], title);
+      if (items.length > 0) {
+        groups.push({ path: source.path, name: source.stem, relPath: source.relPath, items });
+      }
+    });
+  }
+
+  const mtimeOf = new Map(sources.map((entry) => [entry.path, entry.mtime]));
+  return groups.sort((left, right) => (mtimeOf.get(right.path) ?? 0) - (mtimeOf.get(left.path) ?? 0));
+}
+
+/** 收集「未链接提及」：提到当前文档标题但还没加 [[链接]] 的笔记 */
+export async function collectUnlinkedMentions(targetPath: string, signal?: AbortSignal): Promise<UnlinkedMentionGroup[]> {
+  const root = resolveVaultRoot(targetPath);
+  if (!root) return [];
+  const snapshot = await loadNoteIndex(root);
+  return collectUnlinkedFromSnapshot(snapshot, targetPath, signal);
+}
+
 /** 文件被本模块以外的流程改写后丢弃其缓存（索引中的修改时间可能尚未刷新） */
 export function forgetCachedWikiLinks(path: string): void {
   linkCache.delete(pathKey(path));
@@ -134,4 +245,5 @@ export function forgetCachedWikiLinks(path: string): void {
 /** 仅测试：清空缓存 */
 export function resetBacklinkCacheForTest(): void {
   linkCache.clear();
+  contentCache.clear();
 }

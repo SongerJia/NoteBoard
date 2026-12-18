@@ -22,7 +22,12 @@ import {
 import { BitableGridView } from './BitableGridView';
 import { BitableKanbanView } from './BitableKanbanView';
 import { BitableGanttView, createGanttConfig } from './BitableGanttView';
+import { BitableCalendarView, createCalendarConfig } from './BitableCalendarView';
+import { BitableGalleryView, createGalleryConfig } from './BitableGalleryView';
 import { BitableRecordPanel } from './BitableRecordPanel';
+import { importCsvIntoDocument } from './bitableCsvImport';
+import { readDocument } from '../../core/ipc/commands';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
 // 工作台只加载轻量宿主，实际界面由独立安装的插件提供。
 import { WorkbenchView } from '../plugins/WorkbenchView';
 import { takeBitableRecordRequest } from './recordOpenRequests';
@@ -84,6 +89,8 @@ import {
   Copy,
   Trash2,
   ChevronDown,
+  Calendar,
+  LayoutGrid,
 } from 'lucide-react';
 
 interface BitableEditorProps {
@@ -365,7 +372,7 @@ export function BitableEditor({ docKey }: BitableEditorProps) {
 
   const handleCreateView = (type: BitableViewType) => {
     setAddViewMenu(null);
-    const baseName = type === 'grid' ? '表格视图' : type === 'kanban' ? '看板视图' : type === 'workbench' ? '工作台' : '甘特图';
+    const baseName = type === 'grid' ? '表格视图' : type === 'kanban' ? '看板视图' : type === 'workbench' ? '工作台' : type === 'calendar' ? '日历视图' : type === 'gallery' ? '画廊视图' : '甘特图';
     let createdName = baseName;
     const newViewId = createId('view');
     commitChange((prev) => {
@@ -377,6 +384,8 @@ export function BitableEditor({ docKey }: BitableEditorProps) {
       const newView: BitableViewConfig = { id: newViewId, name: createdName, type, groupByColumnId };
       // 甘特图开箱即用：自动挑选开始/结束日期字段与标题字段，避免新建后是一张空时间轴
       if (type === 'gantt') newView.gantt = createGanttConfig(prev.columns);
+      if (type === 'calendar') newView.calendar = createCalendarConfig(prev.columns);
+      if (type === 'gallery') newView.gallery = createGalleryConfig(prev.columns);
       return {
         ...prev,
         views: [...prev.views, newView],
@@ -644,6 +653,19 @@ export function BitableEditor({ docKey }: BitableEditorProps) {
         };
       });
       showToast('已在该分组下新增卡片');
+    },
+    [commitChange],
+  );
+
+  // 日历视图：在某一天新建记录（日期列预填该天；dateTime 补 00:00:00）
+  const handleAddRowWithDate = useCallback(
+    (dateKey: string, dateColumnId: string) => {
+      commitChange((prev) => {
+        const col = prev.columns.find((c) => c.id === dateColumnId);
+        const value = col?.type === 'dateTime' ? `${dateKey} 00:00:00` : dateKey;
+        return { ...prev, rows: [...prev.rows, createRow(prev.columns, { [dateColumnId]: value })] };
+      });
+      showToast(`已在 ${dateKey} 新建记录`);
     },
     [commitChange],
   );
@@ -1082,6 +1104,34 @@ export function BitableEditor({ docKey }: BitableEditorProps) {
     }
   };
 
+  // 导入 CSV/TSV：选择文件 → 读取文本 → 合并进当前多维表格（新建/复用列 + 追加行）
+  const handleImportCsv = async () => {
+    try {
+      const selected = await openDialog({
+        multiple: false,
+        title: '选择 CSV / TSV 文件',
+        filters: [
+          { name: 'CSV / TSV 表格文件', extensions: ['csv', 'tsv', 'txt'] },
+          { name: '全部文件', extensions: ['*'] },
+        ],
+      });
+      if (!selected || Array.isArray(selected)) return;
+      const payload = await readDocument(selected as string);
+      const text = payload?.content ?? '';
+      if (!text.trim()) {
+        showToast('文件内容为空', 'warning');
+        return;
+      }
+      const result = importCsvIntoDocument(data, text);
+      commitChange(() => result.doc);
+      const parts = [`新增 ${result.addedRows} 行`, result.addedColumns > 0 ? `新增 ${result.addedColumns} 列` : '复用已有列'];
+      showToast(`已导入 CSV：${parts.join('，')}${result.warnings.length ? `；${result.warnings.join('；')}` : ''}`, 'success');
+    } catch (e) {
+      console.error('导入 CSV 失败:', e);
+      showToast('导入 CSV 失败：' + (e instanceof Error ? e.message : String(e)), 'error');
+    }
+  };
+
   // 数据搜索与基于字段类型专有排序计算
   const filteredAndSortedRows = useMemo(() => {
     let result = [...data.rows];
@@ -1249,6 +1299,10 @@ export function BitableEditor({ docKey }: BitableEditorProps) {
                     <Kanban size={13} />
                   ) : v.type === 'workbench' ? (
                     <LayoutDashboard size={13} />
+                  ) : v.type === 'calendar' ? (
+                    <Calendar size={13} />
+                  ) : v.type === 'gallery' ? (
+                    <LayoutGrid size={13} />
                   ) : (
                     <ChartGantt size={13} />
                   )}
@@ -1420,6 +1474,12 @@ export function BitableEditor({ docKey }: BitableEditorProps) {
                 <button type="button" className="nb-bitable-menu-item" onClick={() => handleCreateView('workbench')}>
                   <LayoutDashboard size={13} /><span>新建工作台视图</span>
                 </button>
+                <button type="button" className="nb-bitable-menu-item" onClick={() => handleCreateView('calendar')}>
+                  <Calendar size={13} /><span>新建日历视图</span>
+                </button>
+                <button type="button" className="nb-bitable-menu-item" onClick={() => handleCreateView('gallery')}>
+                  <LayoutGrid size={13} /><span>新建画廊视图</span>
+                </button>
               </FloatingPanel>
             )}
           </div>
@@ -1517,6 +1577,17 @@ export function BitableEditor({ docKey }: BitableEditorProps) {
                 >
                   <FileSpreadsheet size={13} />
                   <span>导出 CSV</span>
+                </button>
+                <button
+                  type="button"
+                  className="nb-bitable-menu-item"
+                  onClick={() => {
+                    setExportMenu(null);
+                    void handleImportCsv();
+                  }}
+                >
+                  <FileSpreadsheet size={13} />
+                  <span>导入 CSV</span>
                 </button>
               </FloatingPanel>
             )}
@@ -1704,6 +1775,24 @@ export function BitableEditor({ docKey }: BitableEditorProps) {
             onOpenRecord={setRecordPanelRowId}
             // 工作台补丁按字段 ID 提交，复用现有单元格更新与历史记录流程。
             onUpdateRow={(rowId, patch) => { for (const [key, value] of Object.entries(patch)) handleUpdateRow(rowId, key, value); }} />
+        ) : activeView.type === 'calendar' ? (
+          <BitableCalendarView
+            columns={data.columns}
+            rows={filteredAndSortedRows}
+            config={activeView.calendar}
+            onUpdateConfig={(partial) => handleUpdateViewConfig({ calendar: { ...(activeView.calendar ?? {}), ...partial } })}
+            onOpenRecord={setRecordPanelRowId}
+            onAddRowWithDate={handleAddRowWithDate}
+            onUpdateRow={handleUpdateRow}
+          />
+        ) : activeView.type === 'gallery' ? (
+          <BitableGalleryView
+            columns={data.columns}
+            rows={filteredAndSortedRows}
+            config={activeView.gallery}
+            onUpdateConfig={(partial) => handleUpdateViewConfig({ gallery: { ...(activeView.gallery ?? {}), ...partial } })}
+            onOpenRecord={setRecordPanelRowId}
+          />
         ) : (
           <BitableGanttView
             columns={data.columns}
@@ -1740,6 +1829,8 @@ export function BitableEditor({ docKey }: BitableEditorProps) {
           <BitableRecordPanel
             row={recordPanelRow}
             columns={data.columns}
+            rows={data.rows}
+            onOpenRecord={(rowId) => setRecordPanelRowId(rowId)}
             parentTitle={recordPanelParentTitle}
             onUpdateRow={handleUpdateRow}
             onManageColumnOption={handleManageColumnOption}

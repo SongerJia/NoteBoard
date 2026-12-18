@@ -7,7 +7,7 @@ import { FileText, RefreshCw } from 'lucide-react';
 import { Tooltip } from '../../components/Tooltip';
 import { useWindowStore } from '../../stores/windowStore';
 import { useDocumentStore } from '../../stores/documentStore';
-import { collectBacklinks, type BacklinkGroup, type BacklinkItem } from './backlinks';
+import { collectBacklinks, collectUnlinkedMentions, type BacklinkGroup, type BacklinkItem, type UnlinkedMentionGroup } from './backlinks';
 import { getNoteIndexVersion, invalidateNoteIndex, subscribeNoteIndex } from './noteIndex';
 import { openNotePath, revealWikiOccurrence, whenDocumentReady } from './wikiLinkNavigation';
 import { parseWikiLinkInner, wikiLinkLabel } from './wikiLinkSyntax';
@@ -45,6 +45,7 @@ export function BacklinksPanel() {
   const activePath = useWindowStore((state) => (state.activeKey ? state.getTab(state.activeKey)?.path ?? null : null));
   const indexVersion = useSyncExternalStore(subscribeNoteIndex, getNoteIndexVersion);
   const [groups, setGroups] = useState<BacklinkGroup[] | null>(null);
+  const [mentions, setMentions] = useState<UnlinkedMentionGroup[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [contentTick, setContentTick] = useState(0);
 
@@ -65,22 +66,33 @@ export function BacklinksPanel() {
   // 切换文档时先清空，避免短暂显示上一篇文档的反向链接
   useEffect(() => {
     setGroups(null);
+    setMentions(null);
   }, [activePath]);
 
   useEffect(() => {
     if (!activePath) {
       setGroups(null);
+      setMentions(null);
       return;
     }
     const controller = new AbortController();
     setLoading(true);
-    collectBacklinks(activePath, controller.signal)
-      .then((result) => {
-        if (!controller.signal.aborted) setGroups(result);
+    Promise.all([
+      collectBacklinks(activePath, controller.signal),
+      collectUnlinkedMentions(activePath, controller.signal),
+    ])
+      .then(([result, mentionResult]) => {
+        if (!controller.signal.aborted) {
+          setGroups(result);
+          setMentions(mentionResult);
+        }
       })
       .catch((error) => {
         console.error('[backlinks] 收集反向链接失败:', error);
-        if (!controller.signal.aborted) setGroups([]);
+        if (!controller.signal.aborted) {
+          setGroups([]);
+          setMentions([]);
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -143,6 +155,36 @@ export function BacklinksPanel() {
           </div>
         ))}
       </div>
+
+      {/* 未链接提及：提到当前文档标题但还没加 [[链接]] 的笔记 */}
+      {mentions !== null && mentions.length > 0 && (
+        <div className="nb-backlinks-unlinked" aria-label="未链接提及" style={{ marginTop: 10, borderTop: '1px dashed var(--editor-border)', paddingTop: 8 }}>
+          <div className="nb-backlinks-toolbar">
+            <span>未链接提及 · {mentions.reduce((sum, g) => sum + g.items.length, 0)} 处</span>
+          </div>
+          {mentions.map((group) => (
+            <div key={group.path} className="nb-backlinks-group">
+              <Tooltip content={group.relPath} side="left">
+                <button type="button" className="nb-backlinks-source" onClick={() => void openNotePath(group.path)}>
+                  <FileText size={13} />
+                  <span className="nb-backlinks-source-name">{group.name}</span>
+                  <span className="nb-backlinks-count">{group.items.length}</span>
+                </button>
+              </Tooltip>
+              {group.items.map((item) => (
+                <button
+                  key={item.line}
+                  type="button"
+                  className="nb-backlinks-snippet"
+                  onClick={() => void openNotePath(group.path)}
+                >
+                  {item.snippet}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

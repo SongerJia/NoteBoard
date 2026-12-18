@@ -7,12 +7,13 @@ import React, { Suspense, lazy, useState, useRef, useEffect, useImperativeHandle
 import {
   isDateTimeFieldType,
   type BitableColumn,
+  type BitableRow,
   type ColumnOptionAction,
   type LongTextConfig,
   type SelectOptionColor,
 } from './bitableTypes';
 import { OptionBadge, SelectOptionsPanel } from './BitableOptions';
-import { getAnchorRect, type AnchorRect } from './BitableFloating';
+import { FloatingPanel, getAnchorRect, type AnchorRect } from './BitableFloating';
 import { areCellValuesEqual, createId, previewLongText, resolveLongTextConfig } from './bitableUtils';
 import { BitableMarkdown } from './BitableMarkdown';
 // 🔴 富文本编辑器复用了整条 Markdown 编辑器链路（约 600 KiB），只在编辑 Markdown 长文本时才需要：
@@ -21,7 +22,9 @@ import type { RichTextMode } from './BitableRichTextEditor';
 import { loadBitableRichText, prefetchBitableRichText } from './bitableRichTextLoader';
 import { BitableLongTextPopover } from './BitableLongTextPopover';
 import { DateTimeFieldEditor } from './BitableDateTimePicker';
-import { Star, Check, ExternalLink } from 'lucide-react';
+import { Star, Check, ExternalLink, FolderOpen, FileUp } from 'lucide-react';
+import * as ipc from '../../core/ipc/commands';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { handleLinkClick } from '../editor-md/linkHandler';
 import { useWindowStore } from '../../stores/windowStore';
 
@@ -109,6 +112,13 @@ interface CellEditorProps {
    * - form：记录详情侧边栏，舒展、始终可直接编辑（多行文本、即时日期选择等）
    */
   variant?: 'cell' | 'form';
+  /** 关联字段点选可用：本表全部行，用于解析关联记录标题与点选列表 */
+  columns?: BitableColumn[];
+  rows?: BitableRow[];
+  /** 当前行 ID：关联点选时不让自己指向自己 */
+  activeRowId?: string;
+  /** 打开目标记录（记录详情面板） */
+  onOpenRecord?: (rowId: string) => void;
 }
 
 /** 空值占位的统一表现：表格中空单元格直接留白（不间断空格仅用于撑住行高） */
@@ -202,11 +212,17 @@ export function BitableCellEditor({
   onChange,
   onManageColumnOption,
   variant = 'cell',
+  columns,
+  rows,
+  activeRowId,
+  onOpenRecord,
 }: CellEditorProps) {
   const [editing, setEditing] = useState(false);
   const [inputValue, setInputValue] = useState<string>('');
   // 选项面板锚点：面板通过 Portal 渲染，彻底规避单元格 overflow 裁剪问题
   const [panelAnchor, setPanelAnchor] = useState<AnchorRect | null>(null);
+  // 关联字段的记录点选面板锚点
+  const [relationAnchor, setRelationAnchor] = useState<AnchorRect | null>(null);
   // 多行文本编辑弹层的开关与编辑形态（可视化 / Markdown 源码）
   const [longTextEditorOpen, setLongTextEditorOpen] = useState(false);
   const [richMode, setRichMode] = useState<RichTextMode>('rich');
@@ -228,7 +244,7 @@ export function BitableCellEditor({
   /** 双击与空格共用编辑入口；直接交互的复选框、评分、进度字段保持原有行为。 */
   const startEditing = () => {
     if (variant !== 'cell') return;
-    if (column.type === 'text' || column.type === 'number' || column.type === 'link') {
+    if (column.type === 'text' || column.type === 'number' || column.type === 'link' || column.type === 'url' || column.type === 'file' || column.type === 'relation') {
       setInputValue(String(value ?? ''));
       setEditing(true);
     } else if (column.type === 'longText') {
@@ -254,10 +270,304 @@ export function BitableCellEditor({
   // 表单模式下控件常驻可编辑，需随外部值变化同步内部输入态
   useEffect(() => {
     if (variant !== 'form') return;
-    if (column.type === 'text' || column.type === 'longText' || column.type === 'number' || column.type === 'link') {
+    if (column.type === 'text' || column.type === 'longText' || column.type === 'number' || column.type === 'link' || column.type === 'url' || column.type === 'file' || column.type === 'relation') {
       setInputValue(value === null || value === undefined ? '' : String(value));
     }
   }, [variant, column.id, column.type, value]);
+
+  // 公式字段：只读，直接显示预计算好的值（由视图调用方传入）
+  if (column.type === 'formula') {
+    return (
+      <div
+        style={{
+          width: '100%',
+          height: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          padding: '4px 8px',
+          fontSize: 13,
+          color: 'var(--editor-text, #1e293b)',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+        }}
+        title={String(value ?? '')}
+      >
+        {String(value ?? '') || EMPTY_HINT}
+      </div>
+    );
+  }
+
+  // ── 1b. 文件 (File) ──
+  // 显示：路径 + 打开；编辑/表单：输入框 + 选择文件按钮
+  if (column.type === 'file') {
+    const pickFile = async () => {
+      try {
+        const picked = await openDialog({
+          multiple: false,
+          title: '选择文件',
+          filters: [{ name: '所有文件', extensions: ['*'] }],
+        });
+        if (picked && typeof picked === 'string') setInputValue(picked);
+      } catch {
+        // 弹窗不可用（如网页端）时忽略，用户仍可手动输入路径
+      }
+    };
+    const openFile = () => {
+      if (value) void ipc.openWithDefaultApp(String(value)).catch(() => undefined);
+    };
+
+    if (variant === 'form') {
+      return (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <input
+            type="text"
+            value={inputValue}
+            placeholder="文件路径"
+            onChange={(e) => setInputValue(e.target.value)}
+            onBlur={() => {
+              if (!areCellValuesEqual(value, inputValue)) {
+                onChange(inputValue);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                if (!areCellValuesEqual(value, inputValue)) {
+                  onChange(inputValue);
+                }
+                e.currentTarget.blur();
+              }
+            }}
+            style={FORM_INPUT_STYLE}
+          />
+          <button type="button" className="nb-bitable-btn" onClick={() => void pickFile()} style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+            <FileUp size={11} />
+            选择文件
+          </button>
+          {Boolean(inputValue) && (
+            <button type="button" className="nb-bitable-btn-ghost" aria-label="打开文件" onClick={openFile} style={{ padding: 2, color: 'var(--editor-accent, #3b82f6)' }}>
+              <FolderOpen size={12} />
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    if (editing) {
+      return (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%' }}>
+          <input
+            ref={inputRef}
+            type="text"
+            value={inputValue}
+            onChange={(e) => setInputValue(e.target.value)}
+            onBlur={() => {
+              if (!areCellValuesEqual(value, inputValue)) {
+                onChange(inputValue);
+              }
+              setEditing(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                if (!areCellValuesEqual(value, inputValue)) {
+                  onChange(inputValue);
+                }
+                setEditing(false);
+              } else if (e.key === 'Escape') {
+                setEditing(false);
+              }
+            }}
+            style={CELL_INPUT_STYLE}
+          />
+          <button type="button" className="nb-bitable-btn" onClick={() => void pickFile()} style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+            <FileUp size={11} />
+            选择文件
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        onDoubleClick={startEditing}
+        style={{
+          width: '100%',
+          height: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '4px 8px',
+          fontSize: 13,
+          cursor: 'pointer',
+        }}
+      >
+        <span
+          style={{
+            color: value ? 'var(--editor-text, #1e293b)' : 'var(--editor-text-muted, #94a3b8)',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {String(value ?? '') || EMPTY_HINT}
+        </span>
+        {Boolean(value) && (
+          <button type="button" className="nb-bitable-btn-ghost" aria-label="打开文件" onClick={openFile} style={{ padding: 2, color: 'var(--editor-accent, #3b82f6)' }}>
+            <FolderOpen size={12} />
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  // ── 1c. 关联 (Relation) ──
+  // 存储目标记录 ID；显示时解析出对方标题，可一键打开。点选需要传入 rows/columns。
+  if (column.type === 'relation') {
+    const relationRows = rows ?? [];
+    const rowTitle = (r: BitableRow): string => {
+      const textCol = columns?.find((c) => c.type === 'text')?.id;
+      const v = textCol ? r[textCol] : undefined;
+      const s = v === undefined || v === null ? '' : String(v).trim();
+      if (s) return s;
+      const longCol = columns?.find((c) => c.type === 'longText')?.id;
+      const lv = longCol ? r[longCol] : undefined;
+      const ls = lv === undefined || lv === null ? '' : String(lv).trim();
+      return ls ? ls.split(/\r?\n/)[0] : r.id;
+    };
+    const target = value ? relationRows.find((r) => r.id === String(value)) : undefined;
+    const displayText = target ? rowTitle(target) : String(value ?? '');
+    const openRelation = () => {
+      if (target && onOpenRecord) onOpenRecord(target.id);
+    };
+    const openRelationPicker = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      const anchor = getAnchorRect(cellRef.current);
+      if (anchor) setRelationAnchor(anchor);
+    };
+    const listRows = relationRows.filter((r) => r.id !== activeRowId).slice(0, 100);
+
+    if (variant === 'form') {
+      return (
+        <>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <input type="text" value={displayText} placeholder="关联本表记录" readOnly style={FORM_INPUT_STYLE} />
+            {listRows.length > 0 && (
+              <button type="button" className="nb-bitable-btn" onClick={openRelationPicker} style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+                选择记录
+              </button>
+            )}
+            {Boolean(target) && (
+              <button type="button" className="nb-bitable-btn-ghost" aria-label="打开关联记录" onClick={openRelation} style={{ padding: 2, color: 'var(--editor-accent, #3b82f6)' }}>
+                <ExternalLink size={12} />
+              </button>
+            )}
+          </div>
+          {relationAnchor && (
+            <FloatingPanel anchor={relationAnchor} trigger={cellRef.current} align="right" width={260} onClose={() => setRelationAnchor(null)}>
+              {listRows.length === 0 ? (
+                <div style={{ padding: 8, fontSize: 11, color: 'var(--editor-text-muted, #64748b)' }}>没有可关联的记录</div>
+              ) : (
+                <div style={{ maxHeight: 260, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  {listRows.map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      className="nb-bitable-menu-item"
+                      onClick={() => {
+                        onChange(r.id);
+                        setRelationAnchor(null);
+                      }}
+                      style={{ textAlign: 'left', justifyContent: 'flex-start' }}
+                    >
+                      {rowTitle(r)}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </FloatingPanel>
+          )}
+        </>
+      );
+    }
+
+    if (editing) {
+      return (
+        <>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%' }}>
+            <input
+              ref={inputRef}
+              type="text"
+              value={displayText}
+              readOnly
+              style={CELL_INPUT_STYLE}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setEditing(false);
+              }}
+              onBlur={() => setEditing(false)}
+            />
+            {listRows.length > 0 && (
+              <button type="button" className="nb-bitable-btn" onClick={openRelationPicker} style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+                选择记录
+              </button>
+            )}
+          </div>
+          {relationAnchor && (
+            <FloatingPanel anchor={relationAnchor} trigger={cellRef.current} align="right" width={260} onClose={() => setRelationAnchor(null)}>
+              <div style={{ maxHeight: 260, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                {listRows.map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    className="nb-bitable-menu-item"
+                    onClick={() => {
+                      onChange(r.id);
+                      setRelationAnchor(null);
+                      setEditing(false);
+                    }}
+                    style={{ textAlign: 'left', justifyContent: 'flex-start' }}
+                  >
+                    {rowTitle(r)}
+                  </button>
+                ))}
+              </div>
+            </FloatingPanel>
+          )}
+        </>
+      );
+    }
+
+    return (
+      <div
+        onDoubleClick={startEditing}
+        style={{
+          width: '100%',
+          height: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '4px 8px',
+          fontSize: 13,
+          cursor: 'pointer',
+        }}
+      >
+        <span
+          style={{
+            color: target ? 'var(--editor-text, #1e293b)' : 'var(--editor-text-muted, #94a3b8)',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {displayText || EMPTY_HINT}
+        </span>
+        {Boolean(target) && onOpenRecord && (
+          <button type="button" className="nb-bitable-btn-ghost" aria-label="打开关联记录" onClick={openRelation} style={{ padding: 2, color: 'var(--editor-accent, #3b82f6)' }}>
+            <ExternalLink size={12} />
+          </button>
+        )}
+      </div>
+    );
+  }
 
   // ── 1. 单行文本字段 (Text) ──
   // 单行文本在任何形态下都不承载换行：回车即提交，需要多行内容请改用「多行文本」字段
@@ -904,7 +1214,7 @@ export function BitableCellEditor({
   }
 
   // ── 9. 超链接 (Link) ──
-  if (column.type === 'link') {
+  if (column.type === 'link' || column.type === 'url') {
     if (variant === 'form') {
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

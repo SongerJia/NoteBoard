@@ -16,6 +16,7 @@ import {
   type SortRule,
 } from './bitableTypes';
 import { BitableCellEditor } from './BitableCellEditor';
+import { formulaValue } from './bitableFormula';
 import { SelectOptionsPanel, OptionBadge } from './BitableOptions';
 import { DragGhost, FloatingPanel, getAnchorRect, type AnchorRect } from './BitableFloating';
 import { BitableContextMenu } from './BitableContextMenu';
@@ -160,6 +161,10 @@ const ALL_FIELD_TYPES: BitableFieldType[] = [
   'rating',
   'progress',
   'link',
+  'url',
+  'file',
+  'relation',
+  'formula',
 ];
 
 /** 「日期与时间」分组下的二级类型 */
@@ -3194,9 +3199,13 @@ export function BitableGridView({
                           <BitableCellEditor
                             ref={selection.type === 'range' && isAnchor && normalizedSelection?.isSingleCell ? selectedCellEditorRef : undefined}
                             column={col}
-                            value={row[col.id]}
+                            value={col.type === 'formula' ? formulaValue(col, row, columns) : row[col.id]}
                             onChange={(newVal) => onUpdateRow(row.id, col.id, newVal)}
                             onManageColumnOption={onManageColumnOption}
+                            columns={columns}
+                            rows={rows}
+                            activeRowId={row.id}
+                            onOpenRecord={onOpenRecord}
                           />
                         </div>
                       </div>

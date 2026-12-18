@@ -3,8 +3,8 @@
 // 数据来源：windowStore（标签）、documentStore（元信息与内容镜像）、editor capabilities（实时统计）、
 // tagsStore（标签）、docTasks（正文待办）。不写盘、不改变任何状态。
 
-import { useEffect, useMemo, type ReactNode } from 'react';
-import { Info, X, Copy } from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Info, X, Copy, Plus, Trash2, Check, Pencil } from 'lucide-react';
 import { useWindowStore } from '../../stores/windowStore';
 import { useDocumentStore } from '../../stores/documentStore';
 import { getEditorCapabilities } from '../../core/editor/editorRegistry';
@@ -12,6 +12,9 @@ import { useTagsStore } from '../tags/tagsStore';
 import { styleFromColor, paletteFromName } from '../tags/tagColors';
 import { extractDocTasks } from '../tasks/docTasks';
 import { showToast } from '../../stores/toastStore';
+import { writeDocument } from '../../core/ipc/commands';
+import { reloadFromDisk } from '../external/externalChangeActions';
+import { isValidPropKey, parseDocProperties, setFrontmatterProp } from '../properties/frontmatterProps';
 
 function formatBytes(size: number): string {
   if (!size || size <= 0) return '—';
@@ -70,6 +73,60 @@ export function DocumentPropertiesDialog({ isOpen, onClose }: { isOpen: boolean;
     if (!activeTab?.path) return [];
     return docs[activeTab.path] ?? [];
   }, [activeTab?.path, docs]);
+
+  // ── frontmatter 属性（可编辑） ──
+  const props = useMemo(() => parseDocProperties(doc?.content ?? ''), [doc?.content]);
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [editValue, setEditValue] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [newKey, setNewKey] = useState('');
+  const [newValue, setNewValue] = useState('');
+
+  /**
+   * 写回 frontmatter 改动：先 flush 当前编辑内容取权威文本 → 写盘 → reloadFromDisk 同步内核。
+   */
+  const applyPropChange = async (key: string, value: string | null) => {
+    if (!activeTab?.path) {
+      showToast('文档尚未保存，无法写入属性', 'warning');
+      return;
+    }
+    try {
+      const caps = getEditorCapabilities(activeTab.key);
+      const captured = caps ? await caps.flush('save') : null;
+      const base = captured?.content ?? useDocumentStore.getState().getDocument(activeTab.key)?.content ?? '';
+      const next = setFrontmatterProp(base, key, value);
+      if (next === base) return;
+      await writeDocument(activeTab.path, next, doc?.encoding ?? 'utf8', doc?.eol ?? 'lf');
+      await reloadFromDisk(activeTab.path, { silent: true });
+      showToast(value === null ? `已删除属性「${key}」` : `已保存属性「${key}」`, 'success');
+    } catch (e) {
+      console.error('保存 frontmatter 属性失败:', e);
+      showToast('保存属性失败', 'error');
+    }
+  };
+
+  const startEditProp = (key: string, value: string) => {
+    setEditingKey(key);
+    setEditValue(value);
+  };
+  const commitEditProp = async () => {
+    if (editingKey === null) return;
+    const key = editingKey;
+    setEditingKey(null);
+    await applyPropChange(key, editValue);
+  };
+  const commitNewProp = async () => {
+    const k = newKey.trim();
+    if (!isValidPropKey(k)) {
+      showToast('属性名不能为空，且不能包含 : # 或换行', 'warning');
+      return;
+    }
+    setAdding(false);
+    const v = newValue;
+    setNewKey('');
+    setNewValue('');
+    await applyPropChange(k, v);
+  };
 
   if (!isOpen) return null;
 
@@ -200,6 +257,74 @@ export function DocumentPropertiesDialog({ isOpen, onClose }: { isOpen: boolean;
               )}
             </div>
           </div>
+
+          {/* frontmatter 属性（可编辑）：键值展示 + 行内编辑 + 删除 + 新增 */}
+          {activeTab.kind === 'markdown' && (
+            <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '4px 0', borderBottom: '1px dashed var(--editor-border)' }}>
+              <span style={{ width: 76, flexShrink: 0, fontSize: 12, color: 'var(--editor-text-muted)' }}>属性</span>
+              <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {props.length === 0 && !adding && (
+                  <span style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>暂无 frontmatter 属性</span>
+                )}
+                {props.map((prop) => (
+                  <div key={prop.key} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+                    <span style={{ color: 'var(--editor-text-muted)', flexShrink: 0 }}>{prop.key}</span>
+                    {editingKey === prop.key ? (
+                      <>
+                        <input
+                          autoFocus
+                          aria-label={`编辑属性 ${prop.key}`}
+                          value={editValue}
+                          onChange={(e) => setEditValue(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void commitEditProp();
+                            else if (e.key === 'Escape') setEditingKey(null);
+                          }}
+                          style={{ flex: 1, minWidth: 0, border: '1px solid var(--editor-border)', borderRadius: 4, padding: '2px 6px', fontSize: 12, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
+                        />
+                        <button type="button" className="nb-btn nb-btn-soft" aria-label="保存属性" onClick={() => void commitEditProp()} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, padding: 0 }}><Check size={11} /></button>
+                        <button type="button" className="nb-btn nb-btn-soft" aria-label="取消编辑属性" onClick={() => setEditingKey(null)} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, padding: 0 }}><X size={11} /></button>
+                      </>
+                    ) : (
+                      <>
+                        <span style={{ flex: 1, minWidth: 0, wordBreak: 'break-all', color: 'var(--editor-text)', userSelect: 'text' }}>{prop.value}</span>
+                        <button type="button" className="nb-btn nb-btn-soft" aria-label={`编辑属性 ${prop.key}`} title="编辑" onClick={() => startEditProp(prop.key, prop.value)} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, padding: 0 }}><Pencil size={11} /></button>
+                        <button type="button" className="nb-btn nb-btn-soft" aria-label={`删除属性 ${prop.key}`} title="删除属性" onClick={() => void applyPropChange(prop.key, null)} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, padding: 0 }}><Trash2 size={11} /></button>
+                      </>
+                    )}
+                  </div>
+                ))}
+                {adding ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <input
+                      autoFocus
+                      aria-label="新属性名"
+                      placeholder="属性名"
+                      value={newKey}
+                      onChange={(e) => setNewKey(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') void commitNewProp(); else if (e.key === 'Escape') setAdding(false); }}
+                      style={{ width: 90, border: '1px solid var(--editor-border)', borderRadius: 4, padding: '2px 6px', fontSize: 12, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
+                    />
+                    <input
+                      aria-label="新属性值"
+                      placeholder="值"
+                      value={newValue}
+                      onChange={(e) => setNewValue(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') void commitNewProp(); else if (e.key === 'Escape') setAdding(false); }}
+                      style={{ flex: 1, minWidth: 0, border: '1px solid var(--editor-border)', borderRadius: 4, padding: '2px 6px', fontSize: 12, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
+                    />
+                    <button type="button" className="nb-btn nb-btn-soft" aria-label="保存新属性" onClick={() => void commitNewProp()} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, padding: 0 }}><Check size={11} /></button>
+                    <button type="button" className="nb-btn nb-btn-soft" aria-label="取消新增属性" onClick={() => setAdding(false)} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, padding: 0 }}><X size={11} /></button>
+                  </div>
+                ) : (
+                  <button type="button" className="nb-btn nb-btn-soft" onClick={() => setAdding(true)} style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, padding: '2px 8px' }}>
+                    <Plus size={11} />
+                    添加属性
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {docTaskCounts && (
             <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '4px 0' }}>

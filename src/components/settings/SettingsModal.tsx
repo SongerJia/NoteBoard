@@ -3,7 +3,7 @@
 // 页名与搜索索引见 settingsSearchIndex.ts；详见 docs/06-主题与设计规范.md 及 docs/07-UI布局与交互规范.md
 
 import { useState, useEffect, useRef } from 'react';
-import { X, Palette, Type, Keyboard, Info, FileText, FileCode, Folder, LayoutTemplate, RefreshCw, ExternalLink, Save, Cloud, ChevronRight, Monitor, History, PanelTop, PanelLeft, UserRound, Users, Globe, RotateCcw, Search, RotateCw, Home, FoldHorizontal, Table as TableIcon, type LucideIcon } from 'lucide-react';
+import { X, Palette, Type, Keyboard, Info, FileText, FileCode, Folder, LayoutGrid, LayoutTemplate, RefreshCw, ExternalLink, Save, Cloud, ChevronRight, Monitor, History, PanelTop, PanelLeft, UserRound, Users, Globe, RotateCcw, Search, RotateCw, Home, FoldHorizontal, Table as TableIcon, type LucideIcon } from 'lucide-react';
 import { AUTO_SAVE_DELAY_MAX_MS, AUTO_SAVE_DELAY_MIN_MS, DEFAULT_SETTINGS, clampAutoSaveDelayMs, useSettingsStore, useTitleBarButtons } from '../../stores/settingsStore';
 import { ConfirmDialog } from '../../features/sync/SyncControls';
 import { ThemeSection } from '../../features/theme-packs/ThemeSection';
@@ -44,6 +44,7 @@ import { isAdmin } from '../../features/account/accountState';
 import { HistorySettingsPanel } from '../../features/versionHistory/HistorySettingsPanel';
 import { useLayoutStore } from '../../stores/layoutStore';
 import { CreateFormatsSettings } from './CreateFormatsSettings';
+import { DashboardSettings } from './DashboardSettings';
 import { supportsCompactMode } from '../../features/window/compactMode';
 // 本地文件搜索设置（仅桌面端展示）
 import { LocalSearchSettingsCard, WebSearchSettingsCard } from '../../features/localSearch/LocalSearchSettings';
@@ -1590,6 +1591,15 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                 {/* 新建入口：主页与「+」菜单中哪些格式直接展示、哪些收进更多 */}
                 <div data-setting-id="createFormats" style={{ padding: '18px 20px', background: 'var(--editor-surface)', borderRadius: 'var(--radius-md)', border: '1px solid var(--editor-border)' }}>
                   <CreateFormatsSettings />
+                </div>
+
+                {/* 仪表盘：主页上显示的 widget（今日任务 / 今日日记 / 迷你月历 / 文档拓扑图）的开关与顺序 */}
+                <div data-setting-id="dashboard" style={{ padding: '18px 20px', background: 'var(--editor-surface)', borderRadius: 'var(--radius-md)', border: '1px solid var(--editor-border)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 13, marginBottom: 10 }}>
+                    <LayoutGrid size={15} color="var(--accent-strong)" />
+                    <span>仪表盘</span>
+                  </div>
+                  <DashboardSettings />
                 </div>
 
                 {/* HTML 链接：笔记等文档中点击本地 HTML 链接时交给系统浏览器还是在本软件中分屏预览

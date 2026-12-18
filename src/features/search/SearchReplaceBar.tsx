@@ -127,6 +127,18 @@ export function SearchReplaceBar({
     [searchText, replaceText, caseSensitive, wholeWord, isRegex],
   );
 
+  // 替换前预览：第一处匹配原文 → 替换后文本（受当前选项约束；能力未提供时不显示）
+  const replacePreview = useMemo(() => {
+    if (!isOpen || !replaceExpanded || !searchText) return null;
+    const search = getSearch();
+    if (!search?.previewReplace) return null;
+    try {
+      return search.previewReplace(searchOptions);
+    } catch {
+      return null;
+    }
+  }, [isOpen, replaceExpanded, searchText, searchOptions, matchCount, getSearch]);
+
   // 触发实时搜索并更新匹配统计
   const runSearch = useCallback(() => {
     if (!isOpen) return;
@@ -612,6 +624,29 @@ export function SearchReplaceBar({
               </Tooltip>
             </div>
           </>
+        )}
+
+        {/* 替换预览：将影响多少处 + 第一处的原文 → 替换后 */}
+        {replaceExpanded && searchText && matchCount > 0 && (
+          <div
+            aria-label="替换预览"
+            style={{
+              fontSize: 11,
+              color: 'var(--editor-text-secondary)',
+              display: 'flex',
+              gap: 6,
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              paddingTop: 2,
+            }}
+          >
+            <span>将替换 {matchCount} 处</span>
+            {replacePreview && (
+              <span style={{ color: 'var(--editor-text-muted)' }}>
+                首处：「{replacePreview.matched}」→「{replacePreview.replaced}」
+              </span>
+            )}
+          </div>
         )}
       </div>
 

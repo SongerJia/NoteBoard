@@ -13,8 +13,11 @@ import {
   Star,
   FolderSync,
   Clock,
+  LayoutDashboard,
 } from 'lucide-react';
 import { useSyncStore } from '../stores/syncStore';
+import { useTasksStore } from '../features/tasks/tasksStore';
+import { useCalendarStore } from '../features/calendar/calendarStore';
 import { formatShortcut } from '../core/shortcuts';
 import { getCreateFormat, type CreateFormatId } from '../features/welcome/createFormats';
 import { useCreateFormats } from '../features/welcome/useCreateFormats';
@@ -24,6 +27,7 @@ import { CodeBadge } from './CodeBadge';
 import { openDocument } from '../features/editor-code/orchestration/openDocument';
 import { loadRecentDocs, type RecentDoc } from '../features/recent/recentDocs';
 import { getStreakDays, getTodayChars } from '../features/stats/writingStats';
+import { DashboardWidgets } from '../features/dashboard/DashboardWidgets';
 
 interface WelcomeScreenProps {
   onOpenFile?: () => void;
@@ -206,22 +210,26 @@ void loadRecentDocs(12).then(setRecent);
   const moreFormats = createFormats.more.map(toCreateAction);
 
   return (
-    <div
-      style={{
-        width: '100%',
-        height: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: compact ? '20px 14px' : '32px 24px',
-        boxSizing: 'border-box',
-        background: 'var(--editor-bg)',
-        color: 'var(--editor-text)',
-        fontFamily: 'var(--content-font-family)',
-        overflowY: 'auto',
-      }}
-    >
+      <div
+        style={{
+          width: '100%',
+          height: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'flex-start',
+          // 顶部留出标题栏（拖动条 + 主行）的高度 + 间距，整体下移，避免顶部被菜单栏遮挡
+          paddingTop: 56,
+          paddingLeft: compact ? 14 : 24,
+          paddingRight: compact ? 14 : 24,
+          paddingBottom: 32,
+          boxSizing: 'border-box',
+          background: 'var(--editor-bg)',
+          color: 'var(--editor-text)',
+          fontFamily: 'var(--content-font-family)',
+          overflowY: 'auto',
+        }}
+      >
       {/* 顶部 Logo 与名称 */}
       <div
         style={{
@@ -394,6 +402,30 @@ void loadRecentDocs(12).then(setRecent);
           </div>
         </div>
       )}
+
+      {/* 仪表盘：按设置配置的 widget，按内容差异化布局 */}
+      {(() => {
+        const openTasks = () => useTasksStore.getState().setPanelOpen(true);
+        const openCalendar = () => useCalendarStore.getState().setOpen(true);
+        return (
+          <div
+            style={{
+              width: '100%',
+              maxWidth: 880,
+              marginTop: 14,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+              <LayoutDashboard size={14} color="var(--accent-strong)" />
+              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--editor-text-secondary)' }}>仪表盘</span>
+              <button type="button" className="nb-btn nb-btn-soft" onClick={openCalendar} style={{ fontSize: 11, marginLeft: 'auto' }}>
+                打开日历
+              </button>
+            </div>
+            <DashboardWidgets onOpenTasks={openTasks} onOpenCalendar={openCalendar} />
+          </div>
+        );
+      })()}
 
       {/* 第二部分：横在中间的“更多格式”折叠通栏按钮（没有收进更多的格式时不渲染） */}
       {moreFormats.length > 0 && (

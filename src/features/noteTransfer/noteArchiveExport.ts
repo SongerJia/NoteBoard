@@ -16,6 +16,7 @@ import {
   MARKDOWN_FILE, relativeArchivePath, resolveArchivePath, suggestedArchiveName, validateArchivePath,
 } from './archivePaths';
 import { rewriteMarkdownDestinations, scanMarkdownDestinations } from './markdownDestinations';
+import { buildManifestText, MANIFEST_PREFIX, MANIFEST_SUFFIX, sha256Hex, type ManifestEntry } from '../export/exportManifest';
 
 /** 单篇笔记与文件夹打包所需的源路径及工作区范围。 */
 export type ExportRequest =
@@ -96,6 +97,7 @@ export async function buildNoteArchive(request: ExportRequest) {
   const nameKey = (name: string) => name.normalize('NFC').toLowerCase();
   const notes: Array<ArchiveEntry & { readRoot: string | null; liveKey?: string }> = [];
   let byteCount = 0;
+  const manifestEntries: ManifestEntry[] = [];
 
   const reserveName = (name: string) => {
     validateArchivePath(name);
@@ -104,11 +106,13 @@ export async function buildNoteArchive(request: ExportRequest) {
     if (names.has(key)) throw new Error(`归档包含不可跨端使用的同名项：${name}`);
     names.add(key);
   };
-  const addFile = (entry: ArchiveEntry, bytes: Uint8Array) => {
+  const addFile = async (entry: ArchiveEntry, bytes: Uint8Array) => {
     byteCount += bytes.byteLength;
     if (bytes.byteLength > ARCHIVE_FILE_LIMIT) throw new Error(`单个文件最多 50 MB：${entry.name}`);
     if (byteCount > ARCHIVE_TOTAL_LIMIT) throw new Error('导出包内容最多 200 MB，请缩小导出范围');
     archive.file(entry.name, bytes, { date: entry.mtime ? new Date(entry.mtime) : undefined });
+    // 导出校验：记录每个文件的 SHA-256（写进 manifest，导出后可逐文件核对）
+    manifestEntries.push({ name: entry.name, size: bytes.byteLength, sha256: await sha256Hex(bytes) });
   };
   const readFile = (entry: ArchiveEntry, allowedRoot: string) => {
     if ((entry.size ?? 0) > ARCHIVE_FILE_LIMIT) throw new Error(`单个文件最多 50 MB：${entry.name}`);
@@ -119,7 +123,7 @@ export async function buildNoteArchive(request: ExportRequest) {
     if (entry.path) filePaths.set(pathKey(entry.path), entry);
     if (entry.directory) archive.folder(entry.name);
     else if (MARKDOWN_FILE.test(entry.name)) notes.push({ ...entry, readRoot, liveKey });
-    else if (readRoot) addFile(entry, await readFile(entry, readRoot));
+    else if (readRoot) await addFile(entry, await readFile(entry, readRoot));
   };
 
   if (request.kind === 'note') {
@@ -197,7 +201,11 @@ export async function buildNoteArchive(request: ExportRequest) {
     }
     const bytes = request.kind === 'backup' && diskBytes && !edits.length
       ? diskBytes : new TextEncoder().encode(rewriteMarkdownDestinations(source, edits));
-    addFile(entry, bytes);
+    await addFile(entry, bytes);
   }
+  // 导出校验清单：放在归档根，避开用户同名文件
+  let manifestName = `${MANIFEST_PREFIX}${MANIFEST_SUFFIX}`;
+  for (let index = 2; names.has(nameKey(manifestName)); index++) manifestName = `${MANIFEST_PREFIX}-${index}${MANIFEST_SUFFIX}`;
+  archive.file(manifestName, buildManifestText(manifestEntries));
   return { archive, warnings };
 }

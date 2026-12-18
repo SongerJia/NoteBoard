@@ -52,6 +52,12 @@ export interface ReplaceOutcome extends MatchStats {
   error?: string;
 }
 
+/** 替换预览：第一处匹配的原文与替换后的文本 */
+export interface ReplacePreview {
+  matched: string;
+  replaced: string;
+}
+
 /**
  * 文本搜索能力组：由编辑器侧实现并注册，屏蔽 CodeMirror / TipTap 内核差异。
  * 搜索栏与快捷键只依赖本接口，不接触任何内核实例。
@@ -66,6 +72,8 @@ export interface SearchCapabilities {
   findLast(options: TextSearchOptions): MatchStats;
   replace(options: TextSearchOptions): ReplaceOutcome;
   replaceAll(options: TextSearchOptions): ReplaceOutcome;
+  /** 替换前预览：第一处匹配的原文 → 替换后文本（可选，未实现则不显示预览） */
+  previewReplace?(options: TextSearchOptions): ReplacePreview | null;
 }
 
 /**

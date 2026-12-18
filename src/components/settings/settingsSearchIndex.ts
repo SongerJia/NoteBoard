@@ -81,6 +81,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   },
   { id: 'localSearch', tab: 'general', section: IS_WEB ? '全局搜索' : '本地文件搜索', label: IS_WEB ? '全局搜索' : '本地文件搜索', keywords: ['搜索', '索引', '全文搜索', '磁盘'], available: () => SUPPORTS_LOCAL_SEARCH && !IS_MOBILE_UI },
   { id: 'createFormats', tab: 'general', section: '新建入口', label: '新建入口', keywords: ['主页', '新建菜单', '格式', '加号', '更多'] },
+  { id: 'dashboard', tab: 'general', section: '仪表盘', label: '仪表盘', keywords: ['主页', '首页', '仪表盘', 'widget', '卡片', '任务', '日记', '月历', '拓扑图'] },
   { id: 'htmlOpenMode', tab: 'general', section: 'HTML 链接', label: 'HTML 链接打开方式', keywords: ['浏览器', '网页', 'html'], available: DESKTOP_ONLY },
 
   // 外观

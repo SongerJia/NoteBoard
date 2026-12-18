@@ -1,9 +1,9 @@
 // 任务中心弹窗：待办列表（按优先级倒序、今日高亮）+ 勾选/删除 + 正文待办 + 同步到表格；
 // 新增任务改为「新增任务」按钮 → 弹出独立新增表单（标题/优先级/开始日期/结束日期/关联文档）。
 
-import { useEffect, useMemo, useState } from 'react';
-import { CheckSquare, Plus, Check, Trash2, CalendarDays, ListChecks, ChevronDown, ChevronRight, LayoutGrid, Table2, FolderOpen, Search, Pencil, Link2, X } from 'lucide-react';
-import { useTasksStore, isDueToday, isOverdue, type Task, type TaskPriority } from './tasksStore';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { CheckSquare, Plus, Check, Trash2, CalendarDays, ListChecks, ChevronDown, ChevronRight, LayoutGrid, Table2, FolderOpen, Search, Pencil, Link2, X, Repeat, AlarmClock } from 'lucide-react';
+import { useTasksStore, isDueToday, isOverdue, type Task, type TaskPriority, type TaskRepeat } from './tasksStore';
 import { loadTaskBitableTarget, saveTaskBitableTarget, clearTaskBitableTarget, locateTaskInBitable, loadSyncStatus, type TaskBitableTarget } from './taskBitableTarget';
 import { useWindowStore } from '../../stores/windowStore';
 import { useDocumentStore } from '../../stores/documentStore';
@@ -42,6 +42,9 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
   const [syncing, setSyncing] = useState(false);
   // 列表排序：优先级 / 结束日期 / 开始日期
   const [sortMode, setSortMode] = useState<'priority' | 'dueDate' | 'startDate'>('priority');
+  // 任务视图：筛选（今日 / 逾期 / 高优 / 重复 / 有提醒 / 无日期）与分组（优先 / 到期 / 关联文档）
+  const [filterMode, setFilterMode] = useState<'all' | 'today' | 'overdue' | 'high' | 'repeat' | 'remind' | 'nodate'>('all');
+  const [groupBy, setGroupBy] = useState<'none' | 'priority' | 'due' | 'doc'>('none');
   // 搜索
   const [searchText, setSearchText] = useState('');
   // 任务表单弹窗（新增/编辑共用）：标题/优先级/开始日期/结束日期/关联文档
@@ -52,6 +55,9 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
   const [addStartDate, setAddStartDate] = useState('');
   const [addDueDate, setAddDueDate] = useState('');
   const [addDocPath, setAddDocPath] = useState<string | undefined>(undefined);
+  // 重复规则（'' = 不重复）与当日提醒时间（HH:mm，'' = 不提醒）
+  const [addRepeat, setAddRepeat] = useState<TaskRepeat | ''>('');
+  const [addRemindTime, setAddRemindTime] = useState('');
   // 已完成折叠
   const [showDone, setShowDone] = useState(false);
   // 联动表格目标：同步成功后记住，用于任务行「在表格中查看」
@@ -84,6 +90,8 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
     setAddStartDate('');
     setAddDueDate('');
     setAddDocPath(activePath);
+    setAddRepeat('');
+    setAddRemindTime('');
     setAddModalOpen(true);
   };
 
@@ -95,6 +103,8 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
     setAddStartDate(task.startDate ?? '');
     setAddDueDate(task.dueDate ?? '');
     setAddDocPath(task.docPath);
+    setAddRepeat(task.repeat ?? '');
+    setAddRemindTime(task.remindTime ?? '');
     setAddModalOpen(true);
   };
 
@@ -232,7 +242,19 @@ const toggleDocItem = (line: number, text: string) => {
     const doneAll = tasks.filter((t) => t.done);
     const q = searchText.trim().toLowerCase();
     const match = (t: Task) => !q || t.title.toLowerCase().includes(q);
-    const open = openAll.filter(match);
+    // 筛选：按到期状态 / 优先级 / 重复 / 提醒 / 无日期
+    const filterMatch = (t: Task) => {
+      switch (filterMode) {
+        case 'today': return isDueToday(t, now);
+        case 'overdue': return isOverdue(t, now);
+        case 'high': return t.priority === 'high';
+        case 'repeat': return Boolean(t.repeat);
+        case 'remind': return Boolean(t.remindTime);
+        case 'nodate': return !t.dueDate;
+        default: return true;
+      }
+    };
+    const open = openAll.filter(match).filter(filterMatch);
     const done = doneAll.filter(match);
     const prio = (t: Task) => (t.priority === 'high' ? 0 : t.priority === 'normal' ? 1 : 2);
     open.sort((a, b) => {
@@ -260,7 +282,38 @@ const toggleDocItem = (line: number, text: string) => {
       overdueCount: openAll.filter((t) => isOverdue(t, now)).length,
       todayCount: openAll.filter((t) => isDueToday(t, now)).length,
     };
-  }, [tasks, now, sortMode, searchText]);
+  }, [tasks, now, sortMode, searchText, filterMode]);
+
+  // 分组显示：按 优先级 / 到期状态 / 关联文档 把当前列表分组（组内保持原排序）
+  const groupedOpenTasks = useMemo(() => {
+    if (groupBy === 'none') return null;
+    const groupOf = (t: Task): { key: string; label: string; order: number } => {
+      if (groupBy === 'priority') {
+        if (t.priority === 'high') return { key: 'high', label: '高优先级', order: 0 };
+        if (t.priority === 'normal') return { key: 'normal', label: '中优先级', order: 1 };
+        return { key: 'low', label: '低优先级', order: 2 };
+      }
+      if (groupBy === 'due') {
+        if (isOverdue(t, now)) return { key: 'overdue', label: '已逾期', order: 0 };
+        if (isDueToday(t, now)) return { key: 'today', label: '今天到期', order: 1 };
+        if (t.dueDate) return { key: 'future', label: '未来', order: 2 };
+        return { key: 'none', label: '无日期', order: 3 };
+      }
+      const name = t.docPath ? t.docPath.split(/[\\/]/).pop() ?? t.docPath : '未关联文档';
+      return { key: t.docPath ?? '__none__', label: name, order: t.docPath ? 0 : 1 };
+    };
+    const buckets = new Map<string, { key: string; label: string; order: number; tasks: Task[] }>();
+    for (const task of openTasks) {
+      const g = groupOf(task);
+      const bucket = buckets.get(g.key) ?? { key: g.key, label: g.label, order: g.order, tasks: [] };
+      bucket.tasks.push(task);
+      buckets.set(g.key, bucket);
+    }
+    return [...buckets.values()].sort((a, b) => a.order - b.order || a.label.localeCompare(b.label));
+  }, [openTasks, groupBy, now]);
+  // 渲染用分组：不分组时退化为单个无标题分组
+  const displayGroups: Array<{ key: string; label: string; tasks: Task[] }> =
+    groupedOpenTasks ?? [{ key: '__all__', label: '', tasks: openTasks }];
 
   // 命令面板等入口打开弹窗时焦点可能不在弹窗内，补全局 Esc 关闭
   useEffect(() => {
@@ -320,6 +373,8 @@ const toggleDocItem = (line: number, text: string) => {
         startDate: addStartDate || undefined,
         dueDate: addDueDate || undefined,
         docPath: addDocPath,
+        repeat: addRepeat,
+        remindTime: addRemindTime,
       });
       showToast('已更新任务', 'success');
     } else {
@@ -327,6 +382,8 @@ const toggleDocItem = (line: number, text: string) => {
         priority: addPriority,
         startDate: addStartDate || undefined,
         dueDate: addDueDate || undefined,
+        repeat: addRepeat || undefined,
+        remindTime: addRemindTime || undefined,
       });
       showToast('已添加任务，同步到表格可查看', 'success');
     }
@@ -447,6 +504,33 @@ const toggleDocItem = (line: number, text: string) => {
               <option value="dueDate">按结束日期</option>
               <option value="startDate">按开始日期</option>
             </select>
+            <select
+              aria-label="筛选"
+              title="筛选任务视图"
+              value={filterMode}
+              onChange={(e) => setFilterMode(e.target.value as typeof filterMode)}
+              style={{ border: '1px solid var(--editor-border)', borderRadius: 4, padding: '4px 6px', fontSize: 12, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
+            >
+              <option value="all">全部</option>
+              <option value="today">今日到期</option>
+              <option value="overdue">已逾期</option>
+              <option value="high">高优先级</option>
+              <option value="repeat">重复任务</option>
+              <option value="remind">有提醒</option>
+              <option value="nodate">无日期</option>
+            </select>
+            <select
+              aria-label="分组"
+              title="分组显示任务"
+              value={groupBy}
+              onChange={(e) => setGroupBy(e.target.value as typeof groupBy)}
+              style={{ border: '1px solid var(--editor-border)', borderRadius: 4, padding: '4px 6px', fontSize: 12, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
+            >
+              <option value="none">不分组</option>
+              <option value="priority">按优先级分组</option>
+              <option value="due">按到期状态分组</option>
+              <option value="doc">按关联文档分组</option>
+            </select>
           </div>
 
           {/* 正文里的待办（`- [ ]`）：勾选写回正文，点击文本定位 */}
@@ -525,7 +609,14 @@ const toggleDocItem = (line: number, text: string) => {
                   待办 · {openTasks.length} 项（{sortMode === 'priority' ? '按优先级倒序' : sortMode === 'dueDate' ? '按结束日期' : '按开始日期'}）
                 </div>
               )}
-              {openTasks.map((task) => {
+              {displayGroups.map((group) => (
+                <Fragment key={group.key}>
+                  {groupBy !== 'none' && (
+                    <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--editor-text-secondary)', marginTop: 2 }}>
+                      {group.label}（{group.tasks.length}）
+                    </div>
+                  )}
+                  {group.tasks.map((task) => {
                 const isToday = isDueToday(task, now);
                 const overdue = isOverdue(task, now);
                 return (
@@ -591,6 +682,26 @@ const toggleDocItem = (line: number, text: string) => {
                         {isToday && <span style={{ marginLeft: 4, fontWeight: 600 }}>· 今日</span>}
                       </span>
                     )}
+                    {task.repeat && (
+                      <span
+                        title={`重复：${task.repeat === 'daily' ? '每天' : task.repeat === 'weekly' ? '每周' : '每月'}`}
+                        aria-label={`重复：${task.repeat === 'daily' ? '每天' : task.repeat === 'weekly' ? '每周' : '每月'}`}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 10, color: 'var(--editor-text-muted)', flexShrink: 0 }}
+                      >
+                        <Repeat size={10} />
+                        {task.repeat === 'daily' ? '日' : task.repeat === 'weekly' ? '周' : '月'}
+                      </span>
+                    )}
+                    {task.remindTime && (
+                      <span
+                        title={`提醒时间 ${task.remindTime}`}
+                        aria-label={`提醒时间 ${task.remindTime}`}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 10, color: 'var(--editor-text-muted)', flexShrink: 0 }}
+                      >
+                        <AlarmClock size={10} />
+                        {task.remindTime}
+                      </span>
+                    )}
                     {task.docPath && (
                       <button
                         type="button"
@@ -627,6 +738,8 @@ const toggleDocItem = (line: number, text: string) => {
                   </div>
                 );
               })}
+                </Fragment>
+              ))}
 
               {doneTasks.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
@@ -867,6 +980,29 @@ const toggleDocItem = (line: number, text: string) => {
                   aria-label="结束日期"
                   value={addDueDate}
                   onChange={(e) => setAddDueDate(e.target.value)}
+                  style={{ flex: 1, border: '1px solid var(--editor-border)', borderRadius: 4, padding: '6px 8px', fontSize: 12, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
+                />
+              </div>
+              {/* 重复规则 + 当日提醒时间 */}
+              <div style={{ display: 'flex', gap: 8 }}>
+                <select
+                  aria-label="重复"
+                  value={addRepeat}
+                  onChange={(e) => setAddRepeat(e.target.value as TaskRepeat | '')}
+                  title="完成后自动生成下一个周期的任务"
+                  style={{ flex: 1, border: '1px solid var(--editor-border)', borderRadius: 4, padding: '6px 8px', fontSize: 12, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
+                >
+                  <option value="">不重复</option>
+                  <option value="daily">每天</option>
+                  <option value="weekly">每周</option>
+                  <option value="monthly">每月</option>
+                </select>
+                <input
+                  type="time"
+                  aria-label="提醒时间"
+                  title="当天到这个时间提醒一次（需设置结束日期为当天）"
+                  value={addRemindTime}
+                  onChange={(e) => setAddRemindTime(e.target.value)}
                   style={{ flex: 1, border: '1px solid var(--editor-border)', borderRadius: 4, padding: '6px 8px', fontSize: 12, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
                 />
               </div>

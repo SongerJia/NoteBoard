@@ -99,13 +99,13 @@ describe('结果过滤', () => {
 });
 
 describe('已存查询', () => {
-  it('保存去重并最多 5 条', () => {
+  it('保存去重并最多 20 条（智能文件夹扩展上限）', () => {
     const filters = { kind: 'all' as const, days: 0 as const, dir: null };
-    for (let i = 0; i < 6; i++) saveSearch(`关键词${i}`, filters);
-    saveSearch('关键词5', filters); // 重复保存应去重
+    for (let i = 0; i < 21; i++) saveSearch(`关键词${i}`, filters);
+    saveSearch('关键词20', filters); // 重复保存应去重
     const saved = loadSavedSearches();
-    expect(saved).toHaveLength(5);
-    expect(saved[0].query).toBe('关键词5');
+    expect(saved).toHaveLength(20);
+    expect(saved[0].query).toBe('关键词20');
   });
 
   it('删除指定已存查询', () => {

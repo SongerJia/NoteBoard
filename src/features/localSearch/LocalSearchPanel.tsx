@@ -134,6 +134,13 @@ function LocalSearchDialog() {
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [history, setHistory] = useState<string[]>(() => loadSearchHistory());
   const [filters, setFilters] = useState<SearchFilters>(EMPTY_FILTERS);
+  // 智能文件夹：应用外部带入的过滤条件（一次性消费后清空）
+  const pendingFilters = useLocalSearchStore((s) => s.pendingFilters);
+  useEffect(() => {
+    if (!pendingFilters) return;
+    setFilters(pendingFilters);
+    useLocalSearchStore.getState().setPendingFilters(null);
+  }, [pendingFilters]);
   // 过滤参数下推到 Rust：类型/时间/目录在查询循环里生效，避免被 limit 截断
   const filterArgs = useMemo(() => {
     const kinds = filters.kind === 'all' ? undefined : [filters.kind];

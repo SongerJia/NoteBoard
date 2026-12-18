@@ -3,13 +3,15 @@
 import type { SearchFilters } from './searchFilters';
 
 const STORE_KEY = 'nb.search.savedQueries';
-const LIMIT = 5;
+const LIMIT = 20;
 
 export interface SavedSearch {
   id: string;
   query: string;
   filters: SearchFilters;
   savedAt: number;
+  /** 设为智能文件夹（固定展示） */
+  pinned?: boolean;
 }
 
 export function loadSavedSearches(): SavedSearch[] {
@@ -48,6 +50,17 @@ export function saveSearch(query: string, filters: SearchFilters): SavedSearch[]
 
 export function removeSavedSearch(id: string): SavedSearch[] {
   const next = loadSavedSearches().filter((item) => item.id !== id);
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
+/** 切换某条保存的搜索的「智能文件夹」固定状态 */
+export function togglePinSavedSearch(id: string): SavedSearch[] {
+  const next = loadSavedSearches().map((item) => (item.id === id ? { ...item, pinned: !item.pinned } : item));
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(next));
   } catch {

@@ -21,6 +21,7 @@ import {
   executeFindLast,
   executeReplace,
   executeReplaceAll,
+  previewReplace,
 } from '../search/searchController';
 import {
   handleExpandJson,
@@ -60,6 +61,7 @@ export function createCodeEditorCapabilities(
     findLast: (options: TextSearchOptions) => executeFindLast({ type: 'codemirror', view }, options),
     replace: (options: TextSearchOptions) => executeReplace({ type: 'codemirror', view }, options),
     replaceAll: (options: TextSearchOptions) => executeReplaceAll({ type: 'codemirror', view }, options),
+    previewReplace: (options: TextSearchOptions) => previewReplace({ type: 'codemirror', view }, options),
   };
 
   // 代码操作能力：JSON/XML/大小写转换，内部持有内核视图
