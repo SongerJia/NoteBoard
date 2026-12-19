@@ -169,6 +169,7 @@ export const DEFAULT_SETTINGS: Settings = {
     showWindowShortcut: '',
     updateChannel: 'github',
     autoCheckUpdate: true,
+    taskNotify: true,
   },
   localSearch: {
     enabled: false,

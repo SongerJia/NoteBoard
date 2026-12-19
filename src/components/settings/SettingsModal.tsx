@@ -1924,6 +1924,21 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                 </div>
 
                 {/* 自动检查更新：启动及每 5 分钟静默检查，默认开启；网页版由部署者更新，不显示 */}
+                {/* 任务到期提醒：到点任务同时发系统通知 */}
+                <div data-setting-id="taskNotify" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '8px 0' }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--editor-text)' }}>任务到期提醒（系统通知）</div>
+                    <div style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>到达提醒时间时，在系统通知中心提示并可点击打开任务中心</div>
+                  </div>
+                  <button
+                    type="button"
+                    className={settings.system.taskNotify ? 'nb-btn nb-btn-primary' : 'nb-btn nb-btn-soft'}
+                    onClick={() => setSystem({ taskNotify: !settings.system.taskNotify })}
+                    style={{ fontSize: 12, flexShrink: 0 }}
+                  >
+                    {settings.system.taskNotify ? '已开启' : '已关闭'}
+                  </button>
+                </div>
                 {!IS_WEB && <AutoCheckUpdateToggle />}
 
                 {/* 更新渠道：检测更新、安装包、字体与插件的下载来源 */}

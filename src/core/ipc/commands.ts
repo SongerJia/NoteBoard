@@ -781,3 +781,8 @@ export function localSearchDrives(): Promise<LocalSearchDrive[]> {
 export function setWebSearchEnabled(enabled: boolean): Promise<boolean> {
   return invoke<boolean>('local_search_web_set_enabled', { enabled });
 }
+
+/** 发送一条系统通知（桌面端；任务到期提醒使用） */
+export function sendNotification(title: string, body: string): Promise<void> {
+  return invoke<void>('send_notification', { title, body });
+}

@@ -40,6 +40,8 @@ pub mod theme_packs;
 pub mod attachments;
 // 工作区健康检查（断链/重复/空文件/损坏 JSON 等）
 pub mod health;
+// 系统通知：任务到期提醒投递到桌面通知中心
+pub mod notification;
 
 use state::AppState;
 use std::sync::Mutex;
@@ -105,6 +107,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_os::init());
+
+    // 系统通知（桌面端）
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_notification::init());
 
     // 窗口尺寸/位置记忆仅桌面端有意义
     // 不记忆窗口装饰：装饰由各平台配置决定，避免旧版本保存的系统标题栏状态被恢复
@@ -183,6 +189,7 @@ pub fn run() {
             window::commands::focus_window,
             window::commands::close_window,
             window::commands::set_show_window_shortcut,
+            notification::send_notification,
             window::commands::set_traffic_lights_hidden,
             #[cfg(desktop)]
             window::tab_drag::start_tab_drag,

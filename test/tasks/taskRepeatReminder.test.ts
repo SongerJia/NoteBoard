@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { nextRepeatDue, useTasksStore, type Task } from '../../src/features/tasks/tasksStore';
-import { collectDueReminders, reminderKey } from '../../src/features/tasks/taskReminderScheduler';
+import { collectDueReminders, collectOverdueReminders, overdueReminderKey, reminderKey } from '../../src/features/tasks/taskReminderScheduler';
 
 function reset(): void {
   localStorage.clear();
@@ -42,6 +42,24 @@ describe('collectDueReminders 到点提醒', () => {
     expect(collectDueReminders([base], {}, new Date(2026, 11, 18, 8, 59))).toEqual([]);
     expect(collectDueReminders([{ ...base, done: true }], {}, new Date(2026, 11, 18, 10, 0))).toEqual([]);
     expect(collectDueReminders([base], {}, new Date(2026, 11, 17, 10, 0))).toEqual([]);
+  });
+});
+
+describe('collectOverdueReminders 逾期提醒', () => {
+  const base: Task = { id: 't1', title: '交报告', done: false, createdAt: 1, priority: 'normal', dueDate: '2026-12-18' };
+
+  it('逾期任务每天提醒一次，已提醒不再命中', () => {
+    const now = new Date(2026, 11, 19, 9, 0);
+    expect(collectOverdueReminders([base], {}, now).map((t) => t.id)).toEqual(['t1']);
+    const fired = { [overdueReminderKey(base, '2026-12-19')]: true as const };
+    expect(collectOverdueReminders([base], fired, now)).toEqual([]);
+  });
+
+  it('当天未到期、已完成、无到期日的不提醒', () => {
+    const now = new Date(2026, 11, 18, 9, 0);
+    expect(collectOverdueReminders([base], {}, now)).toEqual([]);
+    expect(collectOverdueReminders([{ ...base, done: true }], {}, new Date(2026, 11, 19, 9, 0))).toEqual([]);
+    expect(collectOverdueReminders([{ ...base, dueDate: undefined }], {}, new Date(2026, 11, 19, 9, 0))).toEqual([]);
   });
 });
 

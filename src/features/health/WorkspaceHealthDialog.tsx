@@ -7,6 +7,8 @@ import { AlertTriangle, CheckCircle2, FolderSearch, HardDrive, RefreshCw } from 
 import * as ipc from '../../core/ipc/commands';
 import type { MissingReference, WorkspaceHealthResult } from '../../core/ipc/types';
 import { useExplorerStore } from '../explorer/explorerStore';
+import { confirmDanger } from '../explorer/confirmDanger';
+import { useTasksStore } from '../tasks/tasksStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { showToast } from '../../stores/toastStore';
 import { openDocument } from '../editor-code/orchestration/openDocument';
@@ -34,6 +36,7 @@ export function WorkspaceHealthDialog({ isOpen, onClose }: { isOpen: boolean; on
 
   const [result, setResult] = useState<WorkspaceHealthResult | null>(null);
   const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const extraDirs = useMemo(() => {
@@ -89,6 +92,69 @@ export function WorkspaceHealthDialog({ isOpen, onClose }: { isOpen: boolean; on
     }
   }, []);
 
+  const cleanupEmpty = useCallback(async () => {
+    const targets = result?.empty_files ?? [];
+    if (targets.length === 0 || busy) return;
+    const ok = await confirmDanger(`将把 ${targets.length} 个空文件移到回收站，确定继续？`);
+    if (!ok) return;
+    setBusy(true);
+    let failed = 0;
+    for (const path of targets) {
+      try {
+        await ipc.moveToTrash(path);
+      } catch {
+        failed += 1;
+      }
+    }
+    setBusy(false);
+    showToast(failed > 0 ? `已删除 ${targets.length - failed} 个，${failed} 个失败` : `已删除 ${targets.length} 个空文件`, failed > 0 ? 'warning' : 'success');
+    void runScan();
+  }, [busy, result, runScan]);
+
+  const cleanupDuplicates = useCallback(async () => {
+    const groups = result?.duplicate_groups ?? [];
+    if (groups.length === 0 || busy) return;
+    const count = groups.reduce((sum, group) => sum + group.files.length - 1, 0);
+    const ok = await confirmDanger(`重复文件将保留每组一份，其余 ${count} 个移到回收站，确定继续？`);
+    if (!ok) return;
+    setBusy(true);
+    let failed = 0;
+    for (const group of groups) {
+      for (const path of group.files.slice(1)) {
+        try {
+          await ipc.moveToTrash(path);
+        } catch {
+          failed += 1;
+        }
+      }
+    }
+    setBusy(false);
+    const freed = result ? groups.reduce((sum, g) => sum + g.size * (g.files.length - 1), 0) : 0;
+    showToast(failed > 0 ? `已清理 ${count - failed} 个，${failed} 个失败` : `已清理 ${count} 个重复文件，释放 ${formatBytes(freed)}`, failed > 0 ? 'warning' : 'success');
+    void runScan();
+  }, [busy, result, runScan]);
+
+  const createMissingTasks = useCallback(async () => {
+    const missing = result?.missing ?? [];
+    if (missing.length === 0 || busy) return;
+    const byName = new Map<string, string[]>();
+    for (const item of missing) {
+      const list = byName.get(item.name) ?? [];
+      list.push(item.file);
+      byName.set(item.name, list);
+    }
+    const ok = await confirmDanger(`将把 ${byName.size} 个缺失引用生成待办，确认继续？`);
+    if (!ok) return;
+    let added = 0;
+    for (const [name, files] of byName) {
+      useTasksStore.getState().addTask(`补回缺失附件：${name}`, undefined, { priority: 'high' });
+      added += 1;
+      void files;
+    }
+    showToast(`已生成 ${added} 条待办`, 'success');
+    void runScan();
+  }, [busy, result, runScan]);
+
   if (!isOpen) return null;
 
   const summaryCard = (label: string, value: string, hint?: string) => (
@@ -108,10 +174,13 @@ export function WorkspaceHealthDialog({ isOpen, onClose }: { isOpen: boolean; on
     </div>
   );
 
-  const section = (title: string, count: number, children: React.ReactNode) => (
+  const section = (title: string, count: number, children: React.ReactNode, action?: React.ReactNode) => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--editor-text-secondary)' }}>
-        {title}（{count}）
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--editor-text-secondary)' }}>
+          {title}（{count}）
+        </span>
+        {action}
       </div>
       {children}
     </div>
@@ -264,7 +333,11 @@ export function WorkspaceHealthDialog({ isOpen, onClose }: { isOpen: boolean; on
                 section(
                   '断链引用',
                   result.missing_count,
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 180, overflowY: 'auto' }}>
+                  <>
+                    <button type="button" className="nb-btn nb-btn-soft" disabled={busy} onClick={() => void createMissingTasks()} style={{ fontSize: 11, color: 'var(--accent-strong)' }}>
+                      生成待办
+                    </button>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 180, overflowY: 'auto' }}>
                     {result.missing.map((missing) => (
                       <div key={`${missing.file}:${missing.line}:${missing.name}`} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 8px', borderRadius: 4, background: 'var(--editor-bg)', border: '1px solid var(--editor-border)', fontSize: 11 }}>
                         <button
@@ -283,14 +356,19 @@ export function WorkspaceHealthDialog({ isOpen, onClose }: { isOpen: boolean; on
                     {result.missing_count > result.missing.length && (
                       <div style={{ fontSize: 10, color: 'var(--editor-text-muted)' }}>仅展示前 {result.missing.length} 处</div>
                     )}
-                  </div>,
+                    </div>
+                  </>,
                 )}
 
               {result.duplicate_group_count > 0 &&
                 section(
                   '重复文件',
                   result.duplicate_group_count,
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 220, overflowY: 'auto' }}>
+                  <>
+                    <button type="button" className="nb-btn nb-btn-soft" disabled={busy} onClick={() => void cleanupDuplicates()} style={{ fontSize: 11, color: 'var(--accent-strong)' }}>
+                      清理重复（保留一份）
+                    </button>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 220, overflowY: 'auto' }}>
                     {result.duplicate_groups.map((group) => (
                       <div key={group.hash} style={{ border: '1px solid var(--editor-border)', borderRadius: 4, padding: '4px 8px', background: 'var(--editor-bg)' }}>
                         <div style={{ fontSize: 10, color: 'var(--editor-text-muted)', marginBottom: 2 }}>
@@ -308,11 +386,21 @@ export function WorkspaceHealthDialog({ isOpen, onClose }: { isOpen: boolean; on
                         ))}
                       </div>
                     ))}
-                  </div>,
+                    </div>
+                  </>,
                 )}
 
               {result.empty_count > 0 &&
-                section('空文件', result.empty_count, <div style={{ display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 160, overflowY: 'auto' }}>{result.empty_files.map((file) => fileRow(file, '0 B'))}</div>)}
+                section(
+                  '空文件',
+                  result.empty_count,
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 160, overflowY: 'auto' }}>
+                    {result.empty_files.map((file) => fileRow(file, '0 B'))}
+                  </div>,
+                  <button type="button" className="nb-btn nb-btn-soft" disabled={busy} onClick={() => void cleanupEmpty()} style={{ fontSize: 11, color: 'var(--accent-strong)' }}>
+                    删除空文件
+                  </button>,
+                )}
 
               {result.broken_json_count > 0 &&
                 section(

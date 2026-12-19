@@ -178,6 +178,17 @@ readingMode,
   useEffect(() => {
     let stopScheduler: (() => void) | null = null;
     let cancelled = false;
+    const onNotificationClick = async () => {
+      if (cancelled) return;
+      await import('../features/tasks/tasksStore').then((m) => m.useTasksStore.getState().setPanelOpen(true));
+      try {
+        const { getCurrentWindow } = await import('@tauri-apps/api/window');
+        await getCurrentWindow().setFocus();
+      } catch {
+        // 窗口聚焦失败不影响打开任务中心
+      }
+    };
+    window.addEventListener('nb:task-notification-clicked', onNotificationClick as EventListener);
     const timer = window.setTimeout(() => {
       void import('../features/tasks/dueReminder').then((m) => m.maybeShowDueReminder());
       void import('../features/tasks/taskReminderScheduler').then((m) => {
@@ -196,6 +207,7 @@ readingMode,
       cancelled = true;
       window.clearTimeout(timer);
       stopScheduler?.();
+      window.removeEventListener('nb:task-notification-clicked', onNotificationClick as EventListener);
     };
   }, []);
 

@@ -649,6 +649,8 @@ export interface SystemSettings {
   updateChannel?: UpdateChannel;
   /** 自动检查更新（默认 true）：启动及每 5 分钟静默检查；旧设置文件可能缺失 */
   autoCheckUpdate?: boolean;
+  /** 任务到期提醒是否同时发系统通知（默认 true） */
+  taskNotify?: boolean;
 }
 
 /** 本地文件搜索设置（仅桌面端生效） */
