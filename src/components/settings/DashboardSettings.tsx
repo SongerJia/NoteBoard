@@ -1,4 +1,4 @@
-// 设置 - 仪表盘：按 6 类分组，每类下勾选启用 widget（在「通用」里「新建入口」下方）
+// 设置 - 仪表盘：按 5 类分组，每类下勾选启用 widget（在「通用」里「新建入口」下方）
 
 import { useEffect, useState } from 'react';
 import {
@@ -10,18 +10,15 @@ import {
   CalendarDays,
   Star,
   Tag,
-  FolderSearch,
   LayoutDashboard,
   Grid3x3,
   Sparkles,
   BarChart3,
   FileStack,
+  FileSearch,
+  Archive,
   Network,
   Cloud,
-  Trash2,
-  HardDrive,
-  Search,
-  History,
   RotateCcw,
   type LucideIcon,
 } from 'lucide-react';
@@ -44,18 +41,15 @@ const ICONS: Record<string, LucideIcon> = {
   CalendarDays,
   Star,
   Tag,
-  FolderSearch,
   LayoutDashboard,
   Grid3x3,
   Sparkles,
   BarChart3,
   FileStack,
+  FileSearch,
+  Archive,
   Network,
   Cloud,
-  Trash2,
-  HardDrive,
-  Search,
-  History,
 };
 
 export function DashboardSettings() {

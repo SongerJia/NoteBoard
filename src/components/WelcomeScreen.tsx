@@ -3,31 +3,19 @@
 // 详见 docs/07-UI布局与交互规范.md §11
 
 import React, { useEffect, useState } from 'react';
-import {
-  FolderOpen,
-  FileSearch,
-  ChevronDown,
-  ChevronUp,
-  Sparkles,
-  Archive,
-  Star,
-  FolderSync,
-  Clock,
-  LayoutDashboard,
-} from 'lucide-react';
+import { ChevronDown, ChevronUp, Sparkles, FolderSync, LayoutDashboard } from 'lucide-react';
 import { useSyncStore } from '../stores/syncStore';
 import { useTasksStore } from '../features/tasks/tasksStore';
 import { useCalendarStore } from '../features/calendar/calendarStore';
-import { formatShortcut } from '../core/shortcuts';
 import { getCreateFormat, type CreateFormatId } from '../features/welcome/createFormats';
 import { useCreateFormats } from '../features/welcome/useCreateFormats';
 import { useLayoutStore } from '../stores/layoutStore';
 import { Tooltip } from './Tooltip';
 import { CodeBadge } from './CodeBadge';
-import { openDocument } from '../features/editor-code/orchestration/openDocument';
-import { loadRecentDocs, type RecentDoc } from '../features/recent/recentDocs';
 import { getStreakDays, getTodayChars } from '../features/stats/writingStats';
 import { DashboardWidgets } from '../features/dashboard/DashboardWidgets';
+
+const HOME_MAX_WIDTH = 880;
 
 interface WelcomeScreenProps {
   onOpenFile?: () => void;
@@ -76,10 +64,6 @@ const LABEL_TEXT_STYLE: React.CSSProperties = {
 };
 
 export function WelcomeScreen({
-  onOpenFile,
-  onOpenFolder,
-  onOpenStaging,
-  onOpenFavorites,
   onNewMarkdown,
   onNewText,
   onNewMindmap,
@@ -134,77 +118,11 @@ export function WelcomeScreen({
   // 常用新建操作列表（直接展示的格式，排入 3 列网格）
   const primaryCreateActions = createFormats.primary.map(toCreateAction);
 
-  // 最近文档：欢迎页顶部快速继续上次的工作（读取 Rust 侧最近记录）
-  const [recent, setRecent] = useState<RecentDoc[]>([]);
   // 写作统计：今日净新增字数与连续天数（只在本机累计）
   const [writing, setWriting] = useState<{ chars: number; streak: number }>({ chars: 0, streak: 0 });
   useEffect(() => {
-void loadRecentDocs(12).then(setRecent);
-  }, []);
-
-  useEffect(() => {
     setWriting({ chars: getTodayChars(), streak: getStreakDays() });
   }, []);
-
-  // 打开与常用操作列表（4 个操作，2x2 网格）
-  // 颜色全部从主题变量派生：切换主题时这一屏会跟着变，不再写死色值
-  const mix = (token: string, percent: number) =>
-    `color-mix(in srgb, var(${token}) ${percent}%, var(--editor-surface))`;
-  const openActions = [
-    {
-      icon: FileSearch,
-      label: '打开文件',
-      shortcut: 'Ctrl+O',
-      color: 'var(--accent-strong)',
-      bg: mix('--accent-strong', 6),
-      border: mix('--accent-strong', 18),
-      hoverBg: mix('--accent-strong', 11),
-      hoverBorder: mix('--accent-strong', 42),
-      iconBg: mix('--accent-strong', 11),
-      badgeTint: 'var(--accent-strong)',
-      onClick: onOpenFile,
-    },
-    {
-      icon: FolderOpen,
-      label: '打开文件夹',
-      shortcut: 'Ctrl+Shift+O',
-      color: 'var(--primary-600)',
-      bg: mix('--primary-600', 6),
-      border: mix('--primary-600', 18),
-      hoverBg: mix('--primary-600', 11),
-      hoverBorder: mix('--primary-600', 42),
-      iconBg: mix('--primary-600', 11),
-      badgeTint: 'var(--primary-600)',
-      onClick: onOpenFolder,
-    },
-    {
-      icon: Star,
-      iconFill: 'var(--warning-500)',
-      label: '打开收藏夹',
-      shortcut: '',
-      color: 'var(--warning-500)',
-      bg: mix('--warning-500', 6),
-      border: mix('--warning-500', 18),
-      hoverBg: mix('--warning-500', 11),
-      hoverBorder: mix('--warning-500', 42),
-      iconBg: mix('--warning-500', 11),
-      badgeTint: 'var(--warning-500)',
-      onClick: onOpenFavorites,
-    },
-    {
-      icon: Archive,
-      label: '打开暂存区',
-      shortcut: '',
-      color: 'var(--accent-600)',
-      bg: mix('--accent-600', 6),
-      border: mix('--accent-600', 18),
-      hoverBg: mix('--accent-600', 11),
-      hoverBorder: mix('--accent-600', 42),
-      iconBg: mix('--accent-600', 11),
-      badgeTint: 'var(--accent-600)',
-      onClick: onOpenStaging,
-    },
-  ];
 
   // 更多格式列表（收进「更多」的格式）
   const moreFormats = createFormats.more.map(toCreateAction);
@@ -268,7 +186,7 @@ void loadRecentDocs(12).then(setRecent);
           gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
           gap: compact ? 8 : 12,
           width: '100%',
-          maxWidth: 840,
+          maxWidth: HOME_MAX_WIDTH,
         }}
       >
         {primaryCreateActions.map((action) => (
@@ -339,100 +257,12 @@ void loadRecentDocs(12).then(setRecent);
       </div>
       )}
 
-      {/* 最近文档：打开过的文档，点击即可继续 */}
-      {/* 今日写作统计：只在本机有记录时显示 */}
-      {writing.chars > 0 && (
-        <div
-          style={{
-            width: '100%',
-            maxWidth: 840,
-            marginTop: 10,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            fontSize: 12,
-            color: 'var(--editor-text-muted)',
-          }}
-        >
-          <Sparkles size={13} color="var(--accent-strong)" />
-          <span>
-            今日写作 {writing.chars.toLocaleString()} 字
-            {writing.streak > 1 && <> · 已连续 {writing.streak} 天</>}
-          </span>
-        </div>
-      )}
-
-      {recent.length > 0 && (
-        <div
-          style={{
-            width: '100%',
-            maxWidth: 840,
-            marginTop: primaryCreateActions.length > 0 ? 12 : 0,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-            <Clock size={14} color="var(--editor-text-muted)" />
-            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--editor-text-secondary)' }}>最近文档</span>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 6 }}>
-            {recent.slice(0, 8).map((doc) => (
-              <Tooltip key={doc.path} content={doc.dir || '根目录'} side="top" sideOffset={4}>
-                <button
-                  type="button"
-                  onClick={() => void openDocument(doc.path)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '7px 10px',
-                    borderRadius: 'var(--radius-sm)',
-                    border: '1px solid var(--editor-border)',
-                    background: 'var(--editor-surface)',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                  }}
-                >
-                  <FileSearch size={13} color="var(--editor-text-muted)" style={{ flexShrink: 0 }} />
-                  <span style={{ fontSize: 12, color: 'var(--editor-text)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {doc.name}
-                  </span>
-                </button>
-              </Tooltip>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* 仪表盘：按设置配置的 widget，按内容差异化布局 */}
-      {(() => {
-        const openTasks = () => useTasksStore.getState().setPanelOpen(true);
-        const openCalendar = () => useCalendarStore.getState().setOpen(true);
-        return (
-          <div
-            style={{
-              width: '100%',
-              maxWidth: 880,
-              marginTop: 14,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-              <LayoutDashboard size={14} color="var(--accent-strong)" />
-              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--editor-text-secondary)' }}>仪表盘</span>
-              <button type="button" className="nb-btn nb-btn-soft" onClick={openCalendar} style={{ fontSize: 11, marginLeft: 'auto' }}>
-                打开日历
-              </button>
-            </div>
-            <DashboardWidgets onOpenTasks={openTasks} onOpenCalendar={openCalendar} />
-          </div>
-        );
-      })()}
-
       {/* 第二部分：横在中间的“更多格式”折叠通栏按钮（没有收进更多的格式时不渲染） */}
       {moreFormats.length > 0 && (
       <div
         style={{
           width: '100%',
-          maxWidth: 840,
+          maxWidth: HOME_MAX_WIDTH,
           marginTop: primaryCreateActions.length > 0 ? 12 : 0,
         }}
       >
@@ -491,7 +321,7 @@ void loadRecentDocs(12).then(setRecent);
           style={{
             marginTop: 10,
             width: '100%',
-            maxWidth: 840,
+            maxWidth: HOME_MAX_WIDTH,
             display: 'grid',
             gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
             gap: compact ? 6 : 10,
@@ -555,149 +385,126 @@ void loadRecentDocs(12).then(setRecent);
         </div>
       )}
 
-      {/* 第四部分：打开与常用操作区（2x2 网格，整齐 2 行 2 列，专属微色调背景） */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-          gap: compact ? 8 : 12,
-          width: '100%',
-          maxWidth: 840,
-          marginTop: compact ? 8 : 12,
-        }}
-      >
-        {openActions.map((action, i) => (
-          <button
-            key={i}
-            type="button"
-            className="nb-btn-card"
-            onClick={action.onClick ?? (() => {})}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: compact ? 8 : 12,
-              padding: compact ? '8px 10px' : '10px 14px',
-              // 去掉描述后保持原有卡片高度
-              minHeight: compact ? undefined : 57,
-              minWidth: 0,
-              border: `1px solid ${action.border}`,
-              borderRadius: 'var(--radius-md)',
-              background: action.bg,
-              cursor: 'pointer',
-              fontSize: 13,
-              color: 'var(--editor-text)',
-              boxShadow: 'var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.03))',
-              transition: 'all var(--transition-fast, 150ms ease)',
-              textAlign: 'left',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = action.hoverBg;
-              e.currentTarget.style.borderColor = action.hoverBorder;
-              e.currentTarget.style.transform = 'translateY(-1px)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = action.bg;
-              e.currentTarget.style.borderColor = action.border;
-              e.currentTarget.style.transform = 'translateY(0)';
-            }}
-            onMouseDown={(e) => {
-              e.currentTarget.style.transform = 'scale(0.98)';
-            }}
-            onMouseUp={(e) => {
-              e.currentTarget.style.transform = 'translateY(-1px)';
-            }}
+      {/* 仪表盘：统一网格 + 专属配色（靛蓝 / 青蓝，与主题表面混合自适应） */}
+      {(() => {
+        const openTasks = () => useTasksStore.getState().setPanelOpen(true);
+        const openCalendar = () => useCalendarStore.getState().setOpen(true);
+        return (
+          <div
+            style={
+              {
+                width: '100%',
+                maxWidth: HOME_MAX_WIDTH,
+                marginTop: 16,
+                padding: compact ? 10 : 14,
+                boxSizing: 'border-box',
+                borderRadius: 'calc(var(--radius-md) + 4px)',
+                border: '1px solid color-mix(in srgb, #6366f1 22%, var(--editor-border))',
+                background:
+                  'linear-gradient(135deg, color-mix(in srgb, #6366f1 6%, var(--editor-bg)), color-mix(in srgb, #0ea5e9 4%, var(--editor-bg)))',
+                boxShadow: 'var(--shadow-sm, 0 1px 3px rgba(15, 16, 18, 0.05))',
+                '--dash-accent': 'color-mix(in srgb, #6366f1 80%, var(--editor-text))',
+                '--dash-accent-2': 'color-mix(in srgb, #0ea5e9 82%, var(--editor-text))',
+                '--dash-border': 'color-mix(in srgb, #6366f1 18%, var(--editor-border))',
+                '--dash-surface': 'color-mix(in srgb, #6366f1 3%, var(--editor-surface))',
+                '--dash-stat-bg': 'color-mix(in srgb, #6366f1 6%, var(--editor-bg))',
+              } as React.CSSProperties
+            }
           >
-            {/* 图标容器（带主题协调的轻底色） */}
-            <div
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 'var(--radius-sm)',
-                background: action.iconBg,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <action.icon
-                size={18}
-                color={action.color}
-                fill={action.iconFill || 'none'}
-              />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
+              <LayoutDashboard size={14} color="var(--dash-accent, var(--accent-strong))" />
+              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--editor-text-secondary)' }}>仪表盘</span>
+              <span
+                style={{
+                  fontSize: 10,
+                  color: 'var(--editor-text-muted)',
+                  padding: '1px 8px',
+                  borderRadius: 999,
+                  border: '1px solid var(--dash-border, var(--editor-border))',
+                  background: 'var(--dash-stat-bg, var(--editor-bg))',
+                }}
+              >
+                个性化布局
+              </span>
             </div>
-            {/* 标题 + 靠右的快捷键徽标（放不下时徽标隐藏，标题优先完整） */}
-            <div style={LABEL_ROW_STYLE}>
-              <span style={LABEL_TEXT_STYLE}>{action.label}</span>
-              {action.shortcut && !compact ? (
-                <CodeBadge color={action.badgeTint}>{formatShortcut(action.shortcut)}</CodeBadge>
-              ) : null}
-            </div>
-          </button>
-        ))}
+            <DashboardWidgets onOpenTasks={openTasks} onOpenCalendar={openCalendar} />
+          </div>
+        );
+      })()}
 
-        {/* 设置了同步文件夹时显示：横跨两列 */}
-        {syncRoot && onOpenSyncFolder ? (
-          <button
-            type="button"
-            className="nb-btn-card"
-            onClick={onOpenSyncFolder}
+      {/* 今日写作统计：只在本机有记录时显示 */}
+      {writing.chars > 0 && (
+        <div
+          style={{
+            width: '100%',
+            maxWidth: HOME_MAX_WIDTH,
+            marginTop: 10,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            fontSize: 12,
+            color: 'var(--editor-text-muted)',
+          }}
+        >
+          <Sparkles size={13} color="var(--accent-strong)" />
+          <span>
+            今日写作 {writing.chars.toLocaleString()} 字
+            {writing.streak > 1 && <> · 已连续 {writing.streak} 天</>}
+          </span>
+        </div>
+      )}
+
+      {/* 打开同步文件夹（设置了同步文件夹时显示） */}
+      {syncRoot && onOpenSyncFolder && (
+        <button
+          type="button"
+          className="nb-btn-card"
+          onClick={onOpenSyncFolder}
+          style={{
+            width: '100%',
+            maxWidth: HOME_MAX_WIDTH,
+            marginTop: 12,
+            display: 'flex',
+            alignItems: 'center',
+            gap: compact ? 8 : 12,
+            padding: compact ? '8px 10px' : '10px 14px',
+            minWidth: 0,
+            border: '1px solid color-mix(in srgb, #0ea5e9 22%, var(--editor-border))',
+            borderRadius: 'var(--radius-md)',
+            background: 'color-mix(in srgb, #0ea5e9 5%, var(--editor-surface))',
+            cursor: 'pointer',
+            fontSize: 13,
+            color: 'var(--editor-text)',
+            boxShadow: 'var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.03))',
+            transition: 'all var(--transition-fast, 150ms ease)',
+            textAlign: 'left',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = 'color-mix(in srgb, #0ea5e9 10%, var(--editor-surface))';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = 'color-mix(in srgb, #0ea5e9 5%, var(--editor-surface))';
+          }}
+        >
+          <div
             style={{
-              gridColumn: '1 / -1',
+              width: 32,
+              height: 32,
+              borderRadius: 'var(--radius-sm)',
+              background: 'color-mix(in srgb, #0ea5e9 12%, var(--editor-surface))',
               display: 'flex',
               alignItems: 'center',
-              gap: compact ? 8 : 12,
-              padding: compact ? '8px 10px' : '10px 14px',
-              // 去掉描述后保持原有卡片高度
-              minHeight: compact ? undefined : 57,
-              minWidth: 0,
-              border: '1px solid rgba(14, 165, 233, 0.18)',
-              borderRadius: 'var(--radius-md)',
-              background: 'rgba(14, 165, 233, 0.05)',
-              cursor: 'pointer',
-              fontSize: 13,
-              color: 'var(--editor-text)',
-              boxShadow: 'var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.03))',
-              transition: 'all var(--transition-fast, 150ms ease)',
-              textAlign: 'left',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = 'rgba(14, 165, 233, 0.10)';
-              e.currentTarget.style.borderColor = 'rgba(14, 165, 233, 0.38)';
-              e.currentTarget.style.transform = 'translateY(-1px)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = 'rgba(14, 165, 233, 0.05)';
-              e.currentTarget.style.borderColor = 'rgba(14, 165, 233, 0.18)';
-              e.currentTarget.style.transform = 'translateY(0)';
-            }}
-            onMouseDown={(e) => {
-              e.currentTarget.style.transform = 'scale(0.99)';
-            }}
-            onMouseUp={(e) => {
-              e.currentTarget.style.transform = 'translateY(-1px)';
+              justifyContent: 'center',
+              flexShrink: 0,
             }}
           >
-            <div
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 'var(--radius-sm)',
-                background: 'rgba(14, 165, 233, 0.10)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <FolderSync size={18} color="#0ea5e9" />
-            </div>
-            <div style={{ flex: 1, minWidth: 0, fontWeight: 500, lineHeight: 1.3, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
-              打开同步文件夹
-            </div>
-          </button>
-        ) : null}
-      </div>
+            <FolderSync size={18} color="#0ea5e9" />
+          </div>
+          <div style={{ flex: 1, minWidth: 0, fontWeight: 500, lineHeight: 1.3, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
+            打开同步文件夹
+          </div>
+        </button>
+      )}
     </div>
   );
 }

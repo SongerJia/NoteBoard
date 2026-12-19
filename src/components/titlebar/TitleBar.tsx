@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Settings as SettingsIcon, RefreshCw, CheckSquare, Tag } from 'lucide-react';
+import { Settings as SettingsIcon, RefreshCw, CheckSquare, Tag, Trash2, HardDrive } from 'lucide-react';
 import { useTagsStore } from '../../features/tags/tagsStore';
 import { TabBar, TITLEBAR_BOTTOM_GAP } from './TabBar';
 import { WindowControls } from './WindowControls';
@@ -18,6 +18,8 @@ import { useTitleBarButtons } from '../../stores/settingsStore';
 import { IS_WEB, USES_MAC_TRAFFIC_LIGHTS } from '../../core/platform';
 import { supportsCompactMode } from '../../features/window/compactMode';
 import { isOverdue, countTodayPending, useTasksStore } from '../../features/tasks/tasksStore';
+import { useSyncStore } from '../../stores/syncStore';
+import { useAttachmentManagerStore } from '../../features/attachments/attachmentManagerStore';
 
 // macOS 红绿灯按钮占位宽度：左边距 14 + 三个按钮及间距约 54 + 右侧留白
 const MAC_TRAFFIC_LIGHTS_WIDTH = 76;
@@ -374,6 +376,38 @@ export function TitleBar() {
               >
                 {todayPendingCount > 0 ? (todayPendingCount > 9 ? '9+' : todayPendingCount) : '+'}
               </span>
+            </button>
+          </Tooltip>
+        )}
+
+        {/* 回收站入口（图标，位于右上角任务/设置区域） */}
+        {!compactMode && (
+          <Tooltip content="回收站" side="bottom" sideOffset={6}>
+            <button
+              type="button"
+              onClick={() => useSyncStore.getState().setTrashOpen(true)}
+              style={{ width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: 'transparent', color: 'var(--editor-text-secondary)', cursor: 'pointer', flexShrink: 0, transition: 'all var(--transition-fast)' }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--toolbar-hover)'; e.currentTarget.style.color = 'var(--editor-text)'; e.currentTarget.style.transform = 'scale(1.05)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--editor-text-secondary)'; e.currentTarget.style.transform = 'scale(1)'; }}
+              aria-label="打开回收站"
+            >
+              <Trash2 size={15} />
+            </button>
+          </Tooltip>
+        )}
+
+        {/* 附件占用入口（图标） */}
+        {!compactMode && (
+          <Tooltip content="附件占用与清理" side="bottom" sideOffset={6}>
+            <button
+              type="button"
+              onClick={() => useAttachmentManagerStore.getState().setOpen(true)}
+              style={{ width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: 'transparent', color: 'var(--editor-text-secondary)', cursor: 'pointer', flexShrink: 0, transition: 'all var(--transition-fast)' }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--toolbar-hover)'; e.currentTarget.style.color = 'var(--editor-text)'; e.currentTarget.style.transform = 'scale(1.05)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--editor-text-secondary)'; e.currentTarget.style.transform = 'scale(1)'; }}
+              aria-label="打开附件占用与清理"
+            >
+              <HardDrive size={15} />
             </button>
           </Tooltip>
         )}

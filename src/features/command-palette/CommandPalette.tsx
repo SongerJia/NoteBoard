@@ -32,7 +32,6 @@ History,
   Keyboard,
   ListTree,
   CalendarDays,
-  FolderSearch,
   NotebookPen,
 } from 'lucide-react';
 import * as ipc from '../../core/ipc/commands';
@@ -42,7 +41,6 @@ import { openFileDialog, openFolderDialog, newMarkdown, newText, newBoard, newMi
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useLayoutStore } from '../../stores/layoutStore';
 import { useLocalSearchStore } from '../localSearch/localSearchStore';
-import { useSmartFoldersStore } from '../localSearch/smartFoldersStore';
 import { useTagsStore } from '../tags/tagsStore';
 import { useTasksStore } from '../tasks/tasksStore';
 import { useCalendarStore } from '../calendar/calendarStore';
@@ -312,7 +310,6 @@ function buildActions(): PaletteItem[] {
     })),
     { id: 'open-settings', group: '设置', title: '打开设置', icon: Settings, keywords: '设置 偏好 外观', source: 'action', run: () => useLayoutStore.getState().setSettingsModalVisible(true) },
     { id: 'open-local-search', group: '设置', title: '打开本地文件搜索', subtitle: '在索引目录中按名称检索', icon: Search, keywords: '搜索 文件 全盘 索引', shortcut: 'Ctrl+Shift+F', source: 'action', run: () => useLocalSearchStore.getState().setOpen(true) },
-    { id: 'open-smart-folders', group: '组织', title: '智能文件夹', subtitle: '已保存的搜索：一键重放查询与过滤', icon: FolderSearch, keywords: '智能文件夹 保存 搜索 过滤 smart folder', source: 'action', run: () => useSmartFoldersStore.getState().setOpen(true) },
     { id: 'open-tags', group: '组织', title: '管理标签', subtitle: '给文档打标签、整理标签', icon: Tag, keywords: '标签 tag 管理', source: 'action', run: () => useTagsStore.getState().setManagerOpen(true) },
     { id: 'browse-tags', group: '组织', title: '按标签浏览文档', subtitle: '按标签聚合、点击即打开', icon: Tag, keywords: '标签 tag 浏览 文档', source: 'action', run: () => useTagsStore.getState().setBrowseOpen(true) },
     { id: 'open-tasks', group: '组织', title: '打开任务中心', icon: CheckSquare, keywords: '任务 待办 todo 清单', source: 'action', run: () => useTasksStore.getState().setPanelOpen(true) },

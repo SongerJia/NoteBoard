@@ -43,7 +43,6 @@ import { startSyncEffects } from './features/sync/syncEffects';
 import { useSyncStore } from './stores/syncStore';
 import { installAnchorNavigationGuard } from './core/anchorNavigation';
 import { SUPPORTS_LOCAL_SEARCH, useLocalSearchStore } from './features/localSearch/localSearchStore';
-import { useSmartFoldersStore } from './features/localSearch/smartFoldersStore';
 import { useCommandPaletteStore } from './features/command-palette/commandPaletteStore';
 import { useTagsStore } from './features/tags/tagsStore';
 import { useTasksStore } from './features/tasks/tasksStore';
@@ -79,7 +78,6 @@ const SyncUpdateDialog = lazy(() => import('./features/sync/SyncUpdateDialog').t
 const ShareDialogHost = lazy(() => import('./features/account/ShareDialog').then((m) => ({ default: m.ShareDialogHost })));
 // 本地文件搜索面板（Ctrl + Shift + F 首次打开时装载）
 const LocalSearchPanel = lazy(() => import('./features/localSearch/LocalSearchPanel').then((m) => ({ default: m.LocalSearchPanel })));
-const SmartFoldersDialog = lazy(() => import('./features/localSearch/SmartFoldersDialog').then((m) => ({ default: m.SmartFoldersDialog })));
 // 命令面板（Ctrl/Cmd + K 首次打开时装载）
 const CommandPalette = lazy(() =>
   import('./features/command-palette/CommandPalette').then((m) => ({ default: m.CommandPalette })),
@@ -299,8 +297,6 @@ export default function App() {
   const syncUpdatePending = useSyncStore((s) => !!s.status?.updateConfirmation);
   const shareDialogOpen = useShareStore((s) => !!s.dialogPath);
   const localSearchEverOpened = useEverOpened(useLocalSearchStore((s) => s.open));
-  const smartFoldersOpen = useSmartFoldersStore((s) => s.open);
-  const smartFoldersEverOpened = useEverOpened(smartFoldersOpen);
   const commandPaletteEverOpened = useEverOpened(useCommandPaletteStore((s) => s.open));
   const tagsManagerOpen = useTagsStore((s) => s.managerOpen);
   const tagsBrowseOpen = useTagsStore((s) => s.browseOpen);
@@ -469,12 +465,6 @@ export default function App() {
           )}
           {shareDialogOpen && <Suspense fallback={null}><ShareDialogHost /></Suspense>}
           {localSearchEverOpened && <Suspense fallback={null}><LocalSearchPanel /></Suspense>}
-          {/* 智能文件夹弹窗 */}
-          {smartFoldersEverOpened && (
-            <Suspense fallback={null}>
-              <SmartFoldersDialog />
-            </Suspense>
-          )}
           {/* 命令面板：全局入口（Ctrl/Cmd+K） */}
           {commandPaletteEverOpened && <Suspense fallback={null}><CommandPalette /></Suspense>}
           {/* 标签管理弹窗 */}

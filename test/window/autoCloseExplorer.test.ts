@@ -63,6 +63,8 @@ vi.mock('@/core/ipc/events', () => ({
 vi.mock('@/core/theme/applyTheme', () => ({
   resolveTheme: vi.fn().mockReturnValue('chen-guang'),
   applyTheme: vi.fn(),
+  applyCodeBlockStyle: vi.fn(),
+  applyCjkTypography: vi.fn(),
   applyTypography: vi.fn(),
   applyThemePackFonts: vi.fn(),
   startSystemThemeListener: vi.fn(),

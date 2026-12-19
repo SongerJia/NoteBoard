@@ -1,11 +1,11 @@
-// NoteBoard 主页仪表盘：widget 注册表（6 类分类）与配置存储
+// NoteBoard 主页仪表盘：widget 注册表（5 类分类）与配置存储
 //
 // 配置存 localStorage `nb.dashboard.config`，内容是**按显示顺序排列的启用 widget id 列表**。
 // - 设置页按类别分组勾选开关；
 // - 首页在「编辑布局」模式下可拖拽调整顺序、关闭 widget，顺序会持久化。
 // 类别与 widget 定义是静态元数据，这里统一维护。
 
-export type DashboardCategoryId = 'tasks' | 'content' | 'writing' | 'knowledge' | 'data' | 'search';
+export type DashboardCategoryId = 'tasks' | 'content' | 'writing' | 'knowledge' | 'data';
 
 export interface DashboardCategory {
   id: DashboardCategoryId;
@@ -15,11 +15,10 @@ export interface DashboardCategory {
 
 export const DASHBOARD_CATEGORIES: DashboardCategory[] = [
   { id: 'tasks', label: '任务', desc: '待办与日程' },
-  { id: 'content', label: '内容', desc: '收藏、日记、日历与常用内容' },
+  { id: 'content', label: '内容', desc: '最近文档、收藏、日记、日历与暂存区' },
   { id: 'writing', label: '写作', desc: '字数、习惯与回顾' },
   { id: 'knowledge', label: '知识', desc: '文档统计与关系图谱' },
-  { id: 'data', label: '数据', desc: '同步、备份与存储状态' },
-  { id: 'search', label: '检索', desc: '搜索与历史' },
+  { id: 'data', label: '数据', desc: '同步与备份状态' },
 ];
 
 export type DashboardWidgetId =
@@ -29,20 +28,17 @@ export type DashboardWidgetId =
   | 'repeatPreview'
   | 'journal'
   | 'calendar'
+  | 'recentDocs'
   | 'favorites'
   | 'tagOverview'
-  | 'smartFolders'
   | 'todayOverview'
   | 'heatmap'
   | 'yearToday'
   | 'monthlyStats'
   | 'docStats'
   | 'graph'
-  | 'syncBackup'
-  | 'trashHint'
-  | 'attachmentSummary'
-  | 'quickSearch'
-  | 'recentSearch';
+  | 'staging'
+  | 'syncBackup';
 
 export interface DashboardWidgetMeta {
   id: DashboardWidgetId;
@@ -65,10 +61,11 @@ export const DASHBOARD_WIDGETS: DashboardWidgetMeta[] = [
   // ── 内容 ──
   { id: 'journal', label: '今日日记', desc: '写/打开今天的日记，显示连续天数', category: 'content', defaultEnabled: true, icon: 'NotebookPen' },
   { id: 'calendar', label: '迷你月历', desc: '本月概览，任务与日记打点，点击打开日历', category: 'content', defaultEnabled: true, icon: 'CalendarDays' },
+  { id: 'recentDocs', label: '最近文档', desc: '最近打开过的文档，点击即可继续', category: 'content', defaultEnabled: true, icon: 'FileSearch' },
   { id: 'favorites', label: '收藏 / 置顶', desc: '收藏夹里的文档，点击打开', category: 'content', defaultEnabled: true, icon: 'Star' },
   { id: 'tagOverview', label: '标签速览', desc: '标签树与常用标签，点击进标签管理', category: 'content', defaultEnabled: false, icon: 'Tag' },
-  { id: 'smartFolders', label: '智能文件夹', desc: '已保存的搜索，一键重放', category: 'content', defaultEnabled: false, icon: 'FolderSearch' },
   { id: 'todayOverview', label: '今日总览', desc: '今日任务 / 日记 / 改动汇总入口', category: 'content', defaultEnabled: false, icon: 'LayoutDashboard' },
+  { id: 'staging', label: '暂存区', desc: '未保存文件暂存目录与文件数，一键在资源树打开', category: 'content', defaultEnabled: true, icon: 'Archive' },
 
   // ── 写作 ──
   { id: 'heatmap', label: '写作热力图', desc: '近 12 周每日净增字数', category: 'writing', defaultEnabled: true, icon: 'Grid3x3' },
@@ -81,12 +78,6 @@ export const DASHBOARD_WIDGETS: DashboardWidgetMeta[] = [
 
   // ── 数据 ──
   { id: 'syncBackup', label: '同步 / 备份', desc: '上次同步与导出时间，超期提醒', category: 'data', defaultEnabled: true, icon: 'Cloud' },
-  { id: 'trashHint', label: '回收站', desc: '打开同步回收站清理', category: 'data', defaultEnabled: false, icon: 'Trash2' },
-  { id: 'attachmentSummary', label: '附件占用', desc: '查看附件占用与清理', category: 'data', defaultEnabled: false, icon: 'HardDrive' },
-
-  // ── 检索 ──
-  { id: 'quickSearch', label: '快速搜索', desc: '主页顶部全局搜索框（占整行）', category: 'search', defaultEnabled: true, icon: 'Search' },
-  { id: 'recentSearch', label: '最近搜索', desc: '最近用过的查询，点开重放', category: 'search', defaultEnabled: false, icon: 'History' },
 ];
 
 export function getWidgetMeta(id: DashboardWidgetId): DashboardWidgetMeta | undefined {
@@ -102,14 +93,33 @@ const DEFAULT_ORDER: DashboardWidgetId[] = [
   'todayTasks',
   'journal',
   'calendar',
+  'recentDocs',
   'favorites',
   'heatmap',
   'docStats',
+  'staging',
   'syncBackup',
   'graph',
 ];
 
 const STORE_KEY = 'nb.dashboard.config';
+// 旧配置迁移标记：v2 移除检索/智能文件夹/回收站/附件 widget，新增最近文档与暂存区
+const MIGRATION_KEY = 'nb.dashboard.config.v2';
+
+/** 旧配置一次性迁移：过滤已下线的 widget，补上新增的最近文档与暂存区 */
+function migrateLegacyOrder(order: DashboardWidgetId[]): DashboardWidgetId[] {
+  try {
+    if (localStorage.getItem(MIGRATION_KEY) === '1') return order;
+    const next = [...order];
+    if (!next.includes('recentDocs')) next.push('recentDocs');
+    if (!next.includes('staging')) next.push('staging');
+    localStorage.setItem(MIGRATION_KEY, '1');
+    saveDashboardOrder(next);
+    return next;
+  } catch {
+    return order;
+  }
+}
 
 /** 读取当前启用顺序；未配置过则落默认 */
 export function loadDashboardOrder(): DashboardWidgetId[] {
@@ -117,15 +127,17 @@ export function loadDashboardOrder(): DashboardWidgetId[] {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw === null) {
       saveDashboardOrder([...DEFAULT_ORDER]);
+      localStorage.setItem(MIGRATION_KEY, '1');
       return [...DEFAULT_ORDER];
     }
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) {
       saveDashboardOrder([...DEFAULT_ORDER]);
+      localStorage.setItem(MIGRATION_KEY, '1');
       return [...DEFAULT_ORDER];
     }
-    const valid = parsed.filter(isDashboardWidgetId);
-    return valid;
+    const valid = parsed.filter((id): id is DashboardWidgetId => typeof id === 'string' && isDashboardWidgetId(id));
+    return migrateLegacyOrder(valid);
   } catch {
     return [...DEFAULT_ORDER];
   }

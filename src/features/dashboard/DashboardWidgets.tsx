@@ -1,7 +1,8 @@
-// NoteBoard 主页仪表盘：6 类全部 widget，按内容差异化布局与样式
+// NoteBoard 主页仪表盘：按内容差异化布局与样式
 //
-// 数据源全部复用现有模块。布局：不同 widget 有不同跨列宽度（全宽 / 双列 / 单列）与
-// 不同卡片形态（列表、统计、信息行、按钮、日历、热力图、图谱、搜索条）。
+// 数据源全部复用现有模块。所有 widget 处于同一个网格中（单列 / 双列 / 全宽），
+// 不再单独固定侧栏，避免长内容旁边留大块空白。
+// 仪表盘有独立配色（靛蓝 + 青蓝），通过 color-mix 与主题表面混合，明暗主题都保持可读。
 
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -15,7 +16,6 @@ import {
   ChevronRight,
   Star,
   Tag,
-  FolderSearch,
   LayoutDashboard,
   Grid3x3,
   Sparkles,
@@ -23,20 +23,15 @@ import {
   FileStack,
   Network,
   Cloud,
-  Trash2,
-  HardDrive,
-  Search,
-  History,
   FileSearch,
   Maximize,
+  Clock,
+  Archive,
 } from 'lucide-react';
 import { useTasksStore, isDueToday, isOverdue, nextRepeatDue } from '../tasks/tasksStore';
 import { useExplorerStore } from '../explorer/explorerStore';
 import { useFavoritesStore } from '../favorites/favoritesStore';
 import { useTagsStore } from '../tags/tagsStore';
-import { loadSavedSearches } from '../localSearch/savedSearchQueries';
-import { useLocalSearchStore } from '../localSearch/localSearchStore';
-import { loadSearchHistory, pushSearchHistory } from '../localSearch/searchHistory';
 import { loadNoteIndex } from '../wikilink/noteIndex';
 import { openNotePath } from '../wikilink/wikiLinkNavigation';
 import { LinkGraphView } from '../wikilink/LinkGraphView';
@@ -48,8 +43,12 @@ import { buildMonthGrid, toDateKey, isSameMonth, monthTitle } from '../calendar/
 import { getRecentDaily, getMonthChars, getStreakDays } from '../stats/writingStats';
 import { daysSinceLastExport } from '../export/exportManifest';
 import { useSyncStore } from '../../stores/syncStore';
-import { useAttachmentManagerStore } from '../attachments/attachmentManagerStore';
 import { showToast } from '../../stores/toastStore';
+import { useSettingsStore } from '../../stores/settingsStore';
+import * as ipc from '../../core/ipc/commands';
+import { openStagingArea } from '../welcome/welcomeActions';
+import { loadRecentDocs, type RecentDoc } from '../recent/recentDocs';
+import { openDocument } from '../editor-code/orchestration/openDocument';
 import { loadDashboardOrder, type DashboardWidgetId } from './dashboardConfig';
 
 /* ───────── 卡片外壳 ───────── */
@@ -62,14 +61,14 @@ function spanStyle(span: Span): React.CSSProperties {
   return {};
 }
 
-/** 通用外壳：统一圆角描边，padding 与 min-height 由内容决定 */
+/** 通用外壳：统一圆角描边，padding 与 min-height 由内容决定；使用仪表盘专属配色 */
 function Shell({ span, children }: { span: Span; children: React.ReactNode }) {
   return (
     <div
       style={{
         ...spanStyle(span),
-        background: 'var(--editor-surface)',
-        border: '1px solid var(--editor-border)',
+        background: 'var(--dash-surface, var(--editor-surface))',
+        border: '1px solid var(--dash-border, var(--editor-border))',
         borderRadius: 'var(--radius-md)',
         boxShadow: 'var(--shadow-sm, 0 1px 2px rgba(15, 16, 18, 0.06))',
       }}
@@ -101,7 +100,7 @@ function Card({
     <Shell span={span}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: pad, paddingBottom: 4 }}>
         <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--editor-text-secondary)', display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-          <span style={{ color: 'var(--accent-strong)', flexShrink: 0 }}>{icon}</span>
+          <span style={{ color: 'var(--dash-accent, var(--accent-strong))', flexShrink: 0 }}>{icon}</span>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
         </span>
         {titleRight}
@@ -134,8 +133,8 @@ function ListRow({ children, onClick }: { children: React.ReactNode; onClick?: (
 /** 统计数字块 */
 function Stat({ label, value, color }: { label: string; value: string | number; color?: string }) {
   return (
-    <div style={{ flex: 1, minWidth: 0, textAlign: 'center', padding: '8px 4px', borderRadius: 6, background: 'var(--editor-bg)' }}>
-      <div style={{ fontSize: 20, fontWeight: 700, color: color ?? 'var(--accent-strong)', lineHeight: 1.2 }}>{value}</div>
+    <div style={{ flex: 1, minWidth: 0, textAlign: 'center', padding: '8px 4px', borderRadius: 6, background: 'var(--dash-stat-bg, var(--editor-bg))' }}>
+      <div style={{ fontSize: 20, fontWeight: 700, color: color ?? 'var(--dash-accent, var(--accent-strong))', lineHeight: 1.2 }}>{value}</div>
       <div style={{ fontSize: 11, color: 'var(--editor-text-muted)', marginTop: 2 }}>{label}</div>
     </div>
   );
@@ -308,12 +307,42 @@ function MiniCalendarWidget({ onOpenCalendar }: { onOpenCalendar: () => void }) 
         ))}
         {grid.map((day) => {
           const key = toDateKey(day);
-          const count = taskDays.get(key) ?? 0;
-          const journaled = isJournalDay(key);
+          const inMonth = isSameMonth(day, cursor.year, cursor.month0);
+          const count = inMonth ? taskDays.get(key) ?? 0 : 0;
+          const journaled = inMonth && isJournalDay(key);
           return (
-            <button key={key} type="button" onClick={onOpenCalendar} title={`${key}${count ? `，${count} 项任务` : ''}${journaled ? '，有日记' : ''}`} style={{ height: 40, borderRadius: 6, border: key === today ? '1px solid var(--accent-strong)' : '1px solid var(--editor-border)', background: 'var(--editor-bg)', color: 'var(--editor-text)', fontSize: 12, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', padding: 0, gap: 0 }}>
-              <span style={{ fontWeight: key === today ? 700 : 400 }}>{day.getDate()}</span>
-              {(count > 0 || journaled) && <span style={{ fontSize: 8, lineHeight: 1 }}>{count > 0 ? '●' : '记'}</span>}
+            <button
+              key={key}
+              type="button"
+              onClick={onOpenCalendar}
+              title={`${key}${inMonth ? '' : '（非本月）'}${count ? `，${count} 项任务` : ''}${journaled ? '，有日记' : ''}`}
+              style={{
+                height: 40,
+                borderRadius: 6,
+                border: inMonth
+                  ? key === today
+                    ? '1px solid var(--dash-accent, var(--accent-strong))'
+                    : '1px solid var(--dash-border, var(--editor-border))'
+                  : '1px solid transparent',
+                background: inMonth ? 'var(--editor-bg)' : 'transparent',
+                color: inMonth ? 'var(--editor-text)' : 'var(--editor-text-muted)',
+                opacity: inMonth ? 1 : 0.4,
+                fontSize: 12,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                padding: 0,
+                gap: 0,
+              }}
+            >
+              <span style={{ fontWeight: inMonth && key === today ? 700 : 400 }}>{day.getDate()}</span>
+              {(count > 0 || journaled) && (
+                <span style={{ fontSize: 8, lineHeight: 1, color: 'var(--dash-accent, var(--accent-strong))' }}>
+                  {count > 0 ? '●' : '记'}
+                </span>
+              )}
             </button>
           );
         })}
@@ -388,36 +417,6 @@ function TagOverviewWidget() {
   );
 }
 
-function SmartFoldersWidget() {
-  const [saved, setSaved] = useState(() => loadSavedSearches());
-  useEffect(() => {
-    const handler = () => setSaved(loadSavedSearches());
-    window.addEventListener('nb:saved-search-changed', handler as EventListener);
-    return () => window.removeEventListener('nb:saved-search-changed', handler as EventListener);
-  }, []);
-  const apply = (query: string) => {
-    const store = useLocalSearchStore.getState();
-    store.setQuery(query);
-    store.setOpen(true);
-  };
-  return (
-    <Card span="single" title="智能文件夹" icon={<FolderSearch size={13} />} minHeight={110}>
-      {saved.length === 0 ? (
-        <span style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>还没有保存的搜索</span>
-      ) : (
-        <div>
-          {saved.slice(0, 6).map((s) => (
-            <ListRow key={s.id} onClick={() => apply(s.query)}>
-              <FolderSearch size={12} color="var(--editor-text-muted)" style={{ flexShrink: 0 }} />
-              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.query}</span>
-            </ListRow>
-          ))}
-        </div>
-      )}
-    </Card>
-  );
-}
-
 function TodayOverviewWidget({ onOpenTasks, onOpenCalendar }: { onOpenTasks: () => void; onOpenCalendar: () => void }) {
   const tasks = useTasksStore((s) => s.tasks);
   const today = toDateKey(new Date());
@@ -449,12 +448,70 @@ function TodayOverviewWidget({ onOpenTasks, onOpenCalendar }: { onOpenTasks: () 
 function HeatmapWidget() {
   const daily = useMemo(() => getRecentDaily(84), []);
   const max = Math.max(1, ...daily.map((d) => d.chars));
+  const total = daily.reduce((sum, d) => sum + d.chars, 0);
+  const activeDays = daily.filter((d) => d.chars > 0).length;
+
+  // 按周分列、周一在上：首日前的空位补齐，整卡铺满宽度
+  const firstWeekday = daily.length > 0 ? (new Date(`${daily[0].date}T00:00:00`).getDay() + 6) % 7 : 0;
+  const cells: Array<{ date: string; chars: number } | null> = [...Array<null>(firstWeekday).fill(null), ...daily];
+  const weekCount = Math.ceil(cells.length / 7);
+  const shade = (chars: number) =>
+    chars > 0
+      ? `color-mix(in srgb, var(--dash-accent, var(--accent-strong)) ${Math.min(100, 14 + (chars / max) * 86)}%, var(--editor-surface))`
+      : 'color-mix(in srgb, var(--dash-accent, var(--accent-strong)) 8%, var(--editor-surface))';
+
   return (
-    <Card span="double" title="写作热力图" icon={<Grid3x3 size={13} />} titleRight={<span style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>近 12 周</span>}>
-      <div style={{ display: 'grid', gridTemplateRows: 'repeat(12, auto)', gridAutoFlow: 'column', gridAutoColumns: '16px', gap: 4 }}>
-        {daily.map((d) => (
-          <div key={d.date} title={`${d.date}：${d.chars} 字`} style={{ width: 16, height: 16, borderRadius: 4, background: d.chars > 0 ? `color-mix(in srgb, var(--accent-strong) ${Math.min(100, 15 + (d.chars / max) * 85)}%, var(--editor-surface))` : 'var(--editor-border)' }} />
-        ))}
+    <Card
+      span="double"
+      title="写作热力图"
+      icon={<Grid3x3 size={13} />}
+      titleRight={<span style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>近 12 周</span>}
+    >
+      <div style={{ display: 'flex', gap: 6 }}>
+        <div style={{ display: 'grid', gridTemplateRows: 'repeat(7, 1fr)', gap: 4, fontSize: 10, lineHeight: 1, color: 'var(--editor-text-muted)', flexShrink: 0, padding: '1px 0' }}>
+          {['一', '二', '三', '四', '五', '六', '日'].map((w) => (
+            <span key={w} style={{ height: '100%', display: 'flex', alignItems: 'center' }}>{w}</span>
+          ))}
+        </div>
+        <div style={{ flex: 1, minWidth: 0, display: 'grid', gridTemplateRows: 'repeat(7, auto)', gridAutoFlow: 'column', gridAutoColumns: 'minmax(0, 1fr)', gap: 4 }}>
+          {Array.from({ length: weekCount * 7 }, (_, i) => {
+            const day = cells[i] ?? null;
+            return (
+              <div
+                key={i}
+                title={day ? `${day.date}：${day.chars} 字` : undefined}
+                style={{
+                  width: '100%',
+                  aspectRatio: '1 / 1',
+                  borderRadius: 4,
+                  background: day ? shade(day.chars) : 'transparent',
+                }}
+              />
+            );
+          })}
+        </div>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, fontSize: 11, color: 'var(--editor-text-muted)', flexWrap: 'wrap' }}>
+        <span>合计 <b style={{ color: 'var(--dash-accent, var(--accent-strong))' }}>{total.toLocaleString()}</b> 字 · 活跃 {activeDays} 天</span>
+        <span style={{ flex: 1 }} />
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+          少
+          {[0, 0.25, 0.5, 0.75, 1].map((ratio) => (
+            <span
+              key={ratio}
+              style={{
+                width: 10,
+                height: 10,
+                borderRadius: 3,
+                background:
+                  ratio === 0
+                    ? 'color-mix(in srgb, var(--dash-accent, var(--accent-strong)) 8%, var(--editor-surface))'
+                    : `color-mix(in srgb, var(--dash-accent, var(--accent-strong)) ${Math.round(18 + ratio * 72)}%, var(--editor-surface))`,
+              }}
+            />
+          ))}
+          多
+        </span>
       </div>
     </Card>
   );
@@ -574,18 +631,18 @@ function DocStatsWidget() {
 
 /* ───────── 知识（文档图谱，复用全局图谱） ───────── */
 
-function GlobalGraphWidget({ size = 400 }: { size?: number }) {
+function GlobalGraphWidget() {
   const { graph, loading } = useLinkGraph(null);
   const openOverlay = () => useLinkGraphStore.getState().show('global');
 
   return (
     <div
       style={{
-        width: size,
-        height: size,
-        flexShrink: 0,
-        background: 'var(--editor-surface)',
-        border: '1px solid var(--editor-border)',
+        width: '100%',
+        height: 'auto',
+        minWidth: 0,
+        background: 'var(--dash-surface, var(--editor-surface))',
+        border: '1px solid var(--dash-border, var(--editor-border))',
         borderRadius: 'var(--radius-md)',
         boxShadow: 'var(--shadow-sm, 0 1px 2px rgba(15, 16, 18, 0.06))',
         display: 'flex',
@@ -595,7 +652,7 @@ function GlobalGraphWidget({ size = 400 }: { size?: number }) {
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '10px 12px', paddingBottom: 4 }}>
         <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--editor-text-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ color: 'var(--accent-strong)' }}><Network size={13} /></span>
+          <span style={{ color: 'var(--dash-accent, var(--accent-strong))' }}><Network size={13} /></span>
           文档图谱
         </span>
         <button type="button" className="nb-btn nb-btn-soft" onClick={openOverlay} aria-label="放大全局图谱" title="放大全局图谱" style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -607,21 +664,21 @@ function GlobalGraphWidget({ size = 400 }: { size?: number }) {
         style={
           {
             position: 'relative',
-            flex: 1,
+            aspectRatio: '1 / 1',
             margin: '0 12px 12px',
             borderRadius: 8,
             overflow: 'hidden',
-            border: '1px solid var(--editor-border)',
-            background: 'linear-gradient(150deg, color-mix(in srgb, var(--editor-bg) 92%, #000000), color-mix(in srgb, var(--editor-bg) 84%, #000000))',
-            // 主题自适应：用 color-mix 从基础 token 派生高对比度图谱配色，
-            // 覆盖 LinkGraphView 读取的变量，明暗主题下节点/连线/标签都清晰。
+            border: '1px solid var(--dash-border, var(--editor-border))',
+            background:
+              'linear-gradient(150deg, color-mix(in srgb, var(--dash-accent, var(--accent-strong)) 9%, var(--editor-bg)), color-mix(in srgb, var(--dash-accent-2, #0ea5e9) 7%, var(--editor-bg)))',
+            // 仪表盘专属配色：从固定靛蓝/青蓝与主题表面混合，明暗主题都可读
             '--editor-text': 'color-mix(in srgb, var(--editor-text) 90%, var(--editor-surface))',
             '--editor-text-muted': 'color-mix(in srgb, var(--editor-text) 52%, var(--editor-surface))',
             '--editor-border': 'color-mix(in srgb, var(--editor-text) 24%, var(--editor-surface))',
-            '--editor-link': 'color-mix(in srgb, var(--accent-strong) 72%, var(--editor-surface))',
-            // 连线与文件节点专用色：主题自适应、与普通节点明显区分
+            '--editor-link': 'color-mix(in srgb, var(--dash-accent, var(--accent-strong)) 78%, var(--editor-surface))',
+            // 连线与文件节点专用色
             '--editor-graph-edge': 'color-mix(in srgb, var(--editor-text) 38%, var(--editor-surface))',
-            '--editor-graph-file': 'color-mix(in srgb, var(--accent-strong) 86%, var(--editor-surface))',
+            '--editor-graph-file': 'color-mix(in srgb, var(--dash-accent-2, #0ea5e9) 82%, var(--editor-surface))',
           } as React.CSSProperties
         }
       >
@@ -670,83 +727,128 @@ function SyncBackupWidget() {
   );
 }
 
-function TrashHintWidget() {
-  const setTrashOpen = useSyncStore((s) => s.setTrashOpen);
-  return (
-    <Card span="single" title="回收站" icon={<Trash2 size={13} />} minHeight={110}>
-      <button type="button" className="nb-btn nb-btn-soft" onClick={() => setTrashOpen(true)} style={{ width: '100%', fontSize: 12, justifyContent: 'center' }}>
-        打开同步回收站
-      </button>
-    </Card>
-  );
-}
+/* ───────── 内容（最近文档 / 暂存区） ───────── */
 
-function AttachmentSummaryWidget() {
-  const setOpen = useAttachmentManagerStore((s) => s.setOpen);
-  return (
-    <Card span="single" title="附件占用" icon={<HardDrive size={13} />} minHeight={110}>
-      <button type="button" className="nb-btn nb-btn-soft" onClick={() => setOpen(true)} style={{ width: '100%', fontSize: 12, justifyContent: 'center' }}>
-        查看附件占用与清理
-      </button>
-    </Card>
-  );
-}
-
-/* ───────── 检索 ───────── */
-
-function QuickSearchWidget() {
-  const [query, setQuery] = useState('');
-  const run = () => {
-    const q = query.trim();
-    if (!q) return;
-    pushSearchHistory(q);
-    const store = useLocalSearchStore.getState();
-    store.setQuery(q);
-    store.setOpen(true);
-  };
-  return (
-    <div style={{ gridColumn: '1 / -1', background: 'var(--editor-surface)', border: '1px solid var(--editor-border)', borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-sm, 0 1px 2px rgba(15, 16, 18, 0.06))', padding: '12px 14px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <Search size={16} color="var(--editor-text-muted)" />
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') run(); }}
-          placeholder="搜索文件名与内容…（回车打开本地搜索）"
-          aria-label="快速搜索"
-          style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent', fontSize: 15, color: 'var(--editor-text)' }}
-        />
-      </div>
-    </div>
-  );
-}
-
-function RecentSearchWidget() {
-  const [history, setHistory] = useState(() => loadSearchHistory());
+function RecentDocsWidget() {
+  const [recent, setRecent] = useState<RecentDoc[]>([]);
   useEffect(() => {
-    const handler = () => setHistory(loadSearchHistory());
-    window.addEventListener('nb:search-history-changed', handler as EventListener);
-    return () => window.removeEventListener('nb:search-history-changed', handler as EventListener);
+    let cancelled = false;
+    void loadRecentDocs(8)
+      .then((docs) => {
+        if (!cancelled) setRecent(docs);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, []);
-  const apply = (q: string) => {
-    const store = useLocalSearchStore.getState();
-    store.setQuery(q);
-    store.setOpen(true);
-  };
   return (
-    <Card span="single" title="最近搜索" icon={<History size={13} />} minHeight={110}>
-      {history.length === 0 ? (
-        <span style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>还没有搜索记录</span>
+    <Card
+      span="double"
+      title="最近文档"
+      icon={<Clock size={13} />}
+      titleRight={<span style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>继续上次的工作</span>}
+    >
+      {recent.length === 0 ? (
+        <span style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>还没有打开过文档</span>
       ) : (
-        <div>
-          {history.slice(0, 6).map((q) => (
-            <ListRow key={q} onClick={() => apply(q)}>
-              <History size={12} color="var(--editor-text-muted)" style={{ flexShrink: 0 }} />
-              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{q}</span>
-            </ListRow>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
+          {recent.map((doc) => (
+            <button
+              key={doc.path}
+              type="button"
+              onClick={() => void openDocument(doc.path)}
+              title={doc.path}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '7px 9px',
+                minWidth: 0,
+                border: '1px solid var(--dash-border, var(--editor-border))',
+                borderRadius: 8,
+                background: 'var(--dash-stat-bg, var(--editor-bg))',
+                cursor: 'pointer',
+                textAlign: 'left',
+                transition: 'border-color 120ms ease, transform 120ms ease',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.borderColor = 'var(--dash-accent, var(--accent-strong))';
+                e.currentTarget.style.transform = 'translateY(-1px)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.borderColor = 'var(--dash-border, var(--editor-border))';
+                e.currentTarget.style.transform = 'translateY(0)';
+              }}
+            >
+              <span
+                style={{
+                  width: 26,
+                  height: 26,
+                  borderRadius: 7,
+                  flexShrink: 0,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  background: 'color-mix(in srgb, var(--dash-accent, var(--accent-strong)) 12%, transparent)',
+                  color: 'var(--dash-accent, var(--accent-strong))',
+                }}
+              >
+                <FileSearch size={13} />
+              </span>
+              <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                <span style={{ fontSize: 12, color: 'var(--editor-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{doc.name}</span>
+                <span style={{ fontSize: 10, color: 'var(--editor-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{doc.dir || '根目录'}</span>
+              </span>
+            </button>
           ))}
         </div>
       )}
+    </Card>
+  );
+}
+
+function StagingWidget() {
+  const stagingSetting = useSettingsStore((s) => s.settings.file.stagingDirectory);
+  const [info, setInfo] = useState<{ path: string; files: number | null }>({ path: '', files: null });
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const dir = stagingSetting?.trim() || (await ipc.getDefaultStagingDirectory());
+        let files: number | null = null;
+        try {
+          const nodes = await ipc.readDir(dir, false);
+          files = nodes.filter((node) => !node.isDir).length;
+        } catch {
+          files = null;
+        }
+        if (!cancelled) setInfo({ path: dir, files });
+      } catch {
+        if (!cancelled) setInfo({ path: '', files: null });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [stagingSetting]);
+  return (
+    <Card
+      span="single"
+      title="暂存区"
+      icon={<Archive size={13} />}
+      minHeight={110}
+      titleRight={<span style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>{info.files === null ? '未创建' : `${info.files} 个文件`}</span>}
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div title={info.path} style={{ fontSize: 11, color: 'var(--editor-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {info.path || '暂存目录'}
+        </div>
+        <div style={{ fontSize: 11, color: 'var(--editor-text-muted)', lineHeight: 1.5 }}>未保存文件的临时副本，正常保存后自动清理。</div>
+        <button type="button" className="nb-btn nb-btn-soft" onClick={() => void openStagingArea()} style={{ width: '100%', fontSize: 12, justifyContent: 'center' }}>
+          打开暂存区
+        </button>
+      </div>
     </Card>
   );
 }
@@ -760,46 +862,36 @@ const WIDGET_MAP: Record<DashboardWidgetId, { node: React.ReactNode; span: Span 
   repeatPreview: { node: <RepeatPreviewWidget />, span: 'single' },
   journal: { node: <JournalWidget />, span: 'single' },
   calendar: { node: null, span: 'double' },
+  recentDocs: { node: <RecentDocsWidget />, span: 'double' },
   favorites: { node: <FavoritesWidget />, span: 'single' },
   tagOverview: { node: <TagOverviewWidget />, span: 'double' },
-  smartFolders: { node: <SmartFoldersWidget />, span: 'single' },
   todayOverview: { node: null, span: 'single' },
   heatmap: { node: <HeatmapWidget />, span: 'double' },
   yearToday: { node: <YearTodayWidget />, span: 'single' },
   monthlyStats: { node: <MonthlyStatsWidget />, span: 'single' },
   docStats: { node: <DocStatsWidget />, span: 'single' },
-  graph: { node: <GlobalGraphWidget />, span: 'full' },
+  graph: { node: <GlobalGraphWidget />, span: 'double' },
+  staging: { node: <StagingWidget />, span: 'single' },
   syncBackup: { node: <SyncBackupWidget />, span: 'single' },
-  trashHint: { node: <TrashHintWidget />, span: 'single' },
-  attachmentSummary: { node: <AttachmentSummaryWidget />, span: 'single' },
-  quickSearch: { node: <QuickSearchWidget />, span: 'full' },
-  recentSearch: { node: <RecentSearchWidget />, span: 'single' },
 };
 
 export function DashboardWidgets({ onOpenTasks, onOpenCalendar }: { onOpenTasks: () => void; onOpenCalendar: () => void }) {
   const order = useDashboardOrder();
-  const hasGraph = order.includes('graph');
-  const leftIds = order.filter((id) => id !== 'graph' && id !== 'quickSearch');
-  const quickSearchOn = order.includes('quickSearch');
 
   return (
-    <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-      {/* 左侧：其它 widget 网格 */}
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {quickSearchOn && <QuickSearchWidget />}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
-          {leftIds.map((id) => {
-            const entry = WIDGET_MAP[id];
-            if (!entry) return null;
-            let node = entry.node;
-            if (id === 'calendar') node = <MiniCalendarWidget onOpenCalendar={onOpenCalendar} />;
-            if (id === 'todayOverview') node = <TodayOverviewWidget onOpenTasks={onOpenTasks} onOpenCalendar={onOpenCalendar} />;
-            return <div key={id} style={spanStyle(entry.span)}>{node}</div>;
-          })}
-        </div>
-      </div>
-      {/* 右侧：正方形全局图谱 */}
-      {hasGraph && <GlobalGraphWidget size={400} />}
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12, alignItems: 'start' }}>
+      {order.map((id) => {
+        const entry = WIDGET_MAP[id];
+        if (!entry) return null;
+        let node = entry.node;
+        if (id === 'calendar') node = <MiniCalendarWidget onOpenCalendar={onOpenCalendar} />;
+        if (id === 'todayOverview') node = <TodayOverviewWidget onOpenTasks={onOpenTasks} onOpenCalendar={onOpenCalendar} />;
+        return (
+          <div key={id} style={spanStyle(entry.span)}>
+            {node}
+          </div>
+        );
+      })}
     </div>
   );
 }
