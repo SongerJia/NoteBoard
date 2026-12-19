@@ -3,7 +3,7 @@
 // 详见 docs/07-UI布局与交互规范.md §11
 
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, Sparkles, FolderSync, LayoutDashboard } from 'lucide-react';
+import { ChevronDown, ChevronUp, Sparkles, FolderSync } from 'lucide-react';
 import { useSyncStore } from '../stores/syncStore';
 import { useTasksStore } from '../features/tasks/tasksStore';
 import { useCalendarStore } from '../features/calendar/calendarStore';
@@ -385,68 +385,12 @@ export function WelcomeScreen({
         </div>
       )}
 
-      {/* 仪表盘：统一网格 + 专属配色（靛蓝 / 青蓝，与主题表面混合自适应） */}
+      {/* 仪表盘：固定布局，无外围框与标题栏；各卡片自带标题与独立配色 */}
       {(() => {
         const openTasks = () => useTasksStore.getState().setPanelOpen(true);
         const openCalendar = () => useCalendarStore.getState().setOpen(true);
         return (
-          <div
-            style={
-              {
-                width: '100%',
-                maxWidth: HOME_MAX_WIDTH,
-                marginTop: 16,
-                padding: compact ? 10 : 14,
-                boxSizing: 'border-box',
-                borderRadius: 'calc(var(--radius-md) + 4px)',
-                border: '1px solid color-mix(in srgb, #6366f1 22%, var(--editor-border))',
-                background:
-                  'linear-gradient(135deg, color-mix(in srgb, #6366f1 6%, var(--editor-bg)), color-mix(in srgb, #0ea5e9 4%, var(--editor-bg)))',
-                boxShadow: 'var(--shadow-sm, 0 1px 3px rgba(15, 16, 18, 0.05))',
-                '--dash-accent': 'color-mix(in srgb, #6366f1 80%, var(--editor-text))',
-                '--dash-accent-2': 'color-mix(in srgb, #0ea5e9 82%, var(--editor-text))',
-                '--dash-border': 'color-mix(in srgb, #6366f1 18%, var(--editor-border))',
-                '--dash-surface': 'color-mix(in srgb, #6366f1 3%, var(--editor-surface))',
-                '--dash-stat-bg': 'color-mix(in srgb, #6366f1 6%, var(--editor-bg))',
-              } as React.CSSProperties
-            }
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-              <span
-                style={{
-                  width: 30,
-                  height: 30,
-                  borderRadius: 10,
-                  flexShrink: 0,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#fff',
-                  background: 'linear-gradient(135deg, #6366f1, #0ea5e9)',
-                  boxShadow: '0 6px 14px -6px color-mix(in srgb, #6366f1 65%, transparent)',
-                }}
-              >
-                <LayoutDashboard size={16} />
-              </span>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
-                <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--editor-text)', letterSpacing: '0.01em' }}>仪表盘</span>
-                <span style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>今日状态、写作与知识入口</span>
-              </div>
-              <span
-                style={{
-                  marginLeft: 'auto',
-                  fontSize: 10,
-                  color: 'var(--editor-text-muted)',
-                  padding: '2px 10px',
-                  borderRadius: 999,
-                  border: '1px solid var(--dash-border, var(--editor-border))',
-                  background: 'var(--dash-stat-bg, var(--editor-bg))',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                个性化布局
-              </span>
-            </div>
+          <div style={{ width: '100%', maxWidth: HOME_MAX_WIDTH, marginTop: 16 }}>
             <DashboardWidgets onOpenTasks={openTasks} onOpenCalendar={openCalendar} />
           </div>
         );

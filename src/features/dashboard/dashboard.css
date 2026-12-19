@@ -1,0 +1,107 @@
+/* NoteBoard 仪表盘：响应式网格、字体继承、可访问性、骨架屏动画 */
+
+.nb-dash-container {
+  container-type: inline-size;
+  /* 字体统一跟随设置的内容字体（主题 / 排版设置写入 --content-font-family） */
+  font-family: var(--content-font-family, inherit);
+}
+
+.nb-dash-container button,
+.nb-dash-container input,
+.nb-dash-container select,
+.nb-dash-container textarea {
+  font-family: inherit;
+}
+
+.nb-dash-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-auto-flow: row dense;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.nb-dash-widget {
+  position: relative;
+  min-width: 0;
+  display: flex;
+}
+
+.nb-dash-widget[data-span='double'] {
+  grid-column: span 2;
+}
+
+.nb-dash-widget[data-span='full'] {
+  grid-column: 1 / -1;
+}
+
+/* 窄窗口兜底：单列时双列卡片降为单列，避免隐式列造成横向溢出 */
+@container (max-width: 520px) {
+  .nb-dash-grid {
+    gap: 10px;
+  }
+  .nb-dash-widget[data-span='double'] {
+    grid-column: span 1;
+  }
+}
+
+/* 快捷入口的文档卡片按钮 */
+.nb-dash-link-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  min-width: 0;
+  border: 1px solid var(--dash-border, var(--editor-border));
+  border-radius: 8px;
+  background: var(--dash-stat-bg, var(--editor-bg));
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 120ms ease, transform 120ms ease;
+}
+
+.nb-dash-link-card:hover {
+  border-color: var(--dash-accent, var(--accent-strong));
+  transform: translateY(-1px);
+}
+
+/* 键盘可访问性 */
+.nb-dash-container button:focus-visible {
+  outline: 2px solid color-mix(in srgb, #6366f1 60%, transparent);
+  outline-offset: 2px;
+}
+
+/* 骨架屏 */
+.nb-dash-skel {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--editor-text) 6%, transparent) 20%,
+    color-mix(in srgb, var(--editor-text) 13%, transparent) 40%,
+    color-mix(in srgb, var(--editor-text) 6%, transparent) 60%
+  );
+  background-size: 220% 100%;
+  animation: nb-dash-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes nb-dash-shimmer {
+  0% {
+    background-position: 120% 0;
+  }
+  100% {
+    background-position: -120% 0;
+  }
+}
+
+/* 减少动态效果 */
+@media (prefers-reduced-motion: reduce) {
+  .nb-dash-skel {
+    animation: none;
+  }
+  .nb-dash-card,
+  .nb-dash-link-card {
+    transition: none !important;
+  }
+  .nb-dash-link-card:hover {
+    transform: none;
+  }
+}
