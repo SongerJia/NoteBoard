@@ -9,7 +9,9 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import * as ipc from '../../core/ipc/commands';
 import { beginImageInsertion } from './imageUploadPlaceholder';
 import { imageTargetPaths, resolveImageTarget, takeFallbackNotice, type ImageTarget } from './imageStorage';
+import { compressImageBlob, readCompressionSettings, shouldCompressByMeta } from './compressPastedImage';
 import { showToast } from '../../stores/toastStore';
+import { useSettingsStore } from '../../stores/settingsStore';
 import { open } from '@tauri-apps/plugin-dialog';
 import { readFile } from '@tauri-apps/plugin-fs';
 import { formatShortcut } from '../../core/shortcuts';
@@ -100,7 +102,6 @@ export async function handlePastedImageFile(
   const rawBaseName = file.name.replace(/\.[^.]+$/, '');
   const safeName = sanitizeFileName(rawBaseName) || 'image';
   const timestamp = Date.now();
-  const fileName = `${timestamp}_${safeName}.${ext}`;
 
   // 立即在插入位置显示这张图的预览与加载动画，用户能确认粘贴已被接收
   const insertion = beginImageInsertion(editor, file);
@@ -111,15 +112,19 @@ export async function handlePastedImageFile(
     return null;
   });
 
+  // 粘贴压缩：仅在需要时压缩，压缩失败自动沿用原文件
+  const compression = readCompressionSettings(useSettingsStore.getState().settings.file);
+  const compressed = shouldCompressByMeta(file, compression) ? await compressImageBlob(file, compression) : null;
+
   // 1. 若文档已保存（拥有物理目录），直接写入本地磁盘图片目录
   if (target) {
+    const usedExt = compressed ? compressed.format : ext;
     // 按平台分隔符拼接磁盘路径（Windows 反斜杠 / Android 正斜杠），Markdown 引用统一为相对路径
-    const { linkPath, diskPath: targetPath } = imageTargetPaths(target, fileName);
+    const { linkPath, diskPath: targetPath } = imageTargetPaths(target, `${timestamp}_${safeName}.${usedExt}`);
 
     try {
-      // 读取图片二进制字节流
-      const arrayBuffer = await file.arrayBuffer();
-      const bytes = new Uint8Array(arrayBuffer);
+      // 读取图片二进制字节流（压缩后直接用压缩结果，避免二次读取原文件）
+      const bytes = compressed ? compressed.bytes : new Uint8Array(await file.arrayBuffer());
 
       // 调用 Rust 端以二进制正文写入（内部会自动 create_dir_all）
       assertSaved(await ipc.saveBinaryFile(targetPath, bytes));
@@ -187,17 +192,30 @@ export async function pickAndSaveLocalImage(
 
     // 若文档有物理路径，复制到设置指定的图片目录（文档同级或统一目录）
     if (target) {
-      const sourceFileName = filePath.split(/[\\/]/).pop() || 'image.png';
-      const ext = sourceFileName.split('.').pop()?.toLowerCase() ?? 'png';
-      const safeBaseName = sanitizeFileName(sourceFileName.replace(/\.[^.]+$/, '')) || 'image';
-      const newFileName = `${Date.now()}_${safeBaseName}.${ext}`;
+    const sourceFileName = filePath.split(/[\\/]/).pop() || 'image.png';
+    const ext = sourceFileName.split('.').pop()?.toLowerCase() ?? 'png';
+    const safeBaseName = sanitizeFileName(sourceFileName.replace(/\.[^.]+$/, '')) || 'image';
+    const timestamp = Date.now();
 
-      const { linkPath, diskPath: targetPath } = imageTargetPaths(target, newFileName);
+    // 导入本地图片同样走压缩策略；压缩失败则保留原文件
+    const compression = readCompressionSettings(useSettingsStore.getState().settings.file);
+    const pickedMeta = { type: ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : `image/${ext}`, name: sourceFileName, size: 0 };
+    let usedExt = ext;
+    let bytes: Uint8Array | null = null;
+    const fileBytesRaw = await readFile(filePath);
+    if (shouldCompressByMeta(pickedMeta, compression)) {
+      const compressed = await compressImageBlob(new Blob([fileBytesRaw]), compression);
+      if (compressed) {
+        bytes = compressed.bytes;
+        usedExt = compressed.format;
+      }
+    }
+    const saveBytes = bytes ?? fileBytesRaw;
 
-      try {
-        // 读取本地文件二进制字节并写入目标位置；写入失败同样按复制失败处理
-        const fileBytes = await readFile(filePath);
-        assertSaved(await ipc.saveBinaryFile(targetPath, fileBytes));
+    const { linkPath, diskPath: targetPath } = imageTargetPaths(target, `${timestamp}_${safeBaseName}.${usedExt}`);
+
+    try {
+      assertSaved(await ipc.saveBinaryFile(targetPath, saveBytes));
       } catch (e) {
         // 复制失败时直接引用源文件，而不是插入一个并不存在的相对路径
         console.warn('复制本地图片失败，改为以源文件路径插入:', e);

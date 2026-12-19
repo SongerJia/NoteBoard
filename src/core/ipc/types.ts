@@ -543,6 +543,10 @@ export interface FileSettings {
   imageStorageMode?: ImageStorageMode;
   // 统一目录所在位置（绝对路径）；为空时跟随同步文件夹
   imageGlobalRoot?: string;
+  // 粘贴/导入图片压缩：默认开启，只压超体积/超尺寸的位图，跳过 gif/svg
+  imagePasteCompress?: boolean;
+  imagePasteMaxEdge?: number;
+  imagePasteQuality?: number;
   largeFileConfirmMb: number;
   // 未保存文件的用户可见暂存目录（绝对路径）
   stagingDirectory: string;

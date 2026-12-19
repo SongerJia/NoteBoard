@@ -325,6 +325,49 @@ export function ImageStorageSettingsCard() {
         </div>
       )}
 
+      {/* 粘贴图片压缩 */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--editor-text)' }}>粘贴图片压缩</div>
+        <div style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>
+          粘贴或导入图片时，对超过阈值的位图自动压缩为 WebP（保留透明）。GIF 动画与 SVG 矢量图不压缩。
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <div style={{ fontSize: 12, color: 'var(--editor-text)' }}>启用压缩</div>
+          <button
+            type="button"
+            className={file.imagePasteCompress !== false ? 'nb-btn nb-btn-primary' : 'nb-btn nb-btn-soft'}
+            onClick={() => setFile({ imagePasteCompress: file.imagePasteCompress === false })}
+            style={{ fontSize: 12, flexShrink: 0 }}
+          >
+            {file.imagePasteCompress !== false ? '已开启' : '已关闭'}
+          </button>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <div style={{ fontSize: 12, color: 'var(--editor-text)' }}>最长边（像素，超过才压缩）</div>
+          <input
+            type="number"
+            min="200"
+            max="8000"
+            step="100"
+            value={file.imagePasteMaxEdge ?? 1920}
+            onChange={(e) => setFile({ imagePasteMaxEdge: parseInt(e.target.value, 10) || 1920 })}
+            style={{ ...inputStyle, width: 90, maxWidth: 90, textAlign: 'center' }}
+          />
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <div style={{ fontSize: 12, color: 'var(--editor-text)' }}>压缩质量（0.5–0.95）</div>
+          <input
+            type="number"
+            min="0.5"
+            max="0.95"
+            step="0.01"
+            value={file.imagePasteQuality ?? 0.82}
+            onChange={(e) => setFile({ imagePasteQuality: parseFloat(e.target.value) || 0.82 })}
+            style={{ ...inputStyle, width: 90, maxWidth: 90, textAlign: 'center' }}
+          />
+        </div>
+      </div>
+
       {/* 整理现有图片 */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ fontSize: 11, color: 'var(--editor-text-muted)', flex: '1 1 200px' }}>
