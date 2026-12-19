@@ -49,7 +49,7 @@ import * as ipc from '../../core/ipc/commands';
 import { openStagingArea } from '../welcome/welcomeActions';
 import { loadRecentDocs, type RecentDoc } from '../recent/recentDocs';
 import { openDocument } from '../editor-code/orchestration/openDocument';
-import { loadDashboardOrder, type DashboardWidgetId } from './dashboardConfig';
+import { getWidgetMeta, loadDashboardOrder, type DashboardCategoryId, type DashboardWidgetId } from './dashboardConfig';
 
 /* ───────── 卡片外壳 ───────── */
 
@@ -61,16 +61,33 @@ function spanStyle(span: Span): React.CSSProperties {
   return {};
 }
 
-/** 通用外壳：统一圆角描边，padding 与 min-height 由内容决定；使用仪表盘专属配色 */
+/** 通用外壳：等高、柔和阴影与悬浮反馈；配色来自所属分类的 --dash-* 变量 */
 function Shell({ span, children }: { span: Span; children: React.ReactNode }) {
+  const restingShadow =
+    '0 1px 2px color-mix(in srgb, var(--dash-accent, #6366f1) 8%, transparent), 0 8px 22px -16px color-mix(in srgb, var(--dash-accent, #6366f1) 45%, transparent)';
   return (
     <div
       style={{
         ...spanStyle(span),
+        height: '100%',
+        width: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        boxSizing: 'border-box',
         background: 'var(--dash-surface, var(--editor-surface))',
         border: '1px solid var(--dash-border, var(--editor-border))',
         borderRadius: 'var(--radius-md)',
-        boxShadow: 'var(--shadow-sm, 0 1px 2px rgba(15, 16, 18, 0.06))',
+        boxShadow: restingShadow,
+        transition: 'border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease',
+        overflow: 'hidden',
+      }}
+      onMouseEnter={(e) => {
+        e.currentTarget.style.borderColor = 'color-mix(in srgb, var(--dash-accent, #6366f1) 42%, var(--dash-border, var(--editor-border)))';
+        e.currentTarget.style.transform = 'translateY(-1px)';
+      }}
+      onMouseLeave={(e) => {
+        e.currentTarget.style.borderColor = 'var(--dash-border, var(--editor-border))';
+        e.currentTarget.style.transform = 'translateY(0)';
       }}
     >
       {children}
@@ -78,14 +95,13 @@ function Shell({ span, children }: { span: Span; children: React.ReactNode }) {
   );
 }
 
-/** 带标题的外壳 */
+/** 带标题的外壳：图标底座 + 13px 标题 + 内容区自适应拉伸 */
 function Card({
   span,
   title,
   icon,
   titleRight,
   children,
-  pad = '12px 14px',
   minHeight,
 }: {
   span: Span;
@@ -93,20 +109,57 @@ function Card({
   icon: React.ReactNode;
   titleRight?: React.ReactNode;
   children: React.ReactNode;
-  pad?: string;
   minHeight?: number;
 }) {
   return (
     <Shell span={span}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: pad, paddingBottom: 4 }}>
-        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--editor-text-secondary)', display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-          <span style={{ color: 'var(--dash-accent, var(--accent-strong))', flexShrink: 0 }}>{icon}</span>
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '12px 14px 8px', flexShrink: 0 }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+          <span
+            style={{
+              width: 24,
+              height: 24,
+              borderRadius: 8,
+              flexShrink: 0,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              background: 'color-mix(in srgb, var(--dash-accent, var(--accent-strong)) 14%, transparent)',
+              color: 'var(--dash-accent, var(--accent-strong))',
+            }}
+          >
+            {icon}
+          </span>
+          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--editor-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
         </span>
         {titleRight}
       </div>
-      <div style={{ padding: pad, minHeight }}>{children}</div>
+      <div style={{ padding: '4px 14px 14px', minHeight, flex: 1, minWidth: 0 }}>{children}</div>
     </Shell>
+  );
+}
+
+/** 空状态占位：虚线描边 + 分类浅 tint，避免大片空白显得简陋 */
+function EmptyHint({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        minHeight: 64,
+        padding: '10px 12px',
+        borderRadius: 8,
+        border: '1px dashed color-mix(in srgb, var(--dash-accent, var(--accent-strong)) 24%, var(--editor-border))',
+        background: 'color-mix(in srgb, var(--dash-accent, var(--accent-strong)) 3%, transparent)',
+        fontSize: 11.5,
+        color: 'var(--editor-text-muted)',
+        textAlign: 'center',
+        lineHeight: 1.6,
+      }}
+    >
+      {children}
+    </div>
   );
 }
 
@@ -155,7 +208,7 @@ function TodayTasksWidget() {
   return (
     <Card span="single" title="今日任务" icon={<CheckSquare size={13} />} minHeight={110}>
       {items.length === 0 ? (
-        <span style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>今天没有到期 / 逾期 / 高优先级的待办</span>
+        <EmptyHint>今天没有到期 / 逾期 / 高优先级的待办</EmptyHint>
       ) : (
         <div>
           {items.map(({ t, tag }) => (
@@ -183,7 +236,7 @@ function OverdueWidget() {
   return (
     <Card span="single" title="逾期任务" icon={<AlertTriangle size={13} />} minHeight={110}>
       {items.length === 0 ? (
-        <span style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>没有逾期的待办</span>
+        <EmptyHint>没有逾期的待办</EmptyHint>
       ) : (
         <div>
           {items.slice(0, 8).map((t) => (
@@ -209,7 +262,7 @@ function Upcoming7Widget() {
   return (
     <Card span="single" title="未来 7 天" icon={<CalendarRange size={13} />} minHeight={110}>
       {items.length === 0 ? (
-        <span style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>未来 7 天没有到期任务</span>
+        <EmptyHint>未来 7 天没有到期任务</EmptyHint>
       ) : (
         <div>
           {items.map((t) => (
@@ -231,7 +284,7 @@ function RepeatPreviewWidget() {
   return (
     <Card span="single" title="重复任务" icon={<Repeat size={13} />} minHeight={110}>
       {items.length === 0 ? (
-        <span style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>没有设置重复规则的待办</span>
+        <EmptyHint>没有设置重复规则的待办</EmptyHint>
       ) : (
         <div>
           {items.map((t) => (
@@ -368,7 +421,7 @@ function FavoritesWidget() {
   return (
     <Card span="single" title="收藏 / 置顶" icon={<Star size={13} />} titleRight={<button type="button" className="nb-btn nb-btn-soft" onClick={() => openFavoritesModal()} style={{ fontSize: 11 }}>管理</button>} minHeight={110}>
       {files.length === 0 ? (
-        <span style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>还没有收藏，点「管理」添加</span>
+        <EmptyHint>还没有收藏，点「管理」添加</EmptyHint>
       ) : (
         <div>
           {files.map((f) => (
@@ -401,7 +454,7 @@ function TagOverviewWidget() {
   return (
     <Card span="double" title="标签速览" icon={<Tag size={13} />} titleRight={<button type="button" className="nb-btn nb-btn-soft" onClick={() => openManager(true)} style={{ fontSize: 11 }}>管理</button>}>
       {top.length === 0 ? (
-        <span style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>还没有标签</span>
+        <EmptyHint>还没有标签</EmptyHint>
       ) : (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {top.map((t) => (
@@ -556,9 +609,9 @@ function YearTodayWidget() {
   return (
     <Card span="single" title="那年今日" icon={<Sparkles size={13} />} minHeight={110}>
       {loading ? (
-        <span style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>寻找历史笔记中…</span>
+        <EmptyHint>寻找历史笔记中…</EmptyHint>
       ) : !note ? (
-        <span style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>没有往年的今天写的笔记</span>
+        <EmptyHint>没有往年的今天写的笔记</EmptyHint>
       ) : (
         <button type="button" className="nb-btn nb-btn-soft" onClick={() => void openNotePath(note.path)} style={{ width: '100%', textAlign: 'left', fontSize: 12, justifyContent: 'flex-start' }}>
           <Sparkles size={12} color="var(--accent-strong)" style={{ marginRight: 6 }} />
@@ -612,7 +665,7 @@ function DocStatsWidget() {
   return (
     <Card span="single" title="文档统计" icon={<FileStack size={13} />} minHeight={110}>
       {!stats ? (
-        <span style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>读取索引中…</span>
+        <EmptyHint>读取索引中…</EmptyHint>
       ) : (
         <>
           <div style={{ display: 'flex', gap: 6 }}>
@@ -634,61 +687,124 @@ function DocStatsWidget() {
 function GlobalGraphWidget() {
   const { graph, loading } = useLinkGraph(null);
   const openOverlay = () => useLinkGraphStore.getState().show('global');
+  const noteCount = graph ? graph.nodes.filter((node) => node.kind === 'note').length : 0;
+  const edgeCount = graph ? graph.edges.length : 0;
 
   return (
-    <div
-      style={{
-        width: '100%',
-        height: 'auto',
-        minWidth: 0,
-        background: 'var(--dash-surface, var(--editor-surface))',
-        border: '1px solid var(--dash-border, var(--editor-border))',
-        borderRadius: 'var(--radius-md)',
-        boxShadow: 'var(--shadow-sm, 0 1px 2px rgba(15, 16, 18, 0.06))',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '10px 12px', paddingBottom: 4 }}>
-        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--editor-text-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ color: 'var(--dash-accent, var(--accent-strong))' }}><Network size={13} /></span>
-          文档图谱
+    <Shell span="double">
+      {/* 极简顶栏：图标 + 标题 + 轻量统计副标题 + 查看全图 */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '12px 14px 8px', flexShrink: 0 }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+          <span
+            style={{
+              width: 24,
+              height: 24,
+              borderRadius: 8,
+              flexShrink: 0,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              background: 'color-mix(in srgb, var(--dash-accent, var(--accent-strong)) 14%, transparent)',
+              color: 'var(--dash-accent, var(--accent-strong))',
+            }}
+          >
+            <Network size={13} />
+          </span>
+          <span style={{ display: 'flex', alignItems: 'baseline', gap: 8, minWidth: 0 }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--editor-text)', whiteSpace: 'nowrap' }}>文档图谱</span>
+            <span style={{ fontSize: 10.5, color: 'var(--editor-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {loading || !graph ? '加载中…' : `${noteCount} 篇笔记 · ${edgeCount} 条链接`}
+            </span>
+          </span>
         </span>
-        <button type="button" className="nb-btn nb-btn-soft" onClick={openOverlay} aria-label="放大全局图谱" title="放大全局图谱" style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+        <button
+          type="button"
+          className="nb-btn nb-btn-soft"
+          onClick={openOverlay}
+          style={{
+            fontSize: 11,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
+            flexShrink: 0,
+            borderColor: 'color-mix(in srgb, var(--dash-accent, #6366f1) 32%, var(--editor-border))',
+            color: 'var(--dash-accent, var(--accent-strong))',
+          }}
+        >
           <Maximize size={11} />
-          放大
+          查看全图
         </button>
       </div>
-      <div
-        style={
-          {
-            position: 'relative',
-            aspectRatio: '1 / 1',
-            margin: '0 12px 12px',
-            borderRadius: 8,
-            overflow: 'hidden',
-            border: '1px solid var(--dash-border, var(--editor-border))',
-            background:
-              'linear-gradient(150deg, color-mix(in srgb, var(--dash-accent, var(--accent-strong)) 9%, var(--editor-bg)), color-mix(in srgb, var(--dash-accent-2, #0ea5e9) 7%, var(--editor-bg)))',
-            // 仪表盘专属配色：从固定靛蓝/青蓝与主题表面混合，明暗主题都可读
-            '--editor-text': 'color-mix(in srgb, var(--editor-text) 90%, var(--editor-surface))',
-            '--editor-text-muted': 'color-mix(in srgb, var(--editor-text) 52%, var(--editor-surface))',
-            '--editor-border': 'color-mix(in srgb, var(--editor-text) 24%, var(--editor-surface))',
-            '--editor-link': 'color-mix(in srgb, var(--dash-accent, var(--accent-strong)) 78%, var(--editor-surface))',
-            // 连线与文件节点专用色
-            '--editor-graph-edge': 'color-mix(in srgb, var(--editor-text) 38%, var(--editor-surface))',
-            '--editor-graph-file': 'color-mix(in srgb, var(--dash-accent-2, #0ea5e9) 82%, var(--editor-surface))',
-          } as React.CSSProperties
-        }
-      >
-        {loading || !graph ? (
-          <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, color: 'var(--editor-text-muted)' }}>构建图谱中…</span>
-        ) : (
-          <LinkGraphView graph={graph} focusId={null} onOpenNode={(node) => void openGraphNode(node)} variant="panel" />
-        )}
+
+      {/* 图谱画布：固定舒适高度，聚光 + 点阵底纹，柔和内阴影 */}
+      <div style={{ padding: '4px 14px 14px', flex: 1, minHeight: 0 }}>
+        <div
+          style={
+            {
+              position: 'relative',
+              height: 300,
+              borderRadius: 12,
+              overflow: 'hidden',
+              border: '1px solid color-mix(in srgb, var(--dash-accent, #6366f1) 16%, var(--editor-border))',
+              backgroundImage:
+                'radial-gradient(circle at 26% 18%, color-mix(in srgb, var(--dash-accent, #6366f1) 20%, transparent), transparent 58%), radial-gradient(circle at 82% 86%, color-mix(in srgb, var(--dash-accent-2, #0ea5e9) 16%, transparent), transparent 56%), radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--dash-accent, #6366f1) 13%, transparent) 1px, transparent 0), linear-gradient(155deg, color-mix(in srgb, var(--dash-accent, #6366f1) 6%, var(--editor-bg)), color-mix(in srgb, var(--dash-accent-2, #0ea5e9) 4%, var(--editor-bg)))',
+              backgroundSize: '100% 100%, 100% 100%, 18px 18px, 100% 100%',
+              boxShadow: 'inset 0 1px 0 color-mix(in srgb, #ffffff 45%, transparent), inset 0 0 28px -18px color-mix(in srgb, var(--dash-accent, #6366f1) 55%, transparent)',
+              // 画布取色：节点/连线/标签随仪表盘配色，明暗主题都清晰
+              '--editor-text': 'color-mix(in srgb, var(--editor-text) 92%, var(--editor-surface))',
+              '--editor-text-muted': 'color-mix(in srgb, var(--editor-text) 48%, var(--editor-surface))',
+              '--editor-border': 'color-mix(in srgb, var(--editor-text) 22%, var(--editor-surface))',
+              '--editor-link': 'color-mix(in srgb, var(--dash-accent, #8b5cf6) 82%, var(--editor-surface))',
+              '--editor-graph-edge': 'color-mix(in srgb, var(--editor-text) 26%, var(--editor-surface))',
+              '--editor-graph-file': 'color-mix(in srgb, var(--dash-accent-2, #0ea5e9) 82%, var(--editor-surface))',
+            } as React.CSSProperties
+          }
+        >
+          {loading || !graph ? (
+            <div style={{ position: 'absolute', inset: 14, display: 'flex' }}>
+              <EmptyHint>正在构建图谱…</EmptyHint>
+            </div>
+          ) : graph.nodes.length === 0 ? (
+            <div style={{ position: 'absolute', inset: 14, display: 'flex' }}>
+              <EmptyHint>还没有可展示的关联，在正文里用 [[双链]] 连接笔记试试</EmptyHint>
+            </div>
+          ) : (
+            <>
+              <LinkGraphView graph={graph} focusId={null} onOpenNode={(node) => void openGraphNode(node)} variant="panel" />
+              {/* 底部渐隐提示（不挡交互） */}
+              <div
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: 44,
+                  pointerEvents: 'none',
+                  background: 'linear-gradient(to top, color-mix(in srgb, var(--editor-bg) 72%, transparent), transparent)',
+                }}
+              />
+              <span
+                style={{
+                  position: 'absolute',
+                  left: 12,
+                  bottom: 9,
+                  pointerEvents: 'none',
+                  fontSize: 10,
+                  color: 'var(--editor-text-muted)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                <span style={{ width: 5, height: 5, borderRadius: 99, background: 'var(--dash-accent, #8b5cf6)' }} />
+                悬停高亮相邻笔记 · 点击打开
+                {graph.truncated ? ' · 仅展示部分节点' : ''}
+              </span>
+            </>
+          )}
+        </div>
       </div>
-    </div>
+    </Shell>
   );
 }
 
@@ -750,7 +866,7 @@ function RecentDocsWidget() {
       titleRight={<span style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>继续上次的工作</span>}
     >
       {recent.length === 0 ? (
-        <span style={{ fontSize: 12, color: 'var(--editor-text-muted)' }}>还没有打开过文档</span>
+        <EmptyHint>还没有打开过文档</EmptyHint>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
           {recent.map((doc) => (
@@ -875,19 +991,52 @@ const WIDGET_MAP: Record<DashboardWidgetId, { node: React.ReactNode; span: Span 
   syncBackup: { node: <SyncBackupWidget />, span: 'single' },
 };
 
+const CATEGORY_ACCENTS: Record<DashboardCategoryId, string> = {
+  tasks: '#6366f1',
+  content: '#0ea5e9',
+  writing: '#14b8a6',
+  knowledge: '#a855f7',
+  data: '#f59e0b',
+};
+
 export function DashboardWidgets({ onOpenTasks, onOpenCalendar }: { onOpenTasks: () => void; onOpenCalendar: () => void }) {
   const order = useDashboardOrder();
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12, alignItems: 'start' }}>
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
+        gridAutoFlow: 'row dense',
+        gap: 14,
+        alignItems: 'stretch',
+      }}
+    >
       {order.map((id) => {
         const entry = WIDGET_MAP[id];
         if (!entry) return null;
         let node = entry.node;
         if (id === 'calendar') node = <MiniCalendarWidget onOpenCalendar={onOpenCalendar} />;
         if (id === 'todayOverview') node = <TodayOverviewWidget onOpenTasks={onOpenTasks} onOpenCalendar={onOpenCalendar} />;
+        const meta = getWidgetMeta(id);
+        const accent = meta ? CATEGORY_ACCENTS[meta.category] : '#6366f1';
         return (
-          <div key={id} style={spanStyle(entry.span)}>
+          <div
+            key={id}
+            style={
+              {
+                ...spanStyle(entry.span),
+                minWidth: 0,
+                display: 'flex',
+                // 每个 widget 按分类取强调色：同一色系里仍有层次，明暗主题由 color-mix 吸收
+                '--dash-accent': `color-mix(in srgb, ${accent} 78%, var(--editor-text))`,
+                '--dash-border': `color-mix(in srgb, ${accent} 18%, var(--editor-border))`,
+                '--dash-surface': `color-mix(in srgb, ${accent} 3%, var(--editor-surface))`,
+                '--dash-stat-bg': `color-mix(in srgb, ${accent} 6%, var(--editor-bg))`,
+                '--dash-warm': 'color-mix(in srgb, #f59e0b 80%, var(--editor-text))',
+              } as React.CSSProperties
+            }
+          >
             {node}
           </div>
         );

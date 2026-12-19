@@ -411,17 +411,37 @@ export function WelcomeScreen({
               } as React.CSSProperties
             }
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
-              <LayoutDashboard size={14} color="var(--dash-accent, var(--accent-strong))" />
-              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--editor-text-secondary)' }}>仪表盘</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
               <span
                 style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: 10,
+                  flexShrink: 0,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#fff',
+                  background: 'linear-gradient(135deg, #6366f1, #0ea5e9)',
+                  boxShadow: '0 6px 14px -6px color-mix(in srgb, #6366f1 65%, transparent)',
+                }}
+              >
+                <LayoutDashboard size={16} />
+              </span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
+                <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--editor-text)', letterSpacing: '0.01em' }}>仪表盘</span>
+                <span style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>今日状态、写作与知识入口</span>
+              </div>
+              <span
+                style={{
+                  marginLeft: 'auto',
                   fontSize: 10,
                   color: 'var(--editor-text-muted)',
-                  padding: '1px 8px',
+                  padding: '2px 10px',
                   borderRadius: 999,
                   border: '1px solid var(--dash-border, var(--editor-border))',
                   background: 'var(--dash-stat-bg, var(--editor-bg))',
+                  whiteSpace: 'nowrap',
                 }}
               >
                 个性化布局
