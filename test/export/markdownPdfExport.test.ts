@@ -102,7 +102,7 @@ describe('exportMarkdownPdf 桌面直出与网页端打印容错', () => {
 
     expect(result).toEqual({ path: target, fileName: '文档.pdf' });
     expect(printSpy).not.toHaveBeenCalled();
-    expect(invoke).toHaveBeenCalledWith('print_window_to_pdf', { path: target }, undefined);
+    expect(invoke).toHaveBeenCalledWith('print_window_to_pdf', { path: target, imagePixels: 0 }, undefined);
     // 导出完成后必须卸载打印容器并清理标记类
     expect(document.getElementById('nb-pdf-root')).toBeNull();
     expect(document.documentElement.classList.contains('nb-pdf-exporting')).toBe(false);
@@ -266,6 +266,44 @@ describe('exportMarkdownPdf 桌面直出与网页端打印容错', () => {
     expect(document.getElementById('nb-pdf-root')).toBeNull();
   });
 
+  test('懒加载超过静止窗口时等到流程图和导图挂载再克隆', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('__TAURI_INTERNALS__', { invoke });
+    vi.stubGlobal('isTauri', true);
+    const editor = createFakeEditor('<div data-nb-render-pending></div><div class="nb-md-mindmap-placeholder"></div>');
+    invoke.mockImplementation(async (command: string) => {
+      if (command === 'plugin:dialog|save') return 'charts.pdf';
+      expect(document.querySelector('#nb-pdf-root')?.textContent).toBe('完整图形');
+    });
+    const { exportMarkdownPdf } = await import('../../src/features/export/markdownPdfExport');
+    const job = exportMarkdownPdf(editor, { defaultPath: 'charts.pdf' });
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    editor.view.dom.firstElementChild!.remove();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    editor.view.dom.textContent = '完整图形';
+    await vi.advanceTimersByTimeAsync(600);
+    await expect(job).resolves.toMatchObject({ path: 'charts.pdf' });
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
+  test('图表始终未完成时不写入占位内容，释放导出锁', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('__TAURI_INTERNALS__', { invoke });
+    vi.stubGlobal('isTauri', true);
+    invoke.mockResolvedValueOnce('timeout.pdf').mockResolvedValueOnce(null);
+    const editor = createFakeEditor('<span data-nb-render-pending>尚未渲染</span>');
+    const { exportMarkdownPdf } = await import('../../src/features/export/markdownPdfExport');
+    const start = () => exportMarkdownPdf(editor, { defaultPath: 'timeout.pdf' });
+    const failed = expect(start()).rejects.toThrow('图表渲染超时');
+    await vi.advanceTimersByTimeAsync(9000);
+    await failed;
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('#nb-pdf-root')).toBeNull();
+    await expect(start()).resolves.toBeNull();
+  });
+
   test('手动拉高的 Mermaid / PlantUML 图表导出 PDF 时清除固定高度与滚动条、恢复按页宽自适应', async () => {
     vi.stubGlobal('__NB_TARGET_PLATFORM__', 'windows');
     vi.stubGlobal('__TAURI_INTERNALS__', { invoke });
@@ -409,4 +447,80 @@ describe('exportMarkdownPdf 桌面直出与网页端打印容错', () => {
     const res = await exportMarkdownPdf(editor, { defaultPath: 'C:\\demo\\blocks.md' });
     expect(res).toEqual({ path: 'C:\\demo\\blocks.pdf', fileName: 'blocks.pdf' });
   });
+});
+
+describe('PDF 位图与任务边界', () => {
+  test('打印像素同时受宽度和单页高度约束，小图保持原尺寸', async () => {
+    const { bitmapSize } = await import('../../src/features/export/printBitmaps');
+    expect(bitmapSize(8192, 4096, 600, 300)).toEqual({ width: 1125, height: 563 });
+    expect(bitmapSize(100, 50, 600, 300)).toEqual({ width: 100, height: 50 });
+    expect(bitmapSize(1000, 20000, 600, 1000)).toEqual({ width: 94, height: 1875 });
+  });
+
+  test('同一窗口在选择路径时拒绝重复导出，取消后可重新选择', async () => {
+    const invoke = vi.fn(async () => null);
+    vi.stubGlobal('__TAURI_INTERNALS__', { invoke });
+    vi.stubGlobal('isTauri', true);
+    try {
+      const { exportMarkdownPdf } = await import('../../src/features/export/markdownPdfExport');
+      const editor = createFakeEditor();
+      const start = () => exportMarkdownPdf(editor, { defaultPath: 'a.pdf' });
+      const first = start();
+      await expect(start()).rejects.toThrow('已有 PDF');
+      await expect(first).resolves.toBeNull();
+      await expect(start()).resolves.toBeNull();
+      expect(invoke).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+      document.body.innerHTML = '';
+    }
+  });
+
+  test('超过队列容量的离屏节点分批激活且一次性回调不重复', async () => {
+    vi.resetModules();
+    vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} });
+    const root = document.createElement('div');
+    document.body.append(root);
+    try {
+      const { observe, activateWithin } = await import('../../src/features/editor-md/viewportActivation');
+      const callback = vi.fn();
+      for (let i = 0; i < 300; i++) {
+        const child = document.createElement('span');
+        root.append(child);
+        observe(child, callback, { once: true });
+      }
+      const result = activateWithin(root);
+      expect(callback).toHaveBeenCalledTimes(32);
+      expect(await result).toBe(300);
+      expect(await activateWithin(root)).toBe(0);
+      expect(callback).toHaveBeenCalledTimes(300);
+    } finally {
+      root.remove();
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+});
+
+test('同一文档打印多张流程图时，箭头、渐变与符号指向各自副本，原图不变', async () => {
+  const { isolatePrintSvgResources } = await import('../../src/features/export/printSvg');
+  const svg = `<svg><defs><linearGradient id="paint"/><symbol id="icon"/></defs>
+    <marker id="arrow"/><path marker-end="url(#arrow)" style="fill:url('#paint')"/>
+    <use href="#icon"/><a href="https://example.com/#icon"></a></svg>`;
+  const source = document.createElement('div');
+  source.innerHTML = svg.repeat(2);
+  const clone = source.cloneNode(true) as HTMLElement;
+  isolatePrintSvgResources(clone);
+  const ids = new Set<string>();
+  for (const graph of clone.querySelectorAll('svg')) {
+    const id = graph.querySelector('marker')!.id;
+    ids.add(id);
+    const path = graph.querySelector('path')!;
+    expect(path.getAttribute('marker-end')).toBe('url(#' + id + ')');
+    expect(path.getAttribute('style')).toContain('url(#' + graph.querySelector('linearGradient')!.id + ')');
+    expect(graph.querySelector('use')!.getAttribute('href')).toBe('#' + graph.querySelector('symbol')!.id);
+    expect(graph.querySelector('a')!.getAttribute('href')).toBe('https://example.com/#icon');
+  }
+  expect(ids.size).toBe(2);
+  expect(source.querySelector('marker')!.id).toBe('arrow');
 });
