@@ -42,6 +42,10 @@ import type {
   SyncProviderConfig,
   SyncStatus,
   SyncTrashItem,
+  GitSyncSettings,
+  GitSyncStatus,
+  GitSyncReport,
+  GitSyncDetail,
   BackupInfo,
   HistoryConfigView,
   HistoryMode,
@@ -675,6 +679,28 @@ export function backupDelete(name: string): Promise<void> {
 /** 恢复备份：targetDir 为空表示恢复到同步目录 */
 export function backupRestore(name: string, targetDir: string | null): Promise<string> {
   return invoke<string>('backup_restore', { name, targetDir });
+}
+
+// ── Git 同步（项目式：git 提交 / 拉取 / 推送到 GitHub 仓库） ──
+
+/** 读取笔记文件夹的 Git 状态（是否仓库、未提交改动数、领先 / 落后、最近提交） */
+export function gitSyncStatus(dir: string): Promise<GitSyncStatus> {
+  return invoke<GitSyncStatus>('gitsync_status', { dir });
+}
+
+/** 测试 Git 远端仓库与访问令牌是否可用，成功返回提示文本 */
+export function gitSyncTest(settings: GitSyncSettings): Promise<string> {
+  return invoke<string>('gitsync_test', { settings });
+}
+
+/** 执行一次 Git 同步：提交本地改动 → 拉取并合并远端 → 推送（ok=false 表示需要处理冲突） */
+export function gitSyncRun(settings: GitSyncSettings, message?: string): Promise<GitSyncReport> {
+  return invoke<GitSyncReport>('gitsync_run', { settings, message: message ?? null });
+}
+
+/** Git 详情：整体状态 + 未提交改动列表 + 未推送提交列表（标题栏 Git 弹窗用） */
+export function gitSyncDetail(dir: string): Promise<GitSyncDetail> {
+  return invoke<GitSyncDetail>('gitsync_detail', { dir });
 }
 
 // ── 文档历史记录 ──

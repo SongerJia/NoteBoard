@@ -265,6 +265,37 @@ impl Default for SyncSettings {
     }
 }
 
+/// Git 同步：把笔记文件夹当作一个普通 Git 仓库，用本机 git 提交、拉取并推送到远端（一般是 GitHub 仓库）。
+/// 与上面基于清单的双向文件同步是两套独立配置，互不影响。
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GitSyncSettings {
+    /// 要同步的笔记文件夹（作为 Git 仓库根目录）
+    pub dir: String,
+    /// 远端仓库：owner/repo 或 https://github.com/owner/repo.git
+    pub remote_url: String,
+    /// 分支（默认 main）
+    pub branch: String,
+    /// 访问令牌（GitHub Personal Access Token），按凭证加密保存
+    pub token: String,
+    /// 提交作者（留空用默认值）
+    pub author_name: String,
+    pub author_email: String,
+}
+
+impl Default for GitSyncSettings {
+    fn default() -> Self {
+        Self {
+            dir: String::new(),
+            remote_url: String::new(),
+            branch: "main".to_string(),
+            token: String::new(),
+            author_name: String::new(),
+            author_email: String::new(),
+        }
+    }
+}
+
 /// 备份目标
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
@@ -312,6 +343,8 @@ pub struct SyncConfigFile {
     pub device_id: String,
     pub sync: SyncSettings,
     pub backup: BackupSettings,
+    /// Git 同步（项目式：提交/拉取/推送到 GitHub 仓库），独立于多端同步
+    pub git_sync: GitSyncSettings,
 }
 
 impl Default for SyncConfigFile {
@@ -321,6 +354,7 @@ impl Default for SyncConfigFile {
             device_id: String::new(),
             sync: SyncSettings::default(),
             backup: BackupSettings::default(),
+            git_sync: GitSyncSettings::default(),
         }
     }
 }
@@ -352,6 +386,7 @@ pub fn load() -> SyncConfigFile {
         .unwrap_or_default();
     cfg.sync.provider.map_secrets(&secret::unprotect);
     cfg.backup.provider.map_secrets(&secret::unprotect);
+    cfg.git_sync.token = secret::unprotect(&cfg.git_sync.token);
     let mut changed = false;
     if cfg.device_id.is_empty() {
         cfg.device_id = uuid::Uuid::new_v4().simple().to_string();
@@ -373,6 +408,7 @@ pub fn save(cfg: &SyncConfigFile) -> Result<(), String> {
     let mut stored = cfg.clone();
     stored.sync.provider.map_secrets(&secret::protect);
     stored.backup.provider.map_secrets(&secret::protect);
+    stored.git_sync.token = secret::protect(&stored.git_sync.token);
     let json = serde_json::to_string_pretty(&stored).map_err(|e| e.to_string())?;
     crate::fsio::write::atomic_write(&config_path(), json.as_bytes()).map_err(|e| e.to_string())
 }

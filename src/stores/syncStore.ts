@@ -23,10 +23,13 @@ interface SyncStore {
   unavailableReason: string | null;
   /** 回收站弹窗 */
   trashOpen: boolean;
+  /** 标题栏 Git 图标 → 未提交/未推送内容弹窗 */
+  gitDialogOpen: boolean;
   init: () => Promise<void>;
   /** 保存配置（Rust 端校正后回填） */
   saveConfig: (next: SyncConfigFile) => Promise<SyncConfigFile>;
   setTrashOpen: (open: boolean) => void;
+  setGitDialogOpen: (open: boolean) => void;
 }
 
 /** 生成同步结果提示文本 */
@@ -58,6 +61,7 @@ export const useSyncStore = create<SyncStore>((set, get) => ({
   initialized: false,
   unavailableReason: null,
   trashOpen: false,
+  gitDialogOpen: false,
 
   init: async () => {
     // 未启用部署访问认证时不请求凭证接口，公开访客仍可使用共享笔记。
@@ -93,6 +97,7 @@ export const useSyncStore = create<SyncStore>((set, get) => ({
   },
 
   setTrashOpen: (trashOpen) => set({ trashOpen }),
+  setGitDialogOpen: (gitDialogOpen) => set({ gitDialogOpen }),
 }));
 
 /** 当前同步目录下回收站的绝对路径（未设置同步目录返回 null） */

@@ -152,6 +152,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   { id: 'syncMethod', tab: 'sync', section: '同步方式', label: '同步方式', keywords: ['webdav', 's3', 'git', 'github', 'gitee', 'oss', 'cos', 'obs', '坚果云', '对象存储'] },
   { id: 'syncTiming', tab: 'sync', section: '同步时机', label: '同步时机', keywords: ['定时同步', '自动同步', '保存后同步', '启动后同步'] },
   { id: 'trash', tab: 'sync', section: '回收站', label: '回收站', keywords: ['删除', '恢复删除'] },
+  { id: 'gitSync', tab: 'sync', section: 'Git 同步', label: 'Git 同步', keywords: ['git', 'github', '仓库', '提交', '推送', '拉取', 'commit', 'push', 'pull', '项目同步'] },
   { id: 'backup', tab: 'sync', section: '备份', label: '备份', keywords: ['自动备份', '恢复备份', '备份位置'] },
 
   // 历史记录

@@ -31,6 +31,7 @@ import { describeSyncReport, SYNC_TOAST_KEY, useSyncStore } from '../../stores/s
 import { showToast } from '../../stores/toastStore';
 import { ImageDirOutsideSyncNotice, useImageDirOutsideSync } from '../../components/settings/ImageStorageSettingsCard';
 import { Collapsible, ConfirmDialog, errorText, formatDateTime, formatRelative, formatSize, NumberInput, ProviderForm, ToggleRow } from './SyncControls';
+import { GitSyncSection } from './GitSyncSection';
 import './sync.css';
 
 const SAVE_DEBOUNCE_MS = 600;
@@ -131,6 +132,7 @@ export function SyncPanel() {
       <ProviderSection draft={draft} update={update} />
       <TimingSection draft={draft} update={update} nextSyncAt={status?.nextSyncAt ?? 0} />
       <TrashSection draft={draft} update={update} onOpenTrash={() => setTrashOpen(true)} />
+      <GitSyncSection draft={draft} update={update} />
       <BackupSection draft={draft} update={update} flush={flush} />
     </div>
   );

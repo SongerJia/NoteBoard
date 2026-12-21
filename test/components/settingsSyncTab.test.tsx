@@ -63,6 +63,7 @@ function createConfig(): SyncConfigFile {
       localDir: '',
       provider: createProvider(),
     },
+    gitSync: { dir: '', remoteUrl: '', branch: 'main', token: '', authorName: '', authorEmail: '' },
   };
 }
 

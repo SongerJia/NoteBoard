@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Settings as SettingsIcon, RefreshCw, CheckSquare, Tag, Trash2, HardDrive } from 'lucide-react';
+import { Settings as SettingsIcon, RefreshCw, CheckSquare, Tag, Trash2, HardDrive, GitBranch } from 'lucide-react';
 import { useTagsStore } from '../../features/tags/tagsStore';
 import { TabBar, TITLEBAR_BOTTOM_GAP } from './TabBar';
 import { WindowControls } from './WindowControls';
@@ -433,6 +433,24 @@ export function TitleBar() {
             <Tag size={15} />
           </button>
         </Tooltip>}
+
+        {/* Git 状态入口（未提交改动 / 未推送提交，位于设置旁边） */}
+        {!compactMode && (
+          <Tooltip content="Git 未提交的改动与未推送的提交" side="bottom" sideOffset={6}>
+            <button
+              type="button"
+              onClick={() => useSyncStore.getState().setGitDialogOpen(true)}
+              style={{ width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: 'transparent', color: 'var(--editor-text-secondary)', cursor: 'pointer', flexShrink: 0, transition: 'all var(--transition-fast)' }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--toolbar-hover)'; e.currentTarget.style.color = 'var(--editor-text)'; e.currentTarget.style.transform = 'scale(1.05)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--editor-text-secondary)'; e.currentTarget.style.transform = 'scale(1)'; }}
+              onMouseDown={(e) => { e.currentTarget.style.background = 'var(--toolbar-active)'; e.currentTarget.style.transform = 'scale(0.92)'; }}
+              onMouseUp={(e) => { e.currentTarget.style.background = 'var(--toolbar-hover)'; e.currentTarget.style.transform = 'scale(1.05)'; }}
+              aria-label="打开 Git 状态"
+            >
+              <GitBranch size={15} />
+            </button>
+          </Tooltip>
+        )}
 
         {/* 设置中心按钮 */}
         {!compactMode && <Tooltip content="设置" side="bottom" sideOffset={6}>

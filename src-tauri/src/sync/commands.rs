@@ -2,7 +2,8 @@
 
 use super::backend::Backend;
 use super::backup;
-use super::config::{self, ProviderConfig, SyncConfigFile};
+use super::config::{self, GitSyncSettings, ProviderConfig, SyncConfigFile};
+use super::gitsync;
 use super::scheduler::{self, Job};
 use super::trash;
 use super::types::{BackupInfo, SyncStatus, TrashItem};
@@ -44,6 +45,15 @@ pub fn sync_save_config(config: SyncConfigFile) -> Result<SyncConfigFile, String
     if cfg.sync.device_name.trim().is_empty() {
         cfg.sync.device_name = config::default_device_name();
     }
+    // Git 同步配置：只做首尾空白校正；分支留空时回落到 main
+    cfg.git_sync.dir = cfg.git_sync.dir.trim().to_string();
+    cfg.git_sync.remote_url = cfg.git_sync.remote_url.trim().to_string();
+    cfg.git_sync.branch = cfg.git_sync.branch.trim().to_string();
+    if cfg.git_sync.branch.is_empty() {
+        cfg.git_sync.branch = "main".to_string();
+    }
+    cfg.git_sync.author_name = cfg.git_sync.author_name.trim().to_string();
+    cfg.git_sync.author_email = cfg.git_sync.author_email.trim().to_string();
     // 历史记录为跨设备同步时，关闭同步、更换同步目录或远端前先把旧目录中的历史迁回本机
     crate::history::service::before_sync_config_saved(&current, &cfg);
     config::save(&cfg)?;
@@ -167,4 +177,34 @@ pub async fn backup_restore(name: String, target_dir: Option<String>) -> Result<
                 .map_err(|e| e.to_string())?
         }
     }
+}
+
+// ── Git 同步（项目式：git 提交 / 拉取 / 推送到 GitHub 仓库） ──
+
+/// 读取笔记文件夹的 Git 状态（是否仓库、未提交改动数、领先/落后、最近提交）
+#[tauri::command]
+pub fn gitsync_status(dir: String) -> gitsync::GitSyncStatus {
+    gitsync::status(&dir)
+}
+
+/// Git 详情（标题栏 Git 弹窗用）：整体状态 + 未提交改动列表 + 未推送提交列表
+#[tauri::command]
+pub fn gitsync_detail(dir: String) -> gitsync::GitSyncDetail {
+    gitsync::detail(&dir)
+}
+
+/// 测试 Git 远端仓库与访问令牌（不要求文件夹已初始化）
+#[tauri::command]
+pub async fn gitsync_test(settings: GitSyncSettings) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || gitsync::test(&settings))
+        .await
+        .map_err(|e| format!("Git 连接测试失败：{}", e))?
+}
+
+/// 执行一次 Git 同步：提交本地改动 → 拉取并合并远端 → 推送
+#[tauri::command]
+pub async fn gitsync_run(settings: GitSyncSettings, message: Option<String>) -> Result<gitsync::GitSyncReport, String> {
+    tauri::async_runtime::spawn_blocking(move || gitsync::run(&settings, message.as_deref()))
+        .await
+        .map_err(|e| format!("Git 同步失败：{}", e))?
 }

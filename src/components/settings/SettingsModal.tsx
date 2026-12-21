@@ -82,8 +82,13 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
     if (!isOpen || !settingsTarget) return;
     // 一次性定位优先于搜索结果
     setSearchQuery('');
-    // 本地文件搜索面板的「前往设置」定位到通用页
-    setActiveTab(settingsTarget === 'history' ? 'history' : settingsTarget === 'localSearch' ? 'general' : 'plugins');
+    // 本地文件搜索面板的「前往设置」定位到通用页；Git 弹窗的「打开同步设置」定位到同步页
+    setActiveTab(
+      settingsTarget === 'history' ? 'history'
+        : settingsTarget === 'localSearch' ? 'general'
+          : settingsTarget === 'sync' ? 'sync'
+            : 'plugins',
+    );
   }, [isOpen, settingsTarget]);
   // 关闭后清除一次性定位，普通设置入口沿用上次查看的栏目。
   useEffect(() => { if (!isOpen && settingsTarget) useLayoutStore.setState({settingsTarget:null}); }, [isOpen, settingsTarget]);

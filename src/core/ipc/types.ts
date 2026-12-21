@@ -906,6 +906,73 @@ export interface GitRepoConfig {
   remoteDir: string;
 }
 
+/** Git 同步：把笔记文件夹当作 Git 仓库，用 git 提交 / 拉取 / 推送到 GitHub 仓库 */
+export interface GitSyncSettings {
+  /** 要同步的笔记文件夹（作为 Git 仓库根目录） */
+  dir: string;
+  /** 远端仓库：owner/repo 或 https://github.com/owner/repo.git */
+  remoteUrl: string;
+  /** 分支，默认 main */
+  branch: string;
+  /** 访问令牌（GitHub Personal Access Token），按凭证加密保存 */
+  token: string;
+  /** 提交作者，留空用默认值 */
+  authorName: string;
+  authorEmail: string;
+}
+
+export interface GitCommitInfo {
+  sha: string;
+  message: string;
+  author: string;
+  /** unix 秒 */
+  time: number;
+}
+
+export interface GitSyncStatus {
+  gitAvailable: boolean;
+  gitVersion: string;
+  isRepo: boolean;
+  branch: string;
+  remoteUrl: string;
+  /** 未提交的本地更改数（含未跟踪文件） */
+  changes: number;
+  /** 相对 origin/<branch> 的领先 / 落后提交数 */
+  ahead: number;
+  behind: number;
+  hasUpstream: boolean;
+  lastCommit: GitCommitInfo | null;
+}
+
+export interface GitSyncReport {
+  ok: boolean;
+  at: number;
+  message: string;
+  committed: boolean;
+  commitSha: string;
+  changedFiles: number;
+  merged: boolean;
+  pulledCommits: number;
+  pushed: boolean;
+  conflicts: string[];
+}
+
+/** 单条本地改动（git status --porcelain 解析结果） */
+export interface GitChangeEntry {
+  path: string;
+  /** added / modified / deleted / renamed / copied / untracked / conflict */
+  status: string;
+  /** 该改动是否已进入暂存区 */
+  staged: boolean;
+}
+
+/** Git 状态详情：整体状态 + 未提交改动列表 + 未推送的本地提交（标题栏 Git 弹窗用） */
+export interface GitSyncDetail {
+  status: GitSyncStatus;
+  changes: GitChangeEntry[];
+  unpushed: GitCommitInfo[];
+}
+
 /** 一套远端服务配置（各类型输入都保留，切换类型不丢失） */
 export interface SyncProviderConfig {
   kind: SyncProviderKind;
@@ -954,6 +1021,8 @@ export interface SyncConfigFile {
   deviceId: string;
   sync: SyncSettings;
   backup: BackupSettings;
+  /** Git 同步（独立于多端同步） */
+  gitSync: GitSyncSettings;
 }
 
 export interface SyncCounts {

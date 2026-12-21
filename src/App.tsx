@@ -71,6 +71,10 @@ const AddFavoriteModal = lazy(() =>
 const SyncTrashDialog = lazy(() =>
   import('./features/sync/SyncTrashDialog').then((m) => ({ default: m.SyncTrashDialog })),
 );
+// Git 状态弹窗（标题栏 Git 图标打开时装载：未提交改动 / 未推送提交）
+const GitStatusDialog = lazy(() =>
+  import('./features/sync/GitStatusDialog').then((m) => ({ default: m.GitStatusDialog })),
+);
 
 // 自动同步也可能需要更新确认，弹窗挂在全局，不依赖用户是否打开设置页。
 const SyncUpdateDialog = lazy(() => import('./features/sync/SyncUpdateDialog').then((m) => ({ default: m.SyncUpdateDialog })));
@@ -321,6 +325,8 @@ export default function App() {
     if (IS_WEB && isMultiUser()) void useShareStore.getState().refresh().catch(() => undefined);
   }, []);
   const syncTrashEverOpened = useEverOpened(syncTrashOpen);
+  const gitDialogOpen = useSyncStore((s) => s.gitDialogOpen);
+  const gitDialogEverOpened = useEverOpened(gitDialogOpen);
 
   // Ctrl+Shift+S 另存为
   useEffect(() => {
@@ -461,6 +467,12 @@ export default function App() {
           {syncTrashEverOpened && (
             <Suspense fallback={null}>
               <SyncTrashDialog />
+            </Suspense>
+          )}
+          {/* Git 未提交改动 / 未推送提交弹窗（标题栏 Git 图标） */}
+          {gitDialogEverOpened && (
+            <Suspense fallback={null}>
+              <GitStatusDialog />
             </Suspense>
           )}
           {shareDialogOpen && <Suspense fallback={null}><ShareDialogHost /></Suspense>}

@@ -317,6 +317,7 @@ describe('左侧栏自动关闭开关', () => {
           localDir: '',
           provider: {} as never,
         },
+        gitSync: { dir: '', remoteUrl: '', branch: 'main', token: '', authorName: '', authorEmail: '' },
       },
     });
     await openSyncFolder();

@@ -339,6 +339,7 @@ let mockSyncConfig: Record<string, unknown> = {
     trashEnabled: true, trashDays: 30,
   },
   backup: { autoEnabled: true, intervalHours: 24, keepCount: 10, target: 'local', localDir: 'D:/Backup/NoteBoard', provider: { ...mockProvider, kind: 'github' } },
+  gitSync: { dir: '', remoteUrl: '', branch: 'main', token: '', authorName: '', authorEmail: '' },
 };
 
 // ── 文档历史记录（内存样例：URL 带 mockHistory=off 时模拟未开启） ──
@@ -754,6 +755,32 @@ export function installTauriMock(): void {
         };
       case 'sync_test_connection':
         return '连接成功，远端已有同步数据，开启同步后将与本机双向合并';
+      // Git 同步（项目式：git 提交 / 拉取 / 推送）
+      case 'gitsync_status':
+        return {
+          gitAvailable: true, gitVersion: 'git version 2.43.0', isRepo: true,
+          branch: 'main', remoteUrl: 'https://github.com/demo/notes.git',
+          changes: 2, ahead: 1, behind: 0, hasUpstream: true,
+          lastCommit: { sha: 'a1b2c3d', message: 'NoteBoard 同步', author: 'demo', time: Math.floor(now / 1000) - 3600 },
+        };
+      case 'gitsync_test':
+        return '连接成功：https://github.com/demo/notes.git（分支「main」已存在）';
+      case 'gitsync_detail':
+        return {
+          status: {
+            gitAvailable: true, gitVersion: 'git version 2.43.0', isRepo: true,
+            branch: 'main', remoteUrl: 'https://github.com/demo/notes.git',
+            changes: 2, ahead: 1, behind: 0, hasUpstream: true,
+            lastCommit: { sha: 'a1b2c3d', message: 'NoteBoard 同步', author: 'demo', time: Math.floor(now / 1000) - 3600 },
+          },
+          changes: [
+            { path: '周报.md', status: 'modified', staged: false },
+            { path: '新笔记.md', status: 'untracked', staged: false },
+          ],
+          unpushed: [{ sha: 'a1b2c3d', message: 'NoteBoard 同步', author: 'demo', time: Math.floor(now / 1000) - 3600 }],
+        };
+      case 'gitsync_run':
+        return { ok: true, at: now, message: '提交 2 个文件（a1b2c3d），已推送到 origin/main', committed: true, commitSha: 'a1b2c3d', changedFiles: 2, merged: false, pulledCommits: 0, pushed: true, conflicts: [] };
       case 'sync_now':
       case 'sync_resolve_updates':
       case 'backup_now':

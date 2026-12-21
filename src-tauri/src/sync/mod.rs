@@ -18,6 +18,7 @@ pub mod config;
 pub mod diff3;
 pub mod engine;
 pub mod error;
+pub mod gitsync;
 pub mod history_phase;
 pub mod hooks;
 pub mod manifest;

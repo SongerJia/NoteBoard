@@ -301,6 +301,11 @@ pub fn run() {
             sync::commands::sync_trash_restore,
             sync::commands::sync_trash_delete,
             sync::commands::sync_trash_empty,
+            // Git 同步（项目式：git 提交 / 拉取 / 推送）
+            sync::commands::gitsync_status,
+            sync::commands::gitsync_detail,
+            sync::commands::gitsync_test,
+            sync::commands::gitsync_run,
             sync::commands::backup_now,
             sync::commands::backup_list,
             sync::commands::backup_delete,
