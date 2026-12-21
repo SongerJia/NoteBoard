@@ -24,6 +24,7 @@ import { useWindowStore } from '../../stores/windowStore';
 import { getAutoSaveDelayMs } from '../../stores/settingsStore';
 import * as ipc from '../../core/ipc/commands';
 import { getBaseline, normalizeEol } from '../editor-md/baseline';
+import { countNonSpaceChars, recordWriting } from '../stats/writingStats';
 import { onDocumentSaved } from '../staging/stagingManager';
 // 🔴 S14：写盘后登记自身写入（目录 watcher 忽略自身原子替换事件，防自触发循环）
 import { noteSelfWrite } from '../explorer/directoryWatcher';
@@ -413,6 +414,11 @@ export async function queuedAutoSave(docKey: string, content: string): Promise<v
     if (!isSessionCurrent(docKey, generation)) return;
     noteSelfWrite(docKey);
     if (result.ok) {
+      // 写作统计：按「本次保存内容 - 上次落盘基线」的净新增记录（删除不计）
+      if (doc.baselineContent !== null) {
+        const delta = countNonSpaceChars(content) - countNonSpaceChars(doc.baselineContent);
+        if (delta > 0) recordWriting(delta);
+      }
       // 🔴 基线只更新为实际写成功的文本
       useDocumentStore.getState().updateBaseline(docKey, content, result.mtime, result.size);
       baseline.updateBaseline(content);
@@ -506,6 +512,11 @@ export async function writeDocumentWithBarrier(
         showWriteError(result.error);
       }
       return false;
+    }
+    // 写作统计：按「本次保存内容 - 上次落盘基线」的净新增记录（删除不计）
+    if (current.baselineContent !== null) {
+      const delta = countNonSpaceChars(content) - countNonSpaceChars(current.baselineContent);
+      if (delta > 0) recordWriting(delta);
     }
     useDocumentStore.getState().updateBaseline(docKey, content, result.mtime, result.size);
     getBaseline(docKey).updateBaseline(content);
