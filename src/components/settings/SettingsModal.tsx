@@ -6,6 +6,7 @@ import { useState, useEffect, useRef } from 'react';
 import { X, Palette, Type, Keyboard, Info, FileText, FileCode, Folder, LayoutTemplate, RefreshCw, ExternalLink, Save, Cloud, ChevronRight, Monitor, History, PanelTop, PanelLeft, UserRound, Users, Globe, RotateCcw, Search, RotateCw, Home, FoldHorizontal, Table as TableIcon, type LucideIcon } from 'lucide-react';
 import { AUTO_SAVE_DELAY_MAX_MS, AUTO_SAVE_DELAY_MIN_MS, DEFAULT_SETTINGS, clampAutoSaveDelayMs, useSettingsStore, useTitleBarButtons } from '../../stores/settingsStore';
 import { ConfirmDialog } from '../../features/sync/SyncControls';
+import { AppearancePanel } from './AppearancePanel';
 import { ThemeSection } from '../../features/theme-packs/ThemeSection';
 import { contentWidthToPercent, CONTENT_WIDTH_PERCENT_MAP } from '../../core/theme/applyTheme';
 import { FontSelect } from './FontSelect';
@@ -84,18 +85,19 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
     if (!isOpen || !settingsTarget) return;
     // 一次性定位优先于搜索结果
     setSearchQuery('');
-    // 本地文件搜索面板的「前往设置」定位到通用页；Git 弹窗的「打开同步设置」定位到同步页
+// 本地文件搜索面板的「前往设置」定位到通用页；Git 弹窗的「打开同步设置」定位到同步页
     setActiveTab(
-      settingsTarget === 'history' ? 'history'
-        : settingsTarget === 'localSearch' ? 'general'
-          : settingsTarget === 'sync' ? 'sync'
-            : 'plugins',
+      settingsTarget === 'appearance' ? 'appearance'
+        : settingsTarget === 'history' ? 'history'
+          : settingsTarget === 'localSearch' ? 'general'
+            : settingsTarget === 'sync' ? 'sync'
+              : 'plugins',
     );
   }, [isOpen, settingsTarget]);
   // 关闭后清除一次性定位，普通设置入口沿用上次查看的栏目。
   useEffect(() => { if (!isOpen && settingsTarget) useLayoutStore.setState({settingsTarget:null}); }, [isOpen, settingsTarget]);
   const { settings, setTypography, setEditor, setFile, setLayout, setSystem } = useSettingsStore();
-  // 移动端「工作区文件夹」当前值（自定义仓库根，未设置时为应用默认工作区）
+// 移动端「工作区文件夹」当前值（自定义仓库根，未设置时为应用默认工作区）
   const workspaceRoot = useMobileStore((s) => s.workspaceRoot || s.platform?.defaultWorkspace || '');
   const titleBarButtons = useTitleBarButtons();
   const disabledNavigation = settings.layout.disabledNavigationShortcuts ?? [];
@@ -366,10 +368,13 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
             {/* 0. 设置搜索结果：有查询内容时替代当前栏目 */}
             {searching && <SettingsSearchResults results={searchResults} onSelect={jumpToSetting} />}
 
-            {/* 1. 外观：主题配色与标题栏按钮，主题卡片继续展示配色说明。 */}
+            {/* 1. 外观：主题配色与标题栏按钮，修改后即时生效并保存。 */}
             {shownTab === 'appearance' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                <ThemeSection />
+{/* 上游外观面板：配色模式（固定/系统/定时）、调色板预设、强调色与纸张背景 */}
+                <AppearancePanel />
+                {/* fork 主题包：主题包卡片列表 + 主题包管理（只保留主题包部分，避免与上面重复） */}
+                <ThemeSection packsOnly />
 
                 {/* 标题栏按钮：可选入口是否展示（移动端没有标题栏，不展示） */}
                 {!IS_MOBILE_UI && (

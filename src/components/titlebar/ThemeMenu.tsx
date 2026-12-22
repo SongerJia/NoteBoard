@@ -1,5 +1,5 @@
 // NoteBoard 顶部标题栏快捷主题切换菜单组件
-// 支持快速在「跟随系统 / 晨光 / 琥珀 / 墨夜」之间切换，附带实时色块预览与选中指示
+// 复用外观页的配色列表和明暗配对，避免新增主题后两处菜单不一致。
 
 import { useState, useRef, useEffect } from 'react';
 import { Palette, Check, Sparkles } from 'lucide-react';
@@ -123,6 +123,8 @@ export function ThemeMenu() {
             top: 38,
             right: 0,
             width: 190,
+            maxHeight: 'calc(100vh - 72px)',
+            overflowY: 'auto',
             background: 'var(--editor-surface)',
             border: '1px solid var(--editor-border)',
             borderRadius: 'var(--radius-md)',
@@ -191,6 +193,7 @@ export function ThemeMenu() {
                     const isSelected = currentMode === opt.id;
                     return (
                       <button
+                        className="nb-theme-shortcut"
                         key={opt.id}
                         type="button"
                         onClick={() => handleSelectTheme(opt.id)}
@@ -231,7 +234,9 @@ export function ThemeMenu() {
                               flexShrink: 0,
                             }}
                           />
-                          <span style={{ fontWeight: isSelected ? 600 : 400 }}>{opt.label}</span>
+                          <span style={{ overflowWrap: 'anywhere', fontWeight: isSelected ? 600 : 400 }}>
+                            {opt.label}
+                          </span>
                         </div>
                         {isSelected && <Check size={14} strokeWidth={2.5} color="var(--accent-strong)" />}
                       </button>
@@ -240,6 +245,16 @@ export function ThemeMenu() {
                 </div>
               ));
           })()}
+          <button
+            type="button"
+            className="nb-btn-secondary nb-theme-shortcut"
+            onClick={() => {
+              setIsOpen(false);
+              useLayoutStore.setState({ settingsTarget: 'appearance', settingsModalVisible: true });
+            }}
+          >
+            管理外观
+          </button>
         </div>
       )}
     </div>

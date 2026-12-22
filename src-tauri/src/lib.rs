@@ -45,6 +45,8 @@ pub mod notification;
 
 use state::AppState;
 use std::sync::Mutex;
+// 仅桌面端在下方事件回调中通过 Manager 读取 app_handle
+#[cfg(desktop)]
 use tauri::Manager;
 
 /// 应用入口（桌面端由 main.rs 调用；移动端由 mobile_entry_point 宏生成的原生入口调用）
@@ -176,6 +178,8 @@ pub fn run() {
             // window（S04 打开队列 + 迁移协议）
             window::commands::window_listeners_ready,
             window::commands::window_shell_ready,
+            window::commands::get_restart_window_snapshot,
+            window::commands::ack_restart_window_snapshot,
             window::commands::list_open_requests,
             window::commands::ack_open_request,
             window::commands::enqueue_open_requests,
@@ -208,6 +212,7 @@ pub fn run() {
             registry::commands::reconcile_documents,
             registry::commands::set_document_dirty,
             registry::commands::find_document_owner,
+            registry::commands::list_open_documents,
             // fsio
             fsio::commands::read_document,
             // XMind 直接打开保留二进制正文，不能走普通文本解码。
@@ -237,6 +242,11 @@ pub fn run() {
             clipboard::clipboard_write_files,
             // settings
             settings::commands::load_settings,
+            settings::appearance::system_accent,
+            settings::appearance::download_wallpaper,
+            settings::appearance::save_wallpaper,
+            settings::appearance::read_wallpaper,
+            settings::appearance::remove_wallpaper,
             settings::commands::save_settings,
             // staging
             staging::commands::get_default_staging_directory,
@@ -272,6 +282,14 @@ pub fn run() {
             updater::commands::check_for_updates,
             #[cfg(mobile)]
             updater::commands::download_and_install_update,
+            #[cfg(desktop)]
+            updater::desktop::get_desktop_update_status,
+            #[cfg(desktop)]
+            updater::desktop::begin_desktop_update,
+            #[cfg(desktop)]
+            updater::desktop::release_desktop_update,
+            #[cfg(desktop)]
+            updater::desktop::report_desktop_update_prepare,
             #[cfg(desktop)]
             updater::desktop::stage_desktop_update,
             #[cfg(desktop)]
@@ -344,6 +362,8 @@ pub fn run() {
             if let tauri::WebviewEvent::DragDrop(event) = event {
                 window::tab_drag::record_drop(webview.app_handle(), webview.window().label(), event);
             }
+            #[cfg(not(desktop))]
+            let _ = (webview, event);
         })
         .build(context)
         .expect("error while building NoteBoard application")

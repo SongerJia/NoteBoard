@@ -134,14 +134,20 @@ selected,
   );
 }
 
-export function ThemeSection() {
+/**
+ * 主题配色 / 主题包区块。
+ * packsOnly=true 时跳过「基础」组（跟随系统与内置主题已由上游 AppearancePanel 承担），只展示主题包。
+ */
+export function ThemeSection({ packsOnly = false }: { packsOnly?: boolean } = {}) {
   const { settings, resolvedTheme, setThemeMode } = useSettingsStore();
   const currentMode = settings.appearance.themeMode;
 
 return (
     <>
       <div>
-        <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>主题配色方案</h3>
+        <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>
+          {packsOnly ? '主题包' : '主题配色方案'}
+        </h3>
       </div>
 
       {(() => {
@@ -158,11 +164,12 @@ return (
           margin: '14px 0 8px',
         };
         const groups = groupThemes(getAllThemes());
-        const basic = groups.find((group) => group.id === 'basic')?.items ?? [];
+        const basic = packsOnly ? [] : (groups.find((group) => group.id === 'basic')?.items ?? []);
         const rest = groups.filter((group) => group.id !== 'basic');
 
         return (
           <>
+            {!packsOnly && (
             <div data-setting-id="theme">
               <div style={groupLabelStyle}>基础</div>
               <div style={gridStyle}>
@@ -191,6 +198,7 @@ return (
                 ))}
               </div>
             </div>
+            )}
 
             {rest.map((group) => (
               <div key={group.id}>

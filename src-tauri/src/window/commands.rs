@@ -74,7 +74,7 @@ pub fn window_listeners_ready(
     Ok(intent::window_listeners_ready(&state, &label))
 }
 
-/// 壳就绪：只负责窗口 show/focus（基础 DOM/主题已应用后调用）
+/// 壳就绪：只负责窗口 show/maximize/focus（基础 DOM/主题已应用后调用）
 #[tauri::command]
 pub fn window_shell_ready(
     app: tauri::AppHandle,
@@ -82,11 +82,42 @@ pub fn window_shell_ready(
     label: String,
 ) -> Result<(), String> {
     manager::touch_window(&state, &label);
+    let hint = {
+        let mut s = state.lock().unwrap();
+        s.restart_window_hints.remove(&label)
+    };
     if let Some(win) = app.get_webview_window(&label) {
         let _ = win.show();
-        let _ = win.set_focus();
+        // 最大化仅桌面端存在，且必须在 show 之后执行，避免 Windows 对隐藏窗口提前显示导致白屏闪现。
+        #[cfg(desktop)]
+        if hint.as_ref().is_some_and(|h| h.should_maximize) {
+            let _ = win.maximize();
+        }
+        if hint.as_ref().map(|h| h.should_focus).unwrap_or(true) {
+            let _ = win.set_focus();
+        }
     }
     Ok(())
+}
+
+/// 非破坏读取本窗口的更新重启恢复快照（StrictMode 重挂载安全，消费完成后由 ack 移除）。
+#[tauri::command]
+pub fn get_restart_window_snapshot(
+    window: tauri::WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+) -> Option<crate::session::RestartWindowSnapshot> {
+    let s = state.lock().unwrap();
+    s.pending_restart_windows.get(window.label()).cloned()
+}
+
+/// 确认本窗口已完成更新重启恢复快照消费，释放内存记录。
+#[tauri::command]
+pub fn ack_restart_window_snapshot(
+    window: tauri::WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+) {
+    let mut s = state.lock().unwrap();
+    s.pending_restart_windows.remove(window.label());
 }
 
 /// 非破坏读取本窗口未确认请求（批量上限默认 32）
@@ -129,6 +160,32 @@ pub fn enqueue_open_requests(
     Ok(result)
 }
 
+/// 注册新窗口并将 OpenFiles 意图写入新窗口的打开请求队列（纯函数，便于单元测试）
+pub fn register_window_with_intent_inner(s: &mut AppState, intent: WindowIntent) -> String {
+    let label = s.alloc_label();
+    let seq = label.trim_start_matches("nb-").parse::<u32>().unwrap_or(0);
+    s.register_window(label.clone(), manager::WindowRecord::new(label.clone(), seq));
+    if let WindowIntent::OpenFiles { ref paths } = intent {
+        // 仅在存在待打开路径时入队；新窗口握手时会据此进入 explicit-open 模式并按序打开
+        let non_empty: Vec<String> = paths
+            .iter()
+            .filter(|p| !p.trim().is_empty())
+            .cloned()
+            .collect();
+        if !non_empty.is_empty() {
+            intent::enqueue_open_requests_inner(
+                s,
+                &label,
+                non_empty,
+                None,
+                OpenRequestSource::Dialog,
+            );
+        }
+    }
+    s.intents.insert(label.clone(), intent);
+    label
+}
+
 /// 创建窗口（async fn 避免死锁）
 #[tauri::command]
 pub async fn create_window(
@@ -138,11 +195,7 @@ pub async fn create_window(
 ) -> Result<CreateWindowResponse, String> {
     let label = {
         let mut s = state.lock().unwrap();
-        let label = s.alloc_label();
-        let seq = label.trim_start_matches("nb-").parse::<u32>().unwrap_or(0);
-        s.intents.insert(label.clone(), intent);
-        s.register_window(label.clone(), manager::WindowRecord::new(label.clone(), seq));
-        label
+        register_window_with_intent_inner(&mut s, intent)
     };
 
     // 🔴 切线程建窗
@@ -489,7 +542,7 @@ pub fn set_show_window_shortcut(app: tauri::AppHandle, shortcut: String) -> Resu
 /// Windows 先隐藏再关闭，避免 WebView2 销毁过程的白屏残留；
 /// macOS / Linux 直接关闭：window-state 在 CloseRequested 时读取窗口尺寸与位置，
 /// 隐藏后的窗口在这些平台上读数不可靠（macOS 可能被误判为缩放态而跳过保存）
-fn hide_and_close(win: &tauri::WebviewWindow) {
+pub(crate) fn hide_and_close(win: &tauri::WebviewWindow) {
     #[cfg(target_os = "windows")]
     let _ = win.hide();
     let _ = win.close();
@@ -773,6 +826,29 @@ mod tests {
             s.transfers.get(&transfer_id).unwrap().state,
             TransferState::Aborted
         );
+    }
+
+    /// OpenFiles 意图创建窗口时自动入队打开请求，握手进入 explicit-open 模式
+    #[test]
+    fn register_window_with_open_files_enqueues_requests() {
+        let mut s = AppState::default();
+        s.register_window(
+            "nb-main".into(),
+            crate::window::manager::WindowRecord::new("nb-main".into(), 0),
+        );
+        let label = register_window_with_intent_inner(
+            &mut s,
+            WindowIntent::OpenFiles {
+                paths: vec![r"C:\notes\first.md".into(), "   ".into(), r"C:\notes\second.md".into()],
+            },
+        );
+        let queue = s.open_requests.get(&label).expect("应已入队打开请求");
+        assert_eq!(queue.len(), 2);
+        assert_eq!(queue[0].path, r"C:\notes\first.md");
+        assert_eq!(queue[1].path, r"C:\notes\second.md");
+        let boot = intent::window_listeners_ready_inner(&mut s, &label);
+        assert_eq!(boot.startup_mode, "explicit-open");
+        assert!(!boot.is_sole_window);
     }
 
     /// 未注册文档（未命名迁移）：prepare 直接注册给目标窗口

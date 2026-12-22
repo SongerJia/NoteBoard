@@ -42,6 +42,7 @@ import {
   Star,
   FolderSync,
   History,
+  Clock,
 } from 'lucide-react';
 import { Tooltip } from '../Tooltip';
 import { useViewportClamp } from '../useViewportClamp';
@@ -52,6 +53,7 @@ import { useWindowStore, type Tab } from '../../stores/windowStore';
 import { useDocumentStore } from '../../stores/documentStore';
 import { useExplorerStore } from '../../features/explorer/explorerStore';
 import { useFavoritesStore } from '../../features/favorites/favoritesStore';
+import { useRecentFilesStore } from '../../features/recent/recentFilesStore';
 import { findFavoriteByPath } from '../../features/favorites/favoritesUtils';
 import { moveToNewWindow } from '../../features/window/windowManager';
 import { reopenLastClosedTab } from '../../features/session/reopenClosedTab';
@@ -1706,6 +1708,24 @@ export function TabBar() {
               <span>打开同步文件夹</span>
             </button>
           )}
+
+          {/* 最近打开：固定位于加号菜单最底部 */}
+          <button
+            type="button"
+            style={getMenuItemStyle(false)}
+            onClick={() => {
+              setNewMenuPos(null);
+              setShowMoreSubMenu(false);
+              useRecentFilesStore.getState().openRecentModal();
+            }}
+            onMouseEnter={handleMenuItemMouseEnter}
+            onMouseLeave={handleMenuItemMouseLeave}
+            onMouseDown={handleMenuItemMouseDown}
+            onMouseUp={handleMenuItemMouseUp}
+          >
+            <Clock size={13} color="#10b981" />
+            <span>最近打开</span>
+          </button>
         </div>
       )}
 

@@ -11,6 +11,7 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronRight,
+Clock,
   FolderOpen,
   FolderSync,
   Database,
@@ -48,6 +49,7 @@ import { canTransferFolder, showFolderTransfer } from '../features/noteTransfer/
 import { getExplorerFileIcon } from '../features/explorer/fileIcons';
 import { basenameOf, isSubPath, pathKey, PATH_SEP } from '../features/explorer/pathUtils';
 import { useFavoritesStore } from '../features/favorites/favoritesStore';
+import { useRecentFilesStore } from '../features/recent/recentFilesStore';
 import {
   newBitable,
   newBoard,
@@ -304,6 +306,14 @@ function FilesSection({ onEntryMenu }: { onEntryMenu: (node: FileTreeNode) => vo
             <Users size={15} /> 共享给我
           </button>
         )}
+        {/* 最近打开入口：位于同步文件夹芯片之前 */}
+        <button
+          type="button"
+          className="nb-m-chip"
+          onClick={() => useRecentFilesStore.getState().openRecentModal()}
+        >
+          <Clock size={15} /> 最近打开
+        </button>
         {/* 设置了多端同步文件夹时提供直达入口 */}
         {syncRoot && (
           <button type="button" className="nb-m-chip" onClick={() => void openSyncFolderOnMobile()}>
@@ -809,6 +819,20 @@ export function MobileHome() {
               </span>
             </button>
           )}
+          {/* 最近打开：固定位于新建面板最底部 */}
+          <button
+            type="button"
+            className="nb-m-action"
+            onClick={() => {
+              setCreateOpen(false);
+              useRecentFilesStore.getState().openRecentModal();
+            }}
+          >
+            <span className="nb-m-action-icon"><Clock size={18} /></span>
+            <span className="nb-m-action-text">
+              <span className="nb-m-action-label">最近打开</span>
+            </span>
+          </button>
         </div>
       </BottomSheet>
 

@@ -605,6 +605,12 @@ function payloadOf(path: string) {
 
 let listenerId = 0;
 let mockFullscreen = false;
+// 预置若干样例最近文件（包含一个不存在的文件，便于开发预览置灰效果）
+let mockRecentFiles: Array<{ path: string; isDir: boolean; openedAt: number }> = [
+  { path: `${WORKSPACE}/项目笔记/部署图.drawio`, isDir: false, openedAt: now - 5 * 60_000 },
+  { path: `${WORKSPACE}/架构草图.excalidraw`, isDir: false, openedAt: now - 25 * 60_000 },
+  { path: `${WORKSPACE}/已删除的旧草稿.md`, isDir: false, openedAt: now - 2 * 3600_000 },
+];
 
 /** 安装模拟（必须在应用首次 invoke 之前调用） */
 export function installTauriMock(): void {
@@ -652,7 +658,7 @@ export function installTauriMock(): void {
         return null;
       // ── 启动握手 ──
       case 'window_listeners_ready':
-        return { protocolVersion: 1, consumerId: 'mock', startupMode: 'empty', transferId: null, queueVersion: 0 };
+        return { protocolVersion: 1, consumerId: 'mock', startupMode: 'empty', transferId: null, queueVersion: 0, hasRestartSnapshot: false };
       case 'window_shell_ready':
       case 'ack_open_request':
       case 'set_document_dirty':
@@ -661,10 +667,26 @@ export function installTauriMock(): void {
       case 'save_favorites':
       case 'save_session':
       case 'clear_session':
-      case 'push_recent':
       case 'record_web_spans':
       case 'delete_staged_file':
         return null;
+      case 'list_recent':
+        return { schemaVersion: 1, files: mockRecentFiles.filter((i) => !i.isDir), dirs: mockRecentFiles.filter((i) => i.isDir) };
+      case 'push_recent': {
+        const recentPath = String(args.path ?? '');
+        if (recentPath) {
+          mockRecentFiles = [
+            { path: recentPath, isDir: Boolean(args.isDir), openedAt: Date.now() },
+            ...mockRecentFiles.filter((item) => item.path !== recentPath),
+          ].slice(0, 200);
+        }
+        return null;
+      }
+      case 'list_open_documents':
+        return [];
+      case 'create_window':
+        console.info('[tauriMock] create_window', args.intent);
+        return { label: 'nb-mock-2' };
       case 'list_incoming_transfers':
         // 浏览器开发没有跨原生窗口迁移，保持新握手接口返回空队列。
         return [];
@@ -679,6 +701,9 @@ export function installTauriMock(): void {
       case 'load_favorites':
         return { schemaVersion: 1, roots: [] };
       case 'load_session':
+      case 'get_restart_window_snapshot':
+        return null;
+      case 'ack_restart_window_snapshot':
         return null;
       case 'is_perf_spans_enabled':
       case 'claim_tab_drop':
@@ -716,8 +741,14 @@ export function installTauriMock(): void {
       case 'stage_desktop_update':
         return new Promise((resolve) => setTimeout(() => resolve('mock-update-id'), 800));
       case 'apply_desktop_update':
+      case 'release_desktop_update':
+      case 'report_desktop_update_prepare':
       case 'download_and_install_update':
         return null;
+      case 'get_desktop_update_status':
+        return { state: 'idle' };
+      case 'begin_desktop_update':
+        return { state: 'updating', ownerLabel: 'nb-main', phase: String(args.phase ?? 'downloading'), version: args.version ?? null };
       case 'get_default_staging_directory':
       case 'ensure_staging_directory':
         return `${WORKSPACE}/../staging`;

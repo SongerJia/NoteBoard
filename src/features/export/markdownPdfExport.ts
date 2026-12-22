@@ -537,9 +537,11 @@ function cleanupClone(clone: HTMLElement): void {
  */
 function applyPrintPalette(root: HTMLElement): void {
   const currentTheme = document.documentElement.dataset.theme as ThemeId | undefined;
-  if (!currentTheme || getThemeScheme(currentTheme) !== 'dark') return;
-
-  const lightSelector = `:root[data-theme="${LIGHT_THEME_ID}"]`;
+if (!currentTheme) return;
+  // 主题包与内置主题都要判断明暗；个性化（自定义强调色/纸张）在根节点写了内联变量时也要处理。
+  const dark = getThemeScheme(currentTheme) === 'dark';
+  if (!dark && !document.documentElement.style.getPropertyValue('--accent-strong')) return;
+  const lightSelector = `:root[data-theme="${dark ? LIGHT_THEME_ID : currentTheme}"]`;
   const inlineRootStyle = document.documentElement.style;
   const base: Array<[string, string]> = [];
   const light: Array<[string, string]> = [];
@@ -548,7 +550,7 @@ function applyPrintPalette(root: HTMLElement): void {
     for (let i = 0; i < rule.style.length; i += 1) {
       const prop = rule.style[i];
       if (!prop.startsWith('--') && prop !== 'color-scheme') continue;
-      if (inlineRootStyle.getPropertyValue(prop)) continue;
+      if (into === base && inlineRootStyle.getPropertyValue(prop)) continue;
       into.push([prop, rule.style.getPropertyValue(prop)]);
     }
   };

@@ -15,7 +15,9 @@ export type ThemeId = 'chen-guang' | 'hu-po' | 'mo-ye';
 export type ThemePackId = `pack:${string}`;
 /** 实际生效的主题：内置三套或已加载的主题包 */
 export type ThemeSelection = ThemeId | ThemePackId;
-export type ThemeMode = ThemeSelection | 'system';
+// 保留三种基础样式，预设只覆盖语义色。
+export type PaletteId = ThemeId | 'paper' | 'bamboo' | 'dusk' | 'ocean' | 'black';
+export type ThemeMode = ThemeSelection | PaletteId | 'system' | 'schedule';
 // 编辑区宽度：预设档位或自定义百分比字符串（如 '75%'）
 export type ContentWidth = 'narrow' | 'standard' | 'wide' | 'full' | (string & {});
 
@@ -265,6 +267,8 @@ export interface WindowBootDto {
   queueVersion: number;
   /** 握手时除本窗口外没有其他存活窗口（只有这种窗口才恢复最近关闭窗口快照；缺省视为 true） */
   isSoleWindow?: boolean;
+  /** 当前窗口是否分配了更新重启时的一次性恢复快照（优先于普通会话恢复） */
+  hasRestartSnapshot?: boolean;
 }
 
 // ── 文档迁移（transferId 协议） ──
@@ -410,9 +414,34 @@ export interface Settings {
 
 export interface AppearanceSettings {
   themeMode: ThemeMode;
-  // 以下两项仅为兼容旧配置保留，不再读取：跟随系统固定浅色晨光、深色墨夜
-  systemLightTheme: ThemeId;
-  systemDarkTheme: ThemeId;
+  systemLightTheme: PaletteId;
+  systemDarkTheme: PaletteId;
+  personalization?: Personalization;
+}
+
+/** 图片只持久化资源标识和小型配色样本，原图不进入设置或同步正文。 */
+export interface Paper {
+  kind: 'plain' | 'lines' | 'grid' | 'dots' | 'fiber' | 'image';
+  scope?: 'editor' | 'workspace';
+  strength?: 'subtle' | 'normal' | 'strong';
+  image?: string;
+  imageColor?: string;
+}
+
+export interface Palette {
+  id: PaletteId;
+  name: string;
+  bg: string;
+  text: string;
+  accent: string;
+  sidebar: string;
+}
+
+export interface Personalization {
+  lightAt?: string;
+  darkAt?: string;
+  accent?: 'theme' | 'system' | 'image';
+  paper?: Paper;
 }
 
 export interface TypographySettings {
@@ -611,6 +640,42 @@ export interface SessionSnapshot {
   savedAt: number;
   windows: SessionWindowSnapshot[];
 }
+
+/** 桌面窗口重启几何信息（物理像素位置与尺寸） */
+export interface RestartWindowBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  maximized: boolean;
+}
+
+/** 单个窗口在更新重启时的完整快照 */
+export interface RestartWindowSnapshot {
+  window: SessionWindowSnapshot;
+  bounds?: RestartWindowBounds | null;
+  shouldFocus?: boolean;
+}
+
+// ── 最近打开 ──
+
+/** 单条最近打开记录（兼容桌面 openedAt 与 Web 服务端 lastOpened 字段） */
+export interface RecentEntry {
+  path: string;
+  isDir: boolean;
+  openedAt?: number;
+  lastOpened?: number;
+}
+
+/** 桌面后端返回的最近打开列表结构 */
+export interface RecentListDto {
+  schemaVersion?: number;
+  files: RecentEntry[];
+  dirs: RecentEntry[];
+}
+
+/** 兼容桌面对象结构与 Web 服务端数组结构的最近打开响应 */
+export type ListRecentResponse = RecentListDto | RecentEntry[];
 
 /** 新建格式入口布局（主页与「+」菜单共用）：各存格式 id 的有序列表 */
 export interface CreateFormatsLayout {
@@ -815,6 +880,30 @@ export interface UpdateDownloadProgress {
   totalBytes?: number;
   // 当前进度百分比 (0-100)
   percent?: number;
+}
+
+/** 桌面更新阶段 */
+export type DesktopUpdatePhase = 'components' | 'downloading' | 'preparing' | 'installing';
+
+/** 进程级桌面更新锁权威状态 */
+export type DesktopUpdateLockStatus =
+  | { state: 'idle' }
+  | { state: 'updating'; ownerLabel: string; phase: DesktopUpdatePhase; version?: string | null }
+  | { state: 'restarting'; ownerLabel: string; version?: string | null };
+
+/** Rust 下发给各窗口的更新准备请求载荷 */
+export interface UpdatePrepareRequest {
+  prepareId: string;
+  ownerLabel: string;
+}
+
+/** 各窗口完成刷盘与校验后上报给 Rust 的准备结果 */
+export interface WindowUpdatePrepareReport {
+  prepareId: string;
+  ok: boolean;
+  unsavedNames?: string[];
+  error?: string | null;
+  window?: SessionWindowSnapshot | null;
 }
 
 // ── 收藏夹相关类型 ──

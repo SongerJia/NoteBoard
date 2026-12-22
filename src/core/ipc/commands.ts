@@ -4,7 +4,7 @@
 
 import { invoke } from '@tauri-apps/api/core';
 import type { DialogFilter } from '@tauri-apps/plugin-dialog';
-import { IS_WEB } from '../platform';
+import { IS_WEB, TARGET_PLATFORM } from '../platform';
 import type {
   AttachmentScanResult,
   WorkspaceHealthResult,
@@ -34,6 +34,11 @@ import type {
   StagingDocument,
   StagingResult,
   SessionSnapshot,
+  RestartWindowSnapshot,
+  DesktopUpdateLockStatus,
+  DesktopUpdatePhase,
+  WindowUpdatePrepareReport,
+  ListRecentResponse,
   FontPackStatus,
   BoardFontPackStatus,
   FavoritesData,
@@ -252,6 +257,11 @@ export function setDocumentDirty(key: string, isDirty: boolean): Promise<void> {
 //    JSON 序列化结果就是 string | null 本身，不是 { ownerLabel } 包装对象。
 export function findDocumentOwner(key: string): Promise<string | null> {
   return invoke<string | null>('find_document_owner', { key });
+}
+
+/** 查询当前进程内所有窗口已打开的文档路径 */
+export function listOpenDocuments(): Promise<string[]> {
+  return invoke<string[]>('list_open_documents');
 }
 
 // ── 文件 I/O ──
@@ -497,8 +507,18 @@ export function clearSession(): Promise<void> {
   return invoke<void>('clear_session');
 }
 
-export function listRecent(): Promise<unknown[]> {
-  return invoke<unknown[]>('list_recent');
+/** 非破坏读取本窗口的更新重启恢复快照（消费完成后需调用 ackRestartWindowSnapshot）。 */
+export function getRestartWindowSnapshot(): Promise<RestartWindowSnapshot | null> {
+  return invoke<RestartWindowSnapshot | null>('get_restart_window_snapshot');
+}
+
+/** 确认本窗口已完成更新重启恢复快照消费。 */
+export function ackRestartWindowSnapshot(): Promise<void> {
+  return invoke<void>('ack_restart_window_snapshot');
+}
+
+export function listRecent(): Promise<ListRecentResponse> {
+  return invoke<ListRecentResponse>('list_recent');
 }
 
 export function pushRecent(path: string, isDir: boolean): Promise<void> {
@@ -554,6 +574,26 @@ export function stageDesktopUpdate(version: string, channel: UpdateChannel): Pro
 
 export function applyDesktopUpdate(id: string): Promise<void> {
   return invoke<void>('apply_desktop_update', { id });
+}
+
+/** 查询进程级桌面更新锁权威状态。 */
+export function getDesktopUpdateStatus(): Promise<DesktopUpdateLockStatus> {
+  return invoke<DesktopUpdateLockStatus>('get_desktop_update_status');
+}
+
+/** 申请或推进当前窗口持有的桌面更新锁。 */
+export function beginDesktopUpdate(phase: DesktopUpdatePhase, version?: string | null): Promise<DesktopUpdateLockStatus> {
+  return invoke<DesktopUpdateLockStatus>('begin_desktop_update', { phase, version: version ?? null });
+}
+
+/** 释放当前窗口持有的桌面更新锁。 */
+export function releaseDesktopUpdate(): Promise<void> {
+  return invoke<void>('release_desktop_update');
+}
+
+/** 向后端上报本窗口的更新前准备结果与快照。 */
+export function reportDesktopUpdatePrepare(report: WindowUpdatePrepareReport): Promise<void> {
+  return invoke<void>('report_desktop_update_prepare', { report });
 }
 
 // 使用系统默认浏览器打开外部超链接
@@ -811,4 +851,40 @@ export function setWebSearchEnabled(enabled: boolean): Promise<boolean> {
 /** 发送一条系统通知（桌面端；任务到期提醒使用） */
 export function sendNotification(title: string, body: string): Promise<void> {
   return invoke<void>('send_notification', { title, body });
+}
+
+// 主题资源独立于笔记和设置；使用二进制 IPC，避免大数组 JSON 化。
+export function systemAccent(): Promise<string | null> {
+  return IS_WEB ? Promise.resolve(null) : invoke('system_accent');
+}
+
+export async function saveWallpaper(id: string, blob: Blob) {
+  const body = new Blob([id, blob]);
+  // Android 只能用 postMessage，临时编码避免展开成庞大的 JSON 数组。
+  if (TARGET_PLATFORM === 'android') {
+    const encoded = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1]);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(body);
+    });
+    await invoke('save_wallpaper', { encoded });
+    return;
+  }
+  await invoke('save_wallpaper', new Uint8Array(await body.arrayBuffer()));
+}
+
+export async function readWallpaper(id: string) {
+  const data = await invoke<ArrayBuffer | number[]>('read_wallpaper', { id });
+  return new Blob([Array.isArray(data) ? new Uint8Array(data) : data]);
+}
+
+export function removeWallpaper(id: string) {
+  return invoke<void>('remove_wallpaper', { id });
+}
+
+/** 原生端只在用户点击导入时请求，响应不经过 JSON 字符串。 */
+export async function downloadWallpaper(url: string, headers: [string, string][]) {
+  const data = await invoke<ArrayBuffer | number[]>('download_wallpaper', { url, headers });
+  return new Blob([Array.isArray(data) ? new Uint8Array(data) : data]);
 }
