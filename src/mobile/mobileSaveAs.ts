@@ -25,8 +25,8 @@ export const useMobileSaveAsStore = create<SaveAsState>((set) => ({
 
 /** 生成保存目标文件夹：当前浏览文件夹，未初始化时回退默认工作区 */
 function targetFolder(): string {
-  const { currentFolder, platform } = useMobileStore.getState();
-  return currentFolder || platform?.defaultWorkspace || '';
+  const { currentFolder, workspaceRoot, platform } = useMobileStore.getState();
+  return currentFolder || workspaceRoot || platform?.defaultWorkspace || '';
 }
 
 /** 注册到 saveDocument 的路径选择器：弹出命名对话框，确认后返回绝对路径 */

@@ -20,6 +20,7 @@ import {
 import { open } from '@tauri-apps/plugin-dialog';
 import { Tooltip } from '../../components/Tooltip';
 import * as ipc from '../../core/ipc/commands';
+import { TARGET_PLATFORM } from '../../core/platform';
 import type { GitSyncReport, GitSyncSettings, GitSyncStatus, SyncConfigFile } from '../../core/ipc/types';
 import { showToast } from '../../stores/toastStore';
 import { refreshVisibleTree } from '../explorer/usePeriodicRefresh';
@@ -55,6 +56,8 @@ export function GitSyncSection({ draft, update }: { draft: SyncConfigFile; updat
   const [report, setReport] = useState<GitSyncReport | null>(null);
 
   const refreshStatus = useCallback(async () => {
+    // 安卓端不提供 Git 同步（依赖电脑上的 git 程序），不查询状态
+    if (TARGET_PLATFORM === 'android') return;
     if (!dir) {
       setStatus(null);
       setStatusError('');
@@ -119,6 +122,28 @@ export function GitSyncSection({ draft, update }: { draft: SyncConfigFile; updat
       setSyncing(false);
     }
   };
+
+  // 安卓端：Git 同步依赖电脑上安装的 git 程序（应用沙箱内没有可执行的 git），暂不支持。
+  if (TARGET_PLATFORM === 'android') {
+    return (
+      <div className="nb-sync-card" data-setting-id="gitSync">
+        <div className="nb-sync-card-head">
+          <div className="nb-sync-card-title">
+            <GitBranch size={15} />
+            <span>Git 同步</span>
+          </div>
+        </div>
+        <div className="nb-sync-notice">
+          <AlertCircle size={14} />
+          <div>安卓端暂不支持 Git 同步：它需要调用电脑上安装的 Git 程序来完成提交 / 拉取 / 推送。</div>
+        </div>
+        <div className="nb-sync-muted">
+          手机与电脑之间的笔记互通，请使用本页上方的「多端同步」（支持 WebDAV / S3 / GitHub / Gitee / GitCode / GitLab）；
+          或在电脑端使用 Git 同步。
+        </div>
+      </div>
+    );
+  }
 
   const gitAvailable = status?.gitAvailable ?? true;
   const canSync = Boolean(dir) && Boolean(git.remoteUrl.trim()) && !syncing;

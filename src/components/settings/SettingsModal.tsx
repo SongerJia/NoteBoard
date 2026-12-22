@@ -28,6 +28,8 @@ import { RELEASE_CHANNELS } from '../../core/releaseChannel';
 import { Tooltip } from '../Tooltip';
 import type { ExplorerOpenMode, HtmlOpenMode, TitleBarButtons } from '../../core/ipc/types';
 import { AndroidDirectoryField } from '../../mobile/AndroidDirectory';
+import { chooseWorkspaceRoot, resetWorkspaceRoot } from '../../mobile/mobileFiles';
+import { useMobileStore } from '../../mobile/mobileStore';
 import { IS_MOBILE_UI, IS_WEB, TARGET_PLATFORM } from '../../core/platform';
 // 栏目元数据与设置搜索索引
 import { SHOW_ACCOUNT, SHOW_SYNC, SUPPORTS_SYSTEM_INTEGRATION, TAB_LABELS, searchSettings, type SettingsSearchEntry, type TabType } from './settingsSearchIndex';
@@ -93,6 +95,8 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   // 关闭后清除一次性定位，普通设置入口沿用上次查看的栏目。
   useEffect(() => { if (!isOpen && settingsTarget) useLayoutStore.setState({settingsTarget:null}); }, [isOpen, settingsTarget]);
   const { settings, setTypography, setEditor, setFile, setLayout, setSystem } = useSettingsStore();
+  // 移动端「工作区文件夹」当前值（自定义仓库根，未设置时为应用默认工作区）
+  const workspaceRoot = useMobileStore((s) => s.workspaceRoot || s.platform?.defaultWorkspace || '');
   const titleBarButtons = useTitleBarButtons();
   const disabledNavigation = settings.layout.disabledNavigationShortcuts ?? [];
 
@@ -1472,6 +1476,25 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                     />
                   </div>
                 </div>
+
+                {/* ── 4.2.x 移动端（Android）：我的笔记工作区文件夹（可自定义为仓库根） ── */}
+                {TARGET_PLATFORM === 'android' && (
+                  <div data-setting-id="workspaceRoot" style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '18px 20px', background: 'var(--editor-surface)', borderRadius: 'var(--radius-md)', border: '1px solid var(--editor-border)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 13, color: 'var(--editor-text)' }}>
+                      <Folder size={15} color="var(--accent-strong)" />
+                      <span>我的笔记工作区文件夹</span>
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>
+                      选择手机里的一个文件夹作为「我的笔记」的根目录（例如用其它 Git 工具克隆到手机的笔记仓库）。不选时使用应用私有工作区。
+                    </div>
+                    <AndroidDirectoryField
+                      label="工作区文件夹"
+                      value={workspaceRoot}
+                      onSelect={async (path) => { await chooseWorkspaceRoot(path); }}
+                      onReset={resetWorkspaceRoot}
+                    />
+                  </div>
+                )}
 
                 {/* ── 4.3 暂存目录设置 ── */}
                 <div data-setting-id="staging" style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '18px 20px', background: 'var(--editor-surface)', borderRadius: 'var(--radius-md)', border: '1px solid var(--editor-border)' }}>

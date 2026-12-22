@@ -20,6 +20,8 @@ interface OutlinePanelProps {
   editor: Editor | null;
   /** 当前文档：源码模式（含不挂载可视化内核的大文档）据此从源码视图提取大纲 */
   docKey?: string | null;
+  /** 初始分页：移动端「更多 → 反向链接 / 未链接提及」直接打开反链页 */
+  initialTab?: OutlineTab;
 }
 
 // 反向链接面板按需加载：大纲随首屏装载，扫描笔记的代码只在切到「反向链接」时下载
@@ -44,14 +46,14 @@ function getIndent(level: number): number {
   return Math.min(level - 1, 5) * 12 + 8;
 }
 
-export function OutlinePanel({ editor, docKey = null }: OutlinePanelProps) {
+export function OutlinePanel({ editor, docKey = null, initialTab }: OutlinePanelProps) {
   // 大纲移到编辑区内时，右侧栏不再提取标题（数据源传空），只显示反链与图谱
   const inlineOutline = useSettingsStore((s) => s.settings.editor.outlinePosition === 'inline');
   const { headings, activeId, jumpTo, sourceMode, sourceView } = useOutlineNavigator(
     inlineOutline ? null : editor,
     inlineOutline ? null : docKey,
   );
-  const [tabState, setTabState] = useState<OutlineTab>(lastOutlineTab);
+  const [tabState, setTabState] = useState<OutlineTab>(initialTab ?? lastOutlineTab);
   // 「文档大纲」页签隐藏时退到反向链接，不改写用户上次的选择
   const tab: OutlineTab = inlineOutline && tabState === 'outline' ? 'backlinks' : tabState;
   const setTab = useCallback((next: OutlineTab) => {

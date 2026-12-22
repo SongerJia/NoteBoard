@@ -6,9 +6,12 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Archive,
   Braces,
+  CalendarDays,
   ChartColumn,
+  CheckSquare,
   ChevronDown,
   ChevronRight,
+  FolderOpen,
   FolderSync,
   Database,
   FilePlus,
@@ -31,6 +34,7 @@ import {
   Star,
   StarOff,
   Table2,
+  Tag,
   Trash2,
   Users,
   Workflow,
@@ -61,6 +65,10 @@ import {
 import { useWindowStore } from '../stores/windowStore';
 import { syncTrashPath, useSyncStore } from '../stores/syncStore';
 import { useLayoutStore } from '../stores/layoutStore';
+import { useTasksStore } from '../features/tasks/tasksStore';
+import { useCalendarStore } from '../features/calendar/calendarStore';
+import { useTagsStore } from '../features/tags/tagsStore';
+import { useTemplatePickerStore } from '../features/templates/templatePickerStore';
 import { showToast } from '../stores/toastStore';
 import {
   ActionSheet,
@@ -73,6 +81,7 @@ import {
   type SheetAction,
 } from './components';
 import {
+  chooseWorkspaceRoot,
   createFolder,
   deleteEntry,
   importFiles,
@@ -86,7 +95,9 @@ import {
   openSyncFolderOnMobile,
   validateFileName,
 } from './mobileFiles';
+import { AndroidDirectoryPicker } from './AndroidDirectory';
 import { useMobileStore, type HomeSection } from './mobileStore';
+import { MobileWritingStats } from './MobileWritingStats';
 import { SwipePager } from './SwipePager';
 import type { CreateFormatId } from '../features/welcome/createFormats';
 import { useCreateFormats } from '../features/welcome/useCreateFormats';
@@ -242,6 +253,9 @@ function FilesSection({ onEntryMenu }: { onEntryMenu: (node: FileTreeNode) => vo
   const openKeys = useMemo(() => new Set(tabs.map((tab) => pathKey(tab.path ?? ''))), [tabs]);
   const syncTrash = useSyncStore((s) => syncTrashPath(s.config));
   const syncRoot = useSyncStore((s) => s.config?.sync.rootDir?.trim() || null);
+  // 「我的笔记」工作区根（可自定义为某个文件夹，例如外部 Git 工具克隆的仓库）
+  const workspaceRoot = useMobileStore((s) => s.workspaceRoot || s.platform?.defaultWorkspace || '');
+  const [workspacePickerOpen, setWorkspacePickerOpen] = useState(false);
 
   // 切换到手机存储：未授权时先引导开启"所有文件访问权限"
   const chooseDevice = async () => {
@@ -296,11 +310,25 @@ function FilesSection({ onEntryMenu }: { onEntryMenu: (node: FileTreeNode) => vo
             <FolderSync size={15} /> 同步文件夹
           </button>
         )}
+        {/* 选择手机里的某个文件夹作为「我的笔记」工作区根（仓库根） */}
+        <button type="button" className="nb-m-chip" onClick={() => setWorkspacePickerOpen(true)}>
+          <FolderOpen size={15} /> 选择工作区
+        </button>
         <IconButton icon={<RefreshCw size={17} />} label="刷新" onClick={() => void refreshCurrentFolder()} className="nb-m-location-refresh" />
         {currentFolder && !needsPermission && !listError && canTransferFolder(currentFolder) &&
           <IconButton icon={<Archive size={17} />} label="文件夹导入与导出"
             onClick={() => showFolderTransfer(currentFolder, currentFolder, refreshCurrentFolder)} />}
       </div>
+      {workspacePickerOpen && (
+        <AndroidDirectoryPicker
+          label="选择工作区文件夹"
+          value={workspaceRoot}
+          onSelect={async (path) => {
+            await chooseWorkspaceRoot(path);
+          }}
+          onClose={() => setWorkspacePickerOpen(false)}
+        />
+      )}
       <Breadcrumb />
       <div className="nb-m-list">
         {needsPermission ? (
@@ -524,6 +552,7 @@ const SECTIONS: Array<{ key: HomeSection; label: string }> = [
   { key: 'files', label: '文件' },
   { key: 'favorites', label: '收藏' },
   { key: 'open', label: '已打开' },
+  { key: 'stats', label: '统计' },
 ];
 
 export function MobileHome() {
@@ -628,6 +657,26 @@ export function MobileHome() {
         actions={<IconButton icon={<Settings size={20} />} label="设置" onClick={() => setSettingsOpen(true)} />}
       />
 
+      {/* 快捷入口：任务 / 日历 / 标签 / 从模板新建（桌面端在标题栏 / 欢迎页 / 命令面板，这里补移动端入口） */}
+      <div className="nb-m-quick-row" role="group" aria-label="快捷入口">
+        <button type="button" className="nb-m-quick-btn" onClick={() => useTasksStore.getState().setPanelOpen(true)}>
+          <CheckSquare size={18} />
+          <span>任务</span>
+        </button>
+        <button type="button" className="nb-m-quick-btn" onClick={() => useCalendarStore.getState().setOpen(true)}>
+          <CalendarDays size={18} />
+          <span>日历</span>
+        </button>
+        <button type="button" className="nb-m-quick-btn" onClick={() => useTagsStore.getState().setManagerOpen(true)}>
+          <Tag size={18} />
+          <span>标签</span>
+        </button>
+        <button type="button" className="nb-m-quick-btn" onClick={() => useTemplatePickerStore.getState().setOpen(true)}>
+          <FileText size={18} />
+          <span>模板</span>
+        </button>
+      </div>
+
       <div className="nb-m-segmented" role="tablist">
         {/* 滑动指示条：跟随翻页拖动进度连续移动 */}
         <span
@@ -662,12 +711,13 @@ export function MobileHome() {
             <FilesSection key="files" onEntryMenu={setMenuNode} />,
             <FavoritesSection key="favorites" />,
             <OpenSection key="open" />,
+            <MobileWritingStats key="stats" />,
           ]}
         </SwipePager>
       </div>
 
       {/* 新建悬浮按钮 */}
-      {!inVirtualShared && (
+      {!inVirtualShared && homeSection !== 'stats' && (
         <button type="button" className="nb-m-fab" aria-label="新建" onClick={() => setCreateOpen(true)}>
           <Plus size={26} />
         </button>
@@ -711,6 +761,20 @@ export function MobileHome() {
           >
             <span className="nb-m-action-icon"><FolderPlus size={18} /></span>
             <span className="nb-m-action-text"><span className="nb-m-action-label">新建文件夹</span></span>
+          </button>
+          <button
+            type="button"
+            className="nb-m-action"
+            onClick={() => {
+              setCreateOpen(false);
+              useTemplatePickerStore.getState().setOpen(true);
+            }}
+          >
+            <span className="nb-m-action-icon"><FileText size={18} /></span>
+            <span className="nb-m-action-text">
+              <span className="nb-m-action-label">从模板新建</span>
+              <span className="nb-m-action-desc">使用「模板」目录下的 md 模板</span>
+            </span>
           </button>
           <button
             type="button"

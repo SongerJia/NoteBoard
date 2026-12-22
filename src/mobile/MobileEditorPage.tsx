@@ -11,8 +11,11 @@ import {
   Eye,
   FileOutput,
   FileDown,
+  Info,
+  Link2,
   ListTree,
   MoreVertical,
+  Paperclip,
   Save,
   Search,
   Share2,
@@ -41,6 +44,8 @@ import { requestReadingMode, supportsReadingMode } from '../features/reading/rea
 import { HistoryHost } from '../features/versionHistory/HistoryHost';
 import { openVersionHistory } from '../features/versionHistory/versionHistoryStore';
 import { exportNoteArchive } from '../features/noteTransfer/noteArchiveExportFlow';
+import { useDocumentPropertiesStore } from '../features/documentInfo/documentPropertiesStore';
+import { useAttachmentManagerStore } from '../features/attachments/attachmentManagerStore';
 
 export interface MobileEditorPageProps {
   activeTab: Tab | null;
@@ -66,6 +71,7 @@ export function MobileEditorPage({ activeTab, activeEditor, getMarkdownEditorRea
 
   const [moreOpen, setMoreOpen] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(false);
+  const [outlineFocus, setOutlineFocus] = useState<'outline' | 'backlinks' | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
 
   const isMarkdown = activeTab?.kind === 'markdown';
@@ -95,7 +101,19 @@ export function MobileEditorPage({ activeTab, activeEditor, getMarkdownEditorRea
   const moreActions: SheetAction[] = [];
   if (activeTab) {
     if (isMarkdown) {
-      moreActions.push({ key: 'outline', label: '大纲', icon: <ListTree size={18} />, onSelect: () => setOutlineOpen(true) });
+      moreActions.push({
+        key: 'outline',
+        label: '大纲',
+        icon: <ListTree size={18} />,
+        onSelect: () => { setOutlineFocus('outline'); setOutlineOpen(true); },
+      });
+      // 反向链接面板内含「未链接提及」区块，手机端直接定位过去
+      moreActions.push({
+        key: 'backlinks',
+        label: '反向链接与未链接提及',
+        icon: <Link2 size={18} />,
+        onSelect: () => { setOutlineFocus('backlinks'); setOutlineOpen(true); },
+      });
       moreActions.push({
         key: 'mode',
         label: activeTab.viewMode === 'source' ? '切换到可视化模式' : '切换到源码模式',
@@ -128,6 +146,19 @@ export function MobileEditorPage({ activeTab, activeEditor, getMarkdownEditorRea
     if (activeTab.path && !activeTab.toolKind && activeTab.kind !== 'image' && activeTab.kind !== 'preview' && activeTab.kind !== 'unsupported') {
       moreActions.push({ key: 'history', label: '历史记录', icon: <History size={18} />, onSelect: () => openVersionHistory(activeTab.key) });
     }
+    // 文档属性与附件管理（复用桌面全局弹窗，数据在 windowStore / documentStore，移动端同样可用）
+    moreActions.push({
+      key: 'properties',
+      label: '文档属性',
+      icon: <Info size={18} />,
+      onSelect: () => useDocumentPropertiesStore.getState().setOpen(true),
+    });
+    moreActions.push({
+      key: 'attachments',
+      label: '附件管理',
+      icon: <Paperclip size={18} />,
+      onSelect: () => useAttachmentManagerStore.getState().setOpen(true),
+    });
     if (activeTab.path) {
       moreActions.push({
         key: 'share',
@@ -204,7 +235,12 @@ export function MobileEditorPage({ activeTab, activeEditor, getMarkdownEditorRea
             window.setTimeout(() => setOutlineOpen(false), 120);
           }}
         >
-          <OutlinePanel editor={activeEditor} docKey={activeKey} />
+          <OutlinePanel
+            key={outlineFocus ?? 'outline'}
+            editor={activeEditor}
+            docKey={activeKey}
+            initialTab={outlineFocus ?? undefined}
+          />
         </div>
       </BottomSheet>
 

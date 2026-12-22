@@ -2,7 +2,7 @@
 // 页名、栏目可见性与可搜索设置项集中在此维护；每个条目的 id 对应页面上的 data-setting-id 锚点，
 // 修改设置页布局时需同步本文件（test/components/settingsSearch.test.tsx 会校验锚点一致性）。
 
-import { IS_MOBILE_UI, IS_NATIVE_MOBILE, IS_WEB } from '../../core/platform';
+import { IS_MOBILE_UI, IS_NATIVE_MOBILE, IS_WEB, TARGET_PLATFORM } from '../../core/platform';
 import { isAdmin, isMultiUser } from '../../features/account/accountState';
 import { SUPPORTS_LOCAL_SEARCH } from '../../features/localSearch/localSearchStore';
 
@@ -145,6 +145,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   { id: 'explorerOpenMode', tab: 'file', section: '文件树与打开', label: '打开文件的方式', keywords: ['单击', '双击', '资源管理器', '文件树'] },
   { id: 'largeFile', tab: 'file', section: '文件树与打开', label: '大文件打开确认阈值 (MB)', keywords: ['大文件', '性能提示'] },
   { id: 'staging', tab: 'file', section: '未保存文件暂存区', label: '未保存文件暂存区', keywords: ['暂存', '崩溃', '异常退出', '草稿', '恢复'] },
+  { id: 'workspaceRoot', tab: 'file', section: '我的笔记工作区文件夹', label: '我的笔记工作区文件夹', keywords: ['工作区', '仓库', '根目录', '我的笔记', '文件夹', 'android', '安卓'], available: () => TARGET_PLATFORM === 'android' },
   { id: 'imageDir', tab: 'file', section: '图片目录设置', label: '图片存放位置与目录名称', keywords: ['粘贴图片', 'img', '附件', '图片保存', '统一目录', '统一目录位置', '全局', 'assets', '迁移', '整理图片'] },
 
   // 同步与备份（面板内的卡片锚点）
@@ -152,7 +153,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   { id: 'syncMethod', tab: 'sync', section: '同步方式', label: '同步方式', keywords: ['webdav', 's3', 'git', 'github', 'gitee', 'oss', 'cos', 'obs', '坚果云', '对象存储'] },
   { id: 'syncTiming', tab: 'sync', section: '同步时机', label: '同步时机', keywords: ['定时同步', '自动同步', '保存后同步', '启动后同步'] },
   { id: 'trash', tab: 'sync', section: '回收站', label: '回收站', keywords: ['删除', '恢复删除'] },
-  { id: 'gitSync', tab: 'sync', section: 'Git 同步', label: 'Git 同步', keywords: ['git', 'github', '仓库', '提交', '推送', '拉取', 'commit', 'push', 'pull', '项目同步'] },
+  { id: 'gitSync', tab: 'sync', section: 'Git 同步', label: 'Git 同步', keywords: ['git', 'github', '仓库', '提交', '推送', '拉取', 'commit', 'push', 'pull', '项目同步'], available: () => TARGET_PLATFORM !== 'android' },
   { id: 'backup', tab: 'sync', section: '备份', label: '备份', keywords: ['自动备份', '恢复备份', '备份位置'] },
 
   // 历史记录

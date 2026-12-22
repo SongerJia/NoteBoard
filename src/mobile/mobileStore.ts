@@ -8,7 +8,7 @@ import type { FileTreeNode, PlatformInfo } from '../core/ipc/types';
 /** 页面 */
 export type MobilePage = 'home' | 'editor';
 /** 首页分段 */
-export type HomeSection = 'files' | 'favorites' | 'open';
+export type HomeSection = 'files' | 'favorites' | 'open' | 'stats';
 /** 存储位置：应用私有工作区 / 手机存储（需所有文件访问权限） */
 // shared：网页多用户的“共享给我”虚拟目录
 export type StorageLocation = 'workspace' | 'device' | 'shared';
@@ -26,6 +26,8 @@ interface MobileState {
   location: StorageLocation;
   /** 当前存储位置的根目录 */
   locationRoot: string;
+  /** 「我的笔记」工作区根目录（可自定义：选中手机里的某个文件夹作为仓库根）；默认等于平台默认工作区 */
+  workspaceRoot: string;
   /** 当前浏览的文件夹 */
   currentFolder: string;
   entries: FileTreeNode[];
@@ -37,6 +39,7 @@ interface MobileState {
   setPage: (page: MobilePage) => void;
   setHomeSection: (section: HomeSection) => void;
   setLocation: (location: StorageLocation, root: string) => void;
+  setWorkspaceRoot: (root: string) => void;
   setCurrentFolder: (folder: string) => void;
   setEntries: (entries: FileTreeNode[]) => void;
   setLoading: (loading: boolean) => void;
@@ -51,6 +54,7 @@ export const useMobileStore = create<MobileState>((set) => ({
   homeSection: 'files',
   location: 'workspace',
   locationRoot: '',
+  workspaceRoot: '',
   currentFolder: '',
   entries: [],
   loading: false,
@@ -61,6 +65,7 @@ export const useMobileStore = create<MobileState>((set) => ({
   setPage: (page) => set({ page }),
   setHomeSection: (homeSection) => set({ homeSection }),
   setLocation: (location, root) => set({ location, locationRoot: root, currentFolder: root, entries: [] }),
+  setWorkspaceRoot: (workspaceRoot) => set({ workspaceRoot }),
   setCurrentFolder: (currentFolder) => set({ currentFolder }),
   setEntries: (entries) => set({ entries }),
   setLoading: (loading) => set({ loading }),
@@ -77,6 +82,7 @@ export const useMobileStore = create<MobileState>((set) => ({
 
 const LOCATION_KEY = 'nb-mobile-location';
 const FOLDER_KEY = 'nb-mobile-folder';
+const WORKSPACE_ROOT_KEY = 'nb-mobile-workspace-root';
 
 /** 读取上次使用的存储位置与文件夹 */
 export function readRememberedLocation(): { location: StorageLocation; folder: string | null } {
@@ -94,6 +100,25 @@ export function rememberLocation(location: StorageLocation, folder: string): voi
   try {
     window.localStorage.setItem(LOCATION_KEY, location);
     window.localStorage.setItem(FOLDER_KEY, folder);
+  } catch {
+    // 存储不可用（隐私模式等）时忽略
+  }
+}
+
+/** 读取用户选定的「我的笔记」工作区根目录；未自定义时返回空串（表示用平台默认工作区） */
+export function readRememberedWorkspaceRoot(): string {
+  try {
+    return window.localStorage.getItem(WORKSPACE_ROOT_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** 记住「我的笔记」工作区根目录；传空串表示恢复平台默认工作区 */
+export function rememberWorkspaceRoot(root: string): void {
+  try {
+    if (root) window.localStorage.setItem(WORKSPACE_ROOT_KEY, root);
+    else window.localStorage.removeItem(WORKSPACE_ROOT_KEY);
   } catch {
     // 存储不可用（隐私模式等）时忽略
   }

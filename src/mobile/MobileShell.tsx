@@ -32,10 +32,12 @@ import { PromptDialog } from './components';
 import { MobileHome } from './MobileHome';
 import { MobileEditorPage } from './MobileEditorPage';
 import { consumeIncomingFiles, navigateUp, refreshCurrentFolder, switchLocation, validateFileName } from './mobileFiles';
-import { readRememberedLocation, useMobileStore } from './mobileStore';
+import { readRememberedLocation, readRememberedWorkspaceRoot, rememberWorkspaceRoot, useMobileStore, type HomeSection } from './mobileStore';
 import { cancelSaveAs, mobileSaveAsPicker, resolveSaveAs, useMobileSaveAsStore } from './mobileSaveAs';
 import { useVersionHistoryStore } from '../features/versionHistory/versionHistoryStore';
 import { invalidateNoteIndexOnFocus, registerVaultRootProvider } from '../features/wikilink/noteIndex';
+import { useExplorerStore } from '../features/explorer/explorerStore';
+import { sameKey } from '../features/explorer/pathUtils';
 
 /** 两次返回键退出的判定间隔 */
 const EXIT_CONFIRM_MS = 2000;
@@ -67,6 +69,18 @@ async function initializeStorage(): Promise<void> {
   const info = await ipc.getPlatformInfo();
   const workspace = await ipc.ensureDefaultWorkspace();
   useMobileStore.getState().setPlatform({ ...info, defaultWorkspace: workspace });
+  // 「我的笔记」工作区根：用户在设置里选了自定义文件夹时用它，失效（被删/无权限）则回退默认工作区
+  let workspaceRoot = workspace;
+  const rememberedRoot = readRememberedWorkspaceRoot();
+  if (rememberedRoot && rememberedRoot !== workspace) {
+    try {
+      await ipc.readDir(rememberedRoot, false);
+      workspaceRoot = rememberedRoot;
+    } catch {
+      rememberWorkspaceRoot('');
+    }
+  }
+  useMobileStore.getState().setWorkspaceRoot(workspaceRoot);
   const remembered = readRememberedLocation();
   const location = remembered.location === 'device' && info.allFilesAccess && info.externalRoot ? 'device' : remembered.location === 'shared' && isMultiUser() ? 'shared' : 'workspace';
   await switchLocation(location, remembered.folder);
@@ -143,6 +157,39 @@ export function MobileShell() {
   // 双链以当前存储位置的根目录作为笔记仓库
   useEffect(() => registerVaultRootProvider(() => useMobileStore.getState().locationRoot || null), []);
 
+  // 移动端把当前存储位置的根目录同步到 explorerStore.root：
+  // 模板、日历日记、附件占用等桌面侧功能都依赖这个 root，手机上原本为 null 导致拿不到工作区。
+  useEffect(() => {
+    const syncExplorerRoot = () => {
+      const root = useMobileStore.getState().locationRoot || null;
+      const current = useExplorerStore.getState().root;
+      if (root && (!current || !sameKey(current, root))) {
+        useExplorerStore.getState().setRoot(root, []);
+      } else if (!root && current) {
+        useExplorerStore.getState().clear();
+      }
+    };
+    syncExplorerRoot();
+    return useMobileStore.subscribe(syncExplorerRoot);
+  }, []);
+
+  // 任务提醒：启动时汇总今日到期 + 周期检查到点 / 逾期任务（与桌面 AppShell 一致）
+  useEffect(() => {
+    let disposed = false;
+    let stopScheduler: (() => void) | null = null;
+    const timer = window.setTimeout(() => {
+      void import('../features/tasks/dueReminder').then((m) => m.maybeShowDueReminder());
+      void import('../features/tasks/taskReminderScheduler').then((m) => {
+        if (!disposed) stopScheduler = m.startTaskReminderScheduler();
+      });
+    }, 1500);
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+      stopScheduler?.();
+    };
+  }, []);
+
   // 进入后台立即保存；回到前台刷新权限、文件列表、外部修改检测并接收新传入文件
   useEffect(() => {
     const handleVisibility = () => {
@@ -206,7 +253,7 @@ export function MobileShell() {
       }
       // 首页非"文件"分段：返回（含系统左/右边缘返回手势）先回到上一个分段，与向右滑动的意图一致
       if (state.homeSection !== 'files') {
-        const order = ['files', 'favorites', 'open'] as const;
+        const order: HomeSection[] = ['files', 'favorites', 'open', 'stats'];
         state.setHomeSection(order[Math.max(0, order.indexOf(state.homeSection) - 1)]);
         return;
       }

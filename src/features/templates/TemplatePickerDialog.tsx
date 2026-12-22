@@ -27,6 +27,16 @@ export function TemplatePickerDialog() {
     };
   }, [open, root]);
 
+  // 焦点可能停留在弹窗外，补 window 级 Esc 监听（与任务中心一致）
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, setOpen]);
+
   if (!open) return null;
 
   const choose = async (tpl: TemplateEntry) => {

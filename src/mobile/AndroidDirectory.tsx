@@ -82,10 +82,12 @@ export function AndroidDirectoryField(props: DirectoryProps) {
 export function AndroidDirectoryPicker(props: DirectoryProps & { onClose: () => void }) {
   const { label, value, backupSource, onSelect, onClose } = props;
   const platform = useMobileStore((state) => state.platform);
-  const workspace = platform?.defaultWorkspace ?? '';
+  // 「我的笔记」根：用户在「工作区文件夹」里选过自定义文件夹时用该文件夹，否则用应用私有默认工作区
+  const workspace = useMobileStore((state) => state.workspaceRoot || state.platform?.defaultWorkspace || '');
+  const defaultWorkspace = platform?.defaultWorkspace ?? '';
   const device = platform?.allFilesAccess ? platform.externalRoot : '';
-  // 私有备份与「我的笔记」同级，未授权手机存储时也能使用。
-  const privateBackup = workspace ? joinPath(dirnameOf(workspace), 'backups') : '';
+  // 私有备份与默认工作区同级（应用私有目录），未授权手机存储时也能使用。
+  const privateBackup = defaultWorkspace ? joinPath(dirnameOf(defaultWorkspace), 'backups') : '';
   const [folder, setFolder] = useState(() => {
     if (isSubPath(device, value) || isSubPath(workspace, value) || (privateBackup && value === privateBackup)) return value;
     return backupSource !== undefined ? device || privateBackup : workspace;

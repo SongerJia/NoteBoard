@@ -48,6 +48,16 @@ export function CalendarPanel({ isOpen, onClose }: { isOpen: boolean; onClose: (
     };
   }, [isOpen, root]);
 
+  // 焦点可能停留在弹窗外的入口按钮上，补一个 window 级 Esc 监听（与任务中心一致）
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   const grid = useMemo(() => buildMonthGrid(cursor.year, cursor.month0), [cursor]);
   const todayKey = toDateKey(new Date());
 

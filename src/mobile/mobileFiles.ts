@@ -16,7 +16,7 @@ import { useDocumentStore } from '../stores/documentStore';
 import { useWindowStore } from '../stores/windowStore';
 import { showToast } from '../stores/toastStore';
 import { syncTrashPath, useSyncStore } from '../stores/syncStore';
-import { rememberLocation, useMobileStore, type StorageLocation } from './mobileStore';
+import { rememberLocation, rememberWorkspaceRoot, useMobileStore, type StorageLocation } from './mobileStore';
 
 // 文件名非法字符（取 Windows 与 Android 的并集，保证跨设备同步时也合法）
 const INVALID_NAME_PATTERN = /[\\/:*?"<>|\n\r\t]/;
@@ -86,9 +86,11 @@ export async function navigateUp(): Promise<boolean> {
 
 /** 切换存储位置（手机存储需要所有文件访问权限，由调用方先确认） */
 export async function switchLocation(location: StorageLocation, preferredFolder?: string | null): Promise<void> {
-  const platform = useMobileStore.getState().platform;
+  const { platform, workspaceRoot } = useMobileStore.getState();
   if (!platform) return;
-  const root = location === 'device' ? platform.externalRoot : location === 'shared' ? (isMultiUser() ? SHARED_ROOT : null) : platform.defaultWorkspace;
+  // 「我的笔记」根：用户在设置里选过自定义文件夹则用该文件夹，否则用平台默认工作区
+  const notesRoot = workspaceRoot || platform.defaultWorkspace;
+  const root = location === 'device' ? platform.externalRoot : location === 'shared' ? (isMultiUser() ? SHARED_ROOT : null) : notesRoot;
   if (!root) {
     showToast(location === 'device' ? '无法获取手机存储位置' : '无法获取工作区位置', 'error');
     return;
@@ -101,6 +103,40 @@ export async function switchLocation(location: StorageLocation, preferredFolder?
   if (folder !== root && useMobileStore.getState().listError) await loadFolder(root);
 }
 
+/** 当前「我的笔记」工作区根目录（自定义的仓库文件夹；未设置时为平台默认工作区） */
+export function effectiveWorkspaceRoot(): string {
+  const state = useMobileStore.getState();
+  return state.workspaceRoot || state.platform?.defaultWorkspace || '';
+}
+
+/**
+ * 选择手机里的某个文件夹作为「我的笔记」工作区根（仓库目录）。
+ * 通过路径校验后写入本地偏好，并切换到该根目录浏览。
+ */
+export async function chooseWorkspaceRoot(folder: string): Promise<boolean> {
+  const path = folder.trim();
+  if (!path) return false;
+  try {
+    await ipc.prepareMobileDirectory(path);
+  } catch (error) {
+    showToast(errorMessage(error), 'error', 5000);
+    return false;
+  }
+  rememberWorkspaceRoot(path);
+  useMobileStore.getState().setWorkspaceRoot(path);
+  await switchLocation('workspace');
+  return true;
+}
+
+/** 恢复「我的笔记」工作区根为平台默认工作区 */
+export async function resetWorkspaceRoot(): Promise<void> {
+  const platform = useMobileStore.getState().platform;
+  if (!platform) return;
+  rememberWorkspaceRoot('');
+  useMobileStore.getState().setWorkspaceRoot(platform.defaultWorkspace);
+  await switchLocation('workspace');
+}
+
 /** 打开多端同步文件夹：按其所在存储位置（我的笔记 / 手机存储）切换后进入 */
 export async function openSyncFolderOnMobile(): Promise<void> {
   const root = useSyncStore.getState().config?.sync.rootDir?.trim();
@@ -109,7 +145,8 @@ export async function openSyncFolderOnMobile(): Promise<void> {
     showToast('尚未设置同步文件夹，请在 设置 → 同步与备份 中选择', 'warning', 5000);
     return;
   }
-  if (platform.defaultWorkspace && isSubPath(platform.defaultWorkspace, root)) {
+  const notesRoot = useMobileStore.getState().workspaceRoot || platform.defaultWorkspace;
+  if (notesRoot && isSubPath(notesRoot, root)) {
     await switchLocation('workspace', root);
     return;
   }
