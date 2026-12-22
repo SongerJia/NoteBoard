@@ -6,6 +6,7 @@ import { readDirSorted } from './readDirSorted';
 import { useEffect, useRef } from 'react';
 import { onExplorerRefresh, onExplorerRescan } from '../../core/ipc/events';
 import { useExplorerStore } from './explorerStore';
+import { useSettingsStore } from '../../stores/settingsStore';
 // 🔴 S14：真实目录监听走 plugin-fs 中心 watcher（引用计数，多视图共用）
 import { watchDirectory } from './directoryWatcher';
 import { sliceToPage, OVERFLOW_PREFIX, PAGE_SIZE } from './useTreeData';
@@ -36,7 +37,8 @@ export function useWatcher() {
     const unlistenRefresh = onExplorerRefresh(async ({ dir }) => {
       // 增量刷新：重新加载该目录的子节点；保留用户已加载的分页数量
       try {
-        const showHidden = true; // 从设置 store 取，但这里简化
+        // 跟随「显示隐藏文件」设置，默认不把 .git 等隐藏目录刷新进文件树
+        const showHidden = useSettingsStore.getState().settings.file.showHiddenFiles ?? false;
         const freshNodes = await readDirSorted(dir, showHidden);
         const current = useExplorerStore.getState().getChildren(dir) ?? [];
         const currentVisible = current.filter((n) => !n.path.startsWith(OVERFLOW_PREFIX)).length;
@@ -50,7 +52,7 @@ export function useWatcher() {
     const unlistenRescan = onExplorerRescan(async ({ root: rescanRoot }) => {
       // 全量重扫：重置首屏
       try {
-        const showHidden = true;
+        const showHidden = useSettingsStore.getState().settings.file.showHiddenFiles ?? false;
         const freshNodes = await readDirSorted(rescanRoot, showHidden);
         rescan(sliceToPage(freshNodes, rescanRoot));
       } catch (e) {

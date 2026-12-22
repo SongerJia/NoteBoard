@@ -3,19 +3,8 @@
 // 详见 docs/07-UI布局与交互规范.md §11
 
 import React, { useEffect, useState } from 'react';
-import {
-  FolderOpen,
-  FileSearch,
-  ChevronDown,
-  ChevronUp,
-  Sparkles,
-  Archive,
-  Star,
-  FolderSync,
-  Clock,
-} from 'lucide-react';
+import { ChevronDown, ChevronUp, Sparkles, FolderSync } from 'lucide-react';
 import { useSyncStore } from '../stores/syncStore';
-import { formatShortcut } from '../core/shortcuts';
 import { useTasksStore } from '../features/tasks/tasksStore';
 import { useCalendarStore } from '../features/calendar/calendarStore';
 import { getCreateFormat, type CreateFormatId } from '../features/welcome/createFormats';
@@ -77,11 +66,6 @@ const LABEL_TEXT_STYLE: React.CSSProperties = {
 };
 
 export function WelcomeScreen({
-  onOpenFile,
-  onOpenFolder,
-  onOpenStaging,
-  onOpenFavorites,
-  onOpenRecent,
   onNewMarkdown,
   onNewText,
   onNewMindmap,
@@ -135,63 +119,6 @@ export function WelcomeScreen({
 
   // 常用新建操作列表（直接展示的格式，排入 3 列网格）
   const primaryCreateActions = createFormats.primary.map(toCreateAction);
-
-  // 打开与常用操作列表（4 个操作，整齐排成 2x2 网格，配置多主题自适应微色调）
-  const openActions = [
-    {
-      icon: FileSearch,
-      label: '打开文件',
-      shortcut: 'Ctrl+O',
-      color: 'var(--editor-accent, #3b82f6)',
-      bg: 'rgba(59, 130, 246, 0.05)',
-      border: 'rgba(59, 130, 246, 0.18)',
-      hoverBg: 'rgba(59, 130, 246, 0.10)',
-      hoverBorder: 'rgba(59, 130, 246, 0.38)',
-      iconBg: 'rgba(59, 130, 246, 0.10)',
-      badgeTint: '#3b82f6',
-      onClick: onOpenFile,
-    },
-    {
-      icon: FolderOpen,
-      label: '打开文件夹',
-      shortcut: 'Ctrl+Shift+O',
-      color: '#eab308',
-      bg: 'rgba(234, 179, 8, 0.04)',
-      border: 'rgba(234, 179, 8, 0.16)',
-      hoverBg: 'rgba(234, 179, 8, 0.09)',
-      hoverBorder: 'rgba(234, 179, 8, 0.35)',
-      iconBg: 'rgba(234, 179, 8, 0.09)',
-      badgeTint: '#eab308',
-      onClick: onOpenFolder,
-    },
-    {
-      icon: Star,
-      iconFill: '#f97316',
-      label: '打开收藏夹',
-      shortcut: '',
-      color: '#f97316',
-      bg: 'rgba(249, 115, 22, 0.05)',
-      border: 'rgba(249, 115, 22, 0.18)',
-      hoverBg: 'rgba(249, 115, 22, 0.10)',
-      hoverBorder: 'rgba(249, 115, 22, 0.38)',
-      iconBg: 'rgba(249, 115, 22, 0.10)',
-      badgeTint: '#f97316',
-      onClick: onOpenFavorites,
-    },
-    {
-      icon: Archive,
-      label: '打开暂存区',
-      shortcut: '',
-      color: '#8b5cf6',
-      bg: 'rgba(139, 92, 246, 0.05)',
-      border: 'rgba(139, 92, 246, 0.18)',
-      hoverBg: 'rgba(139, 92, 246, 0.10)',
-      hoverBorder: 'rgba(139, 92, 246, 0.38)',
-      iconBg: 'rgba(139, 92, 246, 0.10)',
-      badgeTint: '#8b5cf6',
-      onClick: onOpenStaging,
-    },
-  ];
 
   // 写作统计：今日净新增字数与连续天数（只在本机累计）
   const [writing, setWriting] = useState<{ chars: number; streak: number }>({ chars: 0, streak: 0 });
@@ -493,210 +420,57 @@ export function WelcomeScreen({
         </div>
       )}
 
-{/* 第四部分：打开与常用操作区（2x2 网格，整齐 2 行 2 列，专属微色调背景） */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-          gap: compact ? 8 : 12,
-          width: '100%',
-          maxWidth: 840,
-          marginTop: compact ? 8 : 12,
-        }}
-      >
-        {openActions.map((action, i) => (
-          <button
-            key={i}
-            type="button"
-            className="nb-btn-card"
-            onClick={action.onClick ?? (() => {})}
+      {/* 打开同步文件夹（设置了同步文件夹时显示） */}
+      {syncRoot && onOpenSyncFolder && (
+        <button
+          type="button"
+          className="nb-btn-card"
+          onClick={onOpenSyncFolder}
+          style={{
+            width: '100%',
+            maxWidth: HOME_MAX_WIDTH,
+            marginTop: 12,
+            display: 'flex',
+            alignItems: 'center',
+            gap: compact ? 8 : 12,
+            padding: compact ? '8px 10px' : '10px 14px',
+            minWidth: 0,
+            border: '1px solid color-mix(in srgb, #0ea5e9 22%, var(--editor-border))',
+            borderRadius: 'var(--radius-md)',
+            background: 'color-mix(in srgb, #0ea5e9 5%, var(--editor-surface))',
+            cursor: 'pointer',
+            fontSize: 13,
+            color: 'var(--editor-text)',
+            boxShadow: 'var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.03))',
+            transition: 'all var(--transition-fast, 150ms ease)',
+            textAlign: 'left',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = 'color-mix(in srgb, #0ea5e9 10%, var(--editor-surface))';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = 'color-mix(in srgb, #0ea5e9 5%, var(--editor-surface))';
+          }}
+        >
+          <div
             style={{
+              width: 32,
+              height: 32,
+              borderRadius: 'var(--radius-sm)',
+              background: 'color-mix(in srgb, #0ea5e9 12%, var(--editor-surface))',
               display: 'flex',
               alignItems: 'center',
-              gap: compact ? 8 : 12,
-              padding: compact ? '8px 10px' : '10px 14px',
-              // 去掉描述后保持原有卡片高度
-              minHeight: compact ? undefined : 57,
-              minWidth: 0,
-              border: `1px solid ${action.border}`,
-              borderRadius: 8,
-              background: action.bg,
-              cursor: 'pointer',
-              fontSize: 13,
-              color: 'var(--editor-text)',
-              boxShadow: 'var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.03))',
-              transition: 'all var(--transition-fast, 150ms ease)',
-              textAlign: 'left',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = action.hoverBg;
-              e.currentTarget.style.borderColor = action.hoverBorder;
-              e.currentTarget.style.transform = 'translateY(-1px)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = action.bg;
-              e.currentTarget.style.borderColor = action.border;
-              e.currentTarget.style.transform = 'translateY(0)';
-            }}
-            onMouseDown={(e) => {
-              e.currentTarget.style.transform = 'scale(0.98)';
-            }}
-            onMouseUp={(e) => {
-              e.currentTarget.style.transform = 'translateY(-1px)';
+              justifyContent: 'center',
+              flexShrink: 0,
             }}
           >
-            {/* 图标容器（带主题协调的轻底色） */}
-            <div
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 6,
-                background: action.iconBg,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <action.icon
-                size={18}
-                color={action.color}
-                fill={action.iconFill || 'none'}
-              />
-            </div>
-            {/* 标题 + 靠右的快捷键徽标（放不下时徽标隐藏，标题优先完整） */}
-            <div style={LABEL_ROW_STYLE}>
-              <span style={LABEL_TEXT_STYLE}>{action.label}</span>
-              {action.shortcut && !compact ? (
-                <CodeBadge color={action.badgeTint}>{formatShortcut(action.shortcut)}</CodeBadge>
-              ) : null}
-            </div>
-          </button>
-        ))}
-
-        {/* 最近打开入口：位于同步文件夹之前（未设置同步文件夹时位于主界面最底部） */}
-        {onOpenRecent ? (
-          <button
-            type="button"
-            className="nb-btn-card"
-            onClick={onOpenRecent}
-            style={{
-              gridColumn: '1 / -1',
-              display: 'flex',
-              alignItems: 'center',
-              gap: compact ? 8 : 12,
-              padding: compact ? '8px 10px' : '10px 14px',
-              minHeight: compact ? undefined : 57,
-              minWidth: 0,
-              border: '1px solid rgba(16, 185, 129, 0.18)',
-              borderRadius: 8,
-              background: 'rgba(16, 185, 129, 0.05)',
-              cursor: 'pointer',
-              fontSize: 13,
-              color: 'var(--editor-text)',
-              boxShadow: 'var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.03))',
-              transition: 'all var(--transition-fast, 150ms ease)',
-              textAlign: 'left',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = 'rgba(16, 185, 129, 0.10)';
-              e.currentTarget.style.borderColor = 'rgba(16, 185, 129, 0.38)';
-              e.currentTarget.style.transform = 'translateY(-1px)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = 'rgba(16, 185, 129, 0.05)';
-              e.currentTarget.style.borderColor = 'rgba(16, 185, 129, 0.18)';
-              e.currentTarget.style.transform = 'translateY(0)';
-            }}
-            onMouseDown={(e) => {
-              e.currentTarget.style.transform = 'scale(0.99)';
-            }}
-            onMouseUp={(e) => {
-              e.currentTarget.style.transform = 'translateY(-1px)';
-            }}
-          >
-            <div
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 6,
-                background: 'rgba(16, 185, 129, 0.10)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <Clock size={18} color="#10b981" />
-            </div>
-            <div style={{ flex: 1, minWidth: 0, fontWeight: 500, lineHeight: 1.3, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
-              最近打开
-            </div>
-          </button>
-        ) : null}
-
-        {/* 设置了同步文件夹时显示：横跨两列 */}
-        {syncRoot && onOpenSyncFolder ? (
-          <button
-            type="button"
-            className="nb-btn-card"
-            onClick={onOpenSyncFolder}
-            style={{
-              gridColumn: '1 / -1',
-              display: 'flex',
-              alignItems: 'center',
-              gap: compact ? 8 : 12,
-              padding: compact ? '8px 10px' : '10px 14px',
-              // 去掉描述后保持原有卡片高度
-              minHeight: compact ? undefined : 57,
-              minWidth: 0,
-              border: '1px solid rgba(14, 165, 233, 0.18)',
-              borderRadius: 8,
-              background: 'rgba(14, 165, 233, 0.05)',
-              cursor: 'pointer',
-              fontSize: 13,
-              color: 'var(--editor-text)',
-              boxShadow: 'var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.03))',
-              transition: 'all var(--transition-fast, 150ms ease)',
-              textAlign: 'left',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = 'rgba(14, 165, 233, 0.10)';
-              e.currentTarget.style.borderColor = 'rgba(14, 165, 233, 0.38)';
-              e.currentTarget.style.transform = 'translateY(-1px)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = 'rgba(14, 165, 233, 0.05)';
-              e.currentTarget.style.borderColor = 'rgba(14, 165, 233, 0.18)';
-              e.currentTarget.style.transform = 'translateY(0)';
-            }}
-            onMouseDown={(e) => {
-              e.currentTarget.style.transform = 'scale(0.99)';
-            }}
-            onMouseUp={(e) => {
-              e.currentTarget.style.transform = 'translateY(-1px)';
-            }}
-          >
-            <div
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 6,
-                background: 'rgba(14, 165, 233, 0.10)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <FolderSync size={18} color="#0ea5e9" />
-            </div>
-            <div style={{ flex: 1, minWidth: 0, fontWeight: 500, lineHeight: 1.3, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
-              打开同步文件夹
-            </div>
-          </button>
-        ) : null}
-      </div>
+            <FolderSync size={18} color="#0ea5e9" />
+          </div>
+          <div style={{ flex: 1, minWidth: 0, fontWeight: 500, lineHeight: 1.3, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
+            打开同步文件夹
+          </div>
+        </button>
+      )}
     </div>
   );
 }

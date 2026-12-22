@@ -42,6 +42,7 @@ import {
   markStartupRestoreSettled,
 } from './features/session/closedWindowSession';
 import { startSyncEffects } from './features/sync/syncEffects';
+import { startGitDirFollow } from './features/sync/gitDirFollow';
 import { useSyncStore } from './stores/syncStore';
 import { installAnchorNavigationGuard } from './core/anchorNavigation';
 import { SUPPORTS_LOCAL_SEARCH, useLocalSearchStore } from './features/localSearch/localSearchStore';
@@ -157,6 +158,8 @@ export default function App() {
     const stopClosedWindowSessionTracker = startClosedWindowSessionTracker();
     // 多端同步：监听同步结果（提示）与同步对本机文件的改动（刷新文件树、重新加载已打开文档）
     const stopSyncEffects = startSyncEffects();
+    // Git 同步的笔记文件夹跟随当前打开的文件夹
+    const stopGitDirFollow = startGitDirFollow();
     void useSyncStore.getState().init();
     // 先建立监听与握手（含关闭保护），再加载设置；显式打开文件不抢占用户操作。
     // 🔴 S04 顺序（C 节）：监听与数据保护 → listeners-ready 握手 → 设置 → 壳显示 → drain 队列
@@ -295,6 +298,7 @@ export default function App() {
       stopStagingManager();
       stopClosedWindowSessionTracker();
       stopSyncEffects();
+      stopGitDirFollow();
       window.removeEventListener('contextmenu', handleContextMenu);
       stopAnchorNavigationGuard();
       window.removeEventListener('focus', handleWindowFocus);

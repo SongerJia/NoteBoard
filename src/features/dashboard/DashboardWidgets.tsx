@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useTasksStore, isDueToday, isOverdue, nextRepeatDue, type Task } from '../tasks/tasksStore';
 import { useExplorerStore } from '../explorer/explorerStore';
+import { isSubPath } from '../explorer/pathUtils';
 import { useFavoritesStore } from '../favorites/favoritesStore';
 import { useTagsStore } from '../tags/tagsStore';
 import { loadNoteIndex } from '../wikilink/noteIndex';
@@ -403,12 +404,20 @@ function QuickLinksWidget() {
   const [recent, setRecent] = useState<RecentDoc[] | null>(null);
   const favorites = useFavoritesStore((s) => s.data);
   const openFavoritesModal = useFavoritesStore((s) => s.openFavoritesModal);
+  // 快捷入口只展示当前打开文件夹（资源管理器根）内的文档，不混入其它目录的最近记录
+  const root = useExplorerStore((s) => s.root);
 
   const reload = useCallback(() => {
-    void loadRecentDocs(recentCount)
-      .then((docs) => setRecent(docs))
+    if (!root) {
+      setRecent([]);
+      return;
+    }
+    void loadRecentDocs(20)
+      .then((docs) =>
+        setRecent(docs.filter((doc) => !doc.isDir && isSubPath(root, doc.path)).slice(0, recentCount)),
+      )
       .catch(() => setRecent([]));
-  }, [recentCount]);
+  }, [recentCount, root]);
 
   useEffect(() => {
     setRecent(null);
@@ -424,7 +433,15 @@ function QuickLinksWidget() {
     };
   }, [reload]);
 
-  const favFiles = useMemo(() => flattenFavorites(favorites.roots).slice(0, Math.max(6, recentCount)), [favorites, recentCount]);
+  const favFiles = useMemo(
+    () =>
+      root
+        ? flattenFavorites(favorites.roots)
+            .filter((file) => isSubPath(root, file.path))
+            .slice(0, Math.max(6, recentCount))
+        : [],
+    [favorites, recentCount, root],
+  );
 
   return (
     <Card
@@ -442,10 +459,12 @@ function QuickLinksWidget() {
       }
     >
       {tab === 'recent' ? (
-        recent === null ? (
+        !root ? (
+          <EmptyHint>打开文件夹后显示当前文件夹的最近文档</EmptyHint>
+        ) : recent === null ? (
           <Skeleton lines={3} />
         ) : recent.length === 0 ? (
-          <EmptyHint>还没有打开过文档，打开一篇后会出现在这里</EmptyHint>
+          <EmptyHint>当前文件夹还没有打开过的文档</EmptyHint>
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
             {recent.slice(0, recentCount).map((doc) => (
@@ -487,7 +506,7 @@ function QuickLinksWidget() {
             </button>
           }
         >
-          还没有收藏，点「管理收藏」添加
+          {root ? '当前文件夹还没有收藏，点「管理收藏」添加' : '打开文件夹后显示当前文件夹的收藏'}
         </EmptyHint>
       ) : (
         <div>

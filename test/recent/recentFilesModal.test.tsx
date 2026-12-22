@@ -393,13 +393,24 @@ describe('最近打开三端入口位置', () => {
     host.remove();
   });
 
-  it('主界面最近打开位于同步文件夹之前，无同步文件夹时位于最后', async () => {
+  it('主界面底部不再展示打开操作区与最近打开，仅保留同步文件夹入口', async () => {
     const onOpenRecent = vi.fn();
     await act(async () => {
-      root.render(<WelcomeScreen onOpenRecent={onOpenRecent} onOpenSyncFolder={vi.fn()} />);
+      root.render(
+        <WelcomeScreen
+          onOpenFile={vi.fn()}
+          onOpenFolder={vi.fn()}
+          onOpenFavorites={vi.fn()}
+          onOpenStaging={vi.fn()}
+          onOpenRecent={onOpenRecent}
+          onOpenSyncFolder={vi.fn()}
+        />,
+      );
     });
     const labelsNoSync = Array.from(host.querySelectorAll('button')).map((b) => b.textContent?.trim() ?? '');
-    expect(labelsNoSync[labelsNoSync.length - 1]).toBe('最近打开');
+    for (const gone of ['打开文件', '打开文件夹', '打开收藏夹', '打开暂存区', '最近打开']) {
+      expect(labelsNoSync).not.toContain(gone);
+    }
 
     await act(async () => {
       useSyncStore.setState({
@@ -408,7 +419,7 @@ describe('最近打开三端入口位置', () => {
       root.render(<WelcomeScreen onOpenRecent={onOpenRecent} onOpenSyncFolder={vi.fn()} />);
     });
     const labelsWithSync = Array.from(host.querySelectorAll('button')).map((b) => b.textContent?.trim() ?? '');
-    expect(labelsWithSync.slice(-2)).toEqual(['最近打开', '打开同步文件夹']);
+    expect(labelsWithSync[labelsWithSync.length - 1]).toBe('打开同步文件夹');
   });
 
   it('加号菜单最后一项为最近打开，点击触发弹窗', async () => {

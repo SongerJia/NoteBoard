@@ -237,7 +237,9 @@ function scheduleRecheck(dir: string): void {
 /** 增量刷新目录（失败静默——目录可能已被删除） */
 async function refreshDirectory(dir: string): Promise<void> {
   try {
-    const children = await ipc.readDir(dir, true);
+    // 遵守「显示隐藏文件」设置：默认不显示 .git 等隐藏内容，避免监听事件把 .git 刷进文件树
+    const showHidden = useSettingsStore.getState().settings.file.showHiddenFiles ?? false;
+    const children = await ipc.readDir(dir, showHidden);
     useExplorerStore.getState().updateChildren(dir, children);
   } catch {
     // 目录不可读（被删/权限）：保持现有显示
