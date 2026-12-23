@@ -39,6 +39,7 @@ import { toDateKey, isSameMonth, monthTitle } from '../calendar/calendarCore';
 import { getRecentDaily, getMonthChars, getStreakDays } from '../stats/writingStats';
 import { daysSinceLastExport } from '../export/exportManifest';
 import { useSyncStore } from '../../stores/syncStore';
+import { SHOW_MULTI_SYNC_UI } from '../sync/syncVisibility';
 import { showToast } from '../../stores/toastStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import * as ipc from '../../core/ipc/commands';
@@ -1218,7 +1219,8 @@ const WIDGET_MAP: Record<DashboardWidgetId, { node: React.ReactNode; span: Span 
   todayOverview: { node: null, span: 'single' },
   writingReview: { node: <WritingReviewWidget />, span: 'double' },
   staging: { node: <StagingWidget />, span: 'single' },
-  syncBackup: { node: <SyncBackupWidget />, span: 'single' },
+  // 隐藏多端同步 / 备份时不再渲染「同步 / 备份」仪表盘卡片
+  syncBackup: { node: SHOW_MULTI_SYNC_UI ? <SyncBackupWidget /> : null, span: 'single' },
 };
 
 export function DashboardWidgets({ onOpenTasks, onOpenCalendar }: { onOpenTasks: () => void; onOpenCalendar: () => void }) {

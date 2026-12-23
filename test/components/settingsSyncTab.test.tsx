@@ -164,17 +164,18 @@ describe('设置页同步与备份切换', () => {
 
   it('首次点击直接提交完整面板，不闪现模块加载占位', () => {
     expect(host.querySelector('.nb-sync-panel')).toBeNull();
-    switchTab('同步与备份');
+    switchTab('Git 同步');
     expect(host.querySelector('.nb-sync-panel')).not.toBeNull();
-    expect(host.textContent).toContain('开启多端同步');
-    expect(host.textContent).toContain('立即备份');
+    expect(host.textContent).toContain('Git 同步');
+    expect(host.textContent).not.toContain('开启多端同步');
+    expect(host.textContent).not.toContain('立即备份');
     expect(host.textContent).not.toContain('正在加载同步设置');
 
     // 往返切换仍直接展示缓存表单，不因重新挂载回到加载占位。
     switchTab('外观');
     expect(host.querySelector('.nb-sync-panel')).toBeNull();
-    switchTab('同步与备份');
-    expect(host.textContent).toContain('开启多端同步');
+    switchTab('Git 同步');
+    expect(host.textContent).toContain('Git 同步');
     expect(host.textContent).not.toContain('正在加载同步设置');
   });
 
@@ -213,11 +214,11 @@ describe('设置页同步与备份切换', () => {
     // 单独控制启动初始化，避免测试向 Tauri 发出实际 IPC 请求。
     const init = vi.spyOn(useSyncStore.getState(), 'init').mockResolvedValue(undefined);
     act(() => useSyncStore.setState({ config: null, initialized: false }));
-    switchTab('同步与备份');
+    switchTab('Git 同步');
     expect(host.textContent).toContain('正在加载同步设置');
     expect(init).toHaveBeenCalledTimes(1);
     act(() => useSyncStore.setState({ config: createConfig(), initialized: true }));
-    expect(host.textContent).toContain('开启多端同步');
+    expect(host.textContent).toContain('Git 同步');
     expect(host.textContent).not.toContain('正在加载同步设置');
   });
 
@@ -359,35 +360,29 @@ describe('设置页同步与备份切换', () => {
     expect(toggle('路径风格访问')!.checked).toBe(false);
   });
 
-  it('同步和远端备份分别保存厂商选择，复制同步配置也包含厂商配置', async () => {
-    const save = vi.spyOn(ipc, 'syncSaveConfig').mockImplementation(async (config) => config);
-    switchTab('同步与备份');
-    const radio = (label: string, group = 0) => host.querySelectorAll('[role="radiogroup"][aria-label="同步方式"]')[group]
-      && Array.from(host.querySelectorAll('[role="radiogroup"][aria-label="同步方式"]')[group].querySelectorAll<HTMLButtonElement>('[role="radio"]')).find((button) => button.textContent === label)!;
-    act(() => radio('S3/对象存储')!.click());
-    chooseStorage('华为云 OBS');
-    const remote = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '云端（WebDAV / S3 / Git 仓库）')!;
-    expect(remote).toBeDefined();
-    await act(async () => remote.click());
-    act(() => radio('S3/对象存储', 1)!.click());
-    chooseStorage('腾讯云 COS', 1);
-    expect(radio('S3/对象存储')!.getAttribute('aria-checked')).toBe('true');
-    expect(radio('S3/对象存储', 1)!.getAttribute('aria-checked')).toBe('true');
-    expect(host.querySelectorAll('[role="combobox"][aria-label="对象存储服务"]')[0].textContent).toBe('华为云 OBS');
-    expect(host.querySelectorAll('[role="combobox"][aria-label="对象存储服务"]')[1].textContent).toBe('腾讯云 COS');
-    // 表单卸载会 flush，验证两个入口最终使用各自独立的配置提交。
-    await act(async () => root.render(<div />));
-    expect(save).toHaveBeenCalled();
-    const last = save.mock.calls.at(-1)![0];
-    expect(last.sync.provider.kind).toBe('obs');
-    expect(last.backup.provider.kind).toBe('cos');
-    // 再打开时可一键复制完整厂商配置，不只是复制类型名。
-    act(() => root.render(<TooltipProvider><SettingsModal isOpen onClose={() => undefined} /></TooltipProvider>));
-    switchTab('同步与备份');
-    const copy = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent?.includes('使用同步方式的配置'))!;
-    act(() => copy.click());
-    await act(async () => root.render(<div />));
-    expect(save.mock.calls.at(-1)![0].backup.provider).toEqual(save.mock.calls.at(-1)![0].sync.provider);
+  it('隐藏多端同步后同步页只保留 Git 同步，不再出现同步方式、同步时机、回收站与备份', () => {
+    switchTab('Git 同步');
+    expect(host.querySelector('[data-setting-id="gitSync"]')).not.toBeNull();
+    expect(host.querySelector('[data-setting-id="sync"]')).toBeNull();
+    expect(host.querySelector('[data-setting-id="syncMethod"]')).toBeNull();
+    expect(host.querySelector('[data-setting-id="syncTiming"]')).toBeNull();
+    expect(host.querySelector('[data-setting-id="trash"]')).toBeNull();
+    expect(host.querySelector('[data-setting-id="backup"]')).toBeNull();
+    expect(host.textContent).toContain('尚未选择笔记文件夹');
+  });
+
+  it('同步和远端备份的厂商配置改由设置页 provider 配置函数直接验证（面板入口已隐藏）', async () => {
+    const provider = createProvider();
+    provider.kind = 's3';
+    provider.s3.endpoint = 'https://s3.example.com';
+    const change = vi.fn();
+    function Form() {
+      const [value, setValue] = useState(provider);
+      return <ProviderForm value={value} onChange={(next) => { change(next); setValue(next); }} />;
+    }
+    act(() => root.render(<TooltipProvider><Form /></TooltipProvider>));
+    expect(host.querySelector('[role="radiogroup"][aria-label="同步方式"]')).not.toBeNull();
+    expect(host.querySelector<HTMLInputElement>('input[placeholder="https://s3.us-east-1.amazonaws.com"]')).not.toBeNull();
   });
 
   it('分类方向键、Git 下拉与 Esc 正常工作，往返分类保留最后选中的厂商', () => {

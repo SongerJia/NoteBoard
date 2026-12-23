@@ -66,6 +66,7 @@ import {
 } from '../features/welcome/welcomeActions';
 import { useWindowStore } from '../stores/windowStore';
 import { syncTrashPath, useSyncStore } from '../stores/syncStore';
+import { SHOW_MULTI_SYNC_UI } from '../features/sync/syncVisibility';
 import { useLayoutStore } from '../stores/layoutStore';
 import { useTasksStore } from '../features/tasks/tasksStore';
 import { useCalendarStore } from '../features/calendar/calendarStore';
@@ -253,8 +254,11 @@ function FilesSection({ onEntryMenu }: { onEntryMenu: (node: FileTreeNode) => vo
   const platform = useMobileStore((s) => s.platform);
   const tabs = useWindowStore((s) => s.tabs);
   const openKeys = useMemo(() => new Set(tabs.map((tab) => pathKey(tab.path ?? ''))), [tabs]);
-  const syncTrash = useSyncStore((s) => syncTrashPath(s.config));
-  const syncRoot = useSyncStore((s) => s.config?.sync.rootDir?.trim() || null);
+  // 隐藏多端同步时：同步回收站与同步文件夹芯片都不展示
+  const syncTrashRaw = useSyncStore((s) => syncTrashPath(s.config));
+  const syncTrash = SHOW_MULTI_SYNC_UI ? syncTrashRaw : null;
+  const syncRootRaw = useSyncStore((s) => s.config?.sync.rootDir?.trim() || null);
+  const syncRoot = SHOW_MULTI_SYNC_UI ? syncRootRaw : null;
   // 「我的笔记」工作区根（可自定义为某个文件夹，例如外部 Git 工具克隆的仓库）
   const workspaceRoot = useMobileStore((s) => s.workspaceRoot || s.platform?.defaultWorkspace || '');
   const [workspacePickerOpen, setWorkspacePickerOpen] = useState(false);
@@ -590,7 +594,8 @@ export function MobileHome() {
   // 新建面板：直接展示的格式铺在网格里，其余折叠在「更多格式」中
   const createFormats = useCreateFormats();
   const [createMoreOpen, setCreateMoreOpen] = useState(false);
-  const syncRoot = useSyncStore((s) => s.config?.sync.rootDir?.trim() || null);
+  const syncRootRaw = useSyncStore((s) => s.config?.sync.rootDir?.trim() || null);
+  const syncRoot = SHOW_MULTI_SYNC_UI ? syncRootRaw : null;
   const [menuNode, setMenuNode] = useState<FileTreeNode | null>(null);
   const [renameNode, setRenameNode] = useState<FileTreeNode | null>(null);
   const [deleteNode, setDeleteNode] = useState<FileTreeNode | null>(null);

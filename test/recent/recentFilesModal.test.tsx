@@ -393,7 +393,7 @@ describe('最近打开三端入口位置', () => {
     host.remove();
   });
 
-  it('主界面底部不再展示打开操作区与最近打开，仅保留同步文件夹入口', async () => {
+  it('主界面底部不再展示打开操作区、最近打开与同步文件夹入口', async () => {
     const onOpenRecent = vi.fn();
     await act(async () => {
       root.render(
@@ -407,11 +407,11 @@ describe('最近打开三端入口位置', () => {
         />,
       );
     });
+    const gone = ['打开文件', '打开文件夹', '打开收藏夹', '打开暂存区', '最近打开', '打开同步文件夹'];
     const labelsNoSync = Array.from(host.querySelectorAll('button')).map((b) => b.textContent?.trim() ?? '');
-    for (const gone of ['打开文件', '打开文件夹', '打开收藏夹', '打开暂存区', '最近打开']) {
-      expect(labelsNoSync).not.toContain(gone);
-    }
+    for (const label of gone) expect(labelsNoSync).not.toContain(label);
 
+    // 即使旧配置里仍设置了同步文件夹，隐藏多端同步后首页也不再展示该入口
     await act(async () => {
       useSyncStore.setState({
         config: { sync: { rootDir: 'C:/sync' } } as ReturnType<typeof useSyncStore.getState>['config'],
@@ -419,7 +419,7 @@ describe('最近打开三端入口位置', () => {
       root.render(<WelcomeScreen onOpenRecent={onOpenRecent} onOpenSyncFolder={vi.fn()} />);
     });
     const labelsWithSync = Array.from(host.querySelectorAll('button')).map((b) => b.textContent?.trim() ?? '');
-    expect(labelsWithSync[labelsWithSync.length - 1]).toBe('打开同步文件夹');
+    for (const label of gone) expect(labelsWithSync).not.toContain(label);
   });
 
   it('加号菜单最后一项为最近打开，点击触发弹窗', async () => {
@@ -442,7 +442,7 @@ describe('最近打开三端入口位置', () => {
     expect(useRecentFilesStore.getState().modalOpen).toBe(true);
   });
 
-  it('移动端位置栏在同步文件夹之前展示最近打开，新建面板底部包含最近打开', async () => {
+  it('移动端位置栏展示最近打开，隐藏多端同步后不显示同步文件夹芯片，新建面板底部包含最近打开', async () => {
     mocks.isMobileUi = true;
     useSyncStore.setState({
       config: { sync: { rootDir: '/workspace/sync' } } as ReturnType<typeof useSyncStore.getState>['config'],
@@ -451,10 +451,8 @@ describe('最近打开三端入口位置', () => {
       root.render(<MobileHome />);
     });
     const chipTexts = Array.from(host.querySelectorAll('.nb-m-location .nb-m-chip')).map((el) => el.textContent?.trim());
-    const recentIdx = chipTexts.findIndex((t) => t === '最近打开');
-    const syncIdx = chipTexts.findIndex((t) => t === '同步文件夹');
-    expect(recentIdx).toBeGreaterThanOrEqual(0);
-    expect(syncIdx).toBeGreaterThan(recentIdx);
+    expect(chipTexts).toContain('最近打开');
+    expect(chipTexts).not.toContain('同步文件夹');
 
     const fab = host.querySelector('button[aria-label="新建"]') as HTMLButtonElement;
     await act(async () => { fab.click(); });

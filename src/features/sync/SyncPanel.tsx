@@ -32,6 +32,7 @@ import { showToast } from '../../stores/toastStore';
 import { ImageDirOutsideSyncNotice, useImageDirOutsideSync } from '../../components/settings/ImageStorageSettingsCard';
 import { Collapsible, ConfirmDialog, errorText, formatDateTime, formatRelative, formatSize, NumberInput, ProviderForm, ToggleRow } from './SyncControls';
 import { GitSyncSection } from './GitSyncSection';
+import { SHOW_MULTI_SYNC_UI } from './syncVisibility';
 import './sync.css';
 
 const SAVE_DEBOUNCE_MS = 600;
@@ -124,16 +125,22 @@ export function SyncPanel() {
 
   return (
     <div className="nb-sync-panel">
-      {/* 页级仅保留标题，同步与备份的具体规则由设置项说明。 */}
+      {/* 页级仅保留标题，具体规则由设置项说明。 */}
       <div>
-        <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>同步与备份</h3>
+        <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>
+          {SHOW_MULTI_SYNC_UI ? '同步与备份' : 'Git 同步'}
+        </h3>
       </div>
-      <SyncSection draft={draft} update={update} flush={flush} />
-      <ProviderSection draft={draft} update={update} />
-      <TimingSection draft={draft} update={update} nextSyncAt={status?.nextSyncAt ?? 0} />
-      <TrashSection draft={draft} update={update} onOpenTrash={() => setTrashOpen(true)} />
+      {SHOW_MULTI_SYNC_UI && (
+        <>
+          <SyncSection draft={draft} update={update} flush={flush} />
+          <ProviderSection draft={draft} update={update} />
+          <TimingSection draft={draft} update={update} nextSyncAt={status?.nextSyncAt ?? 0} />
+          <TrashSection draft={draft} update={update} onOpenTrash={() => setTrashOpen(true)} />
+        </>
+      )}
       <GitSyncSection draft={draft} update={update} />
-      <BackupSection draft={draft} update={update} flush={flush} />
+      {SHOW_MULTI_SYNC_UI && <BackupSection draft={draft} update={update} flush={flush} />}
     </div>
   );
 }

@@ -81,6 +81,7 @@ import * as ipc from '../../core/ipc/commands';
 import { getExplorerFileIcon } from '../../features/explorer/fileIcons';
 import { checkOpenDocumentStillExists } from '../../features/external/missingFileGuard';
 import { useSyncStore } from '../../stores/syncStore';
+import { SHOW_MULTI_SYNC_UI } from '../../features/sync/syncVisibility';
 import { IS_WEB, IS_NATIVE_MOBILE } from '../../core/platform';
 import { formatShortcut } from '../../core/shortcuts';
 import { dragTab } from '../../features/window/tabDrag';
@@ -863,8 +864,9 @@ export function TabBar() {
       document.removeEventListener('keydown', onKey);
     };
   }, [allTabsMenuPos]);
-  // 设置了同步文件夹时「+」菜单显示「打开同步文件夹」
-  const syncRoot = useSyncStore((s) => s.config?.sync.rootDir?.trim() || null);
+  // 设置了同步文件夹时「+」菜单显示「打开同步文件夹」（隐藏多端同步时不再显示）
+  const syncRootRaw = useSyncStore((s) => s.config?.sync.rootDir?.trim() || null);
+  const syncRoot = SHOW_MULTI_SYNC_UI ? syncRootRaw : null;
   // 新建格式布局：与主页共用设置，决定直接展示与收进「更多」的格式及顺序
   const createFormats = useCreateFormats();
   const [showMoreSubMenu, setShowMoreSubMenu] = useState(false);

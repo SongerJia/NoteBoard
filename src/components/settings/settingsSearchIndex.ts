@@ -5,6 +5,7 @@
 import { IS_MOBILE_UI, IS_NATIVE_MOBILE, IS_WEB, TARGET_PLATFORM } from '../../core/platform';
 import { isAdmin, isMultiUser } from '../../features/account/accountState';
 import { SUPPORTS_LOCAL_SEARCH } from '../../features/localSearch/localSearchStore';
+import { SHOW_MULTI_SYNC_UI } from '../../features/sync/syncVisibility';
 
 export type TabType = 'account' | 'users' | 'general' | 'appearance' | 'typography' | 'editor' | 'file' | 'sync' | 'history' | 'plugins' | 'shortcuts' | 'about';
 
@@ -27,7 +28,7 @@ export const TAB_LABELS: Record<TabType, string> = {
   typography: '排版与字体',
   editor: '编辑器',
   file: '文件与保存',
-  sync: '同步与备份',
+  sync: SHOW_MULTI_SYNC_UI ? '同步与备份' : 'Git 同步',
   history: '历史记录',
   plugins: '插件和字体',
   shortcuts: '快捷键',
@@ -148,13 +149,13 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   { id: 'workspaceRoot', tab: 'file', section: '我的笔记工作区文件夹', label: '我的笔记工作区文件夹', keywords: ['工作区', '仓库', '根目录', '我的笔记', '文件夹', 'android', '安卓'], available: () => TARGET_PLATFORM === 'android' },
   { id: 'imageDir', tab: 'file', section: '图片目录设置', label: '图片存放位置与目录名称', keywords: ['粘贴图片', 'img', '附件', '图片保存', '统一目录', '统一目录位置', '全局', 'assets', '迁移', '整理图片'] },
 
-  // 同步与备份（面板内的卡片锚点）
-  { id: 'sync', tab: 'sync', section: '多端同步', label: '开启多端同步', keywords: ['同步', '同步文件夹', '云'] },
-  { id: 'syncMethod', tab: 'sync', section: '同步方式', label: '同步方式', keywords: ['webdav', 's3', 'git', 'github', 'gitee', 'oss', 'cos', 'obs', '坚果云', '对象存储'] },
-  { id: 'syncTiming', tab: 'sync', section: '同步时机', label: '同步时机', keywords: ['定时同步', '自动同步', '保存后同步', '启动后同步'] },
-  { id: 'trash', tab: 'sync', section: '回收站', label: '回收站', keywords: ['删除', '恢复删除'] },
+  // Git 同步（隐藏多端同步与备份后，仅保留 Git 同步条目；其余条目用 available 隐藏，可随开关恢复）
+  { id: 'sync', tab: 'sync', section: '多端同步', label: '开启多端同步', keywords: ['同步', '同步文件夹', '云'], available: () => SHOW_MULTI_SYNC_UI },
+  { id: 'syncMethod', tab: 'sync', section: '同步方式', label: '同步方式', keywords: ['webdav', 's3', 'git', 'github', 'gitee', 'oss', 'cos', 'obs', '坚果云', '对象存储'], available: () => SHOW_MULTI_SYNC_UI },
+  { id: 'syncTiming', tab: 'sync', section: '同步时机', label: '同步时机', keywords: ['定时同步', '自动同步', '保存后同步', '启动后同步'], available: () => SHOW_MULTI_SYNC_UI },
+  { id: 'trash', tab: 'sync', section: '回收站', label: '回收站', keywords: ['删除', '恢复删除'], available: () => SHOW_MULTI_SYNC_UI },
   { id: 'gitSync', tab: 'sync', section: 'Git 同步', label: 'Git 同步', keywords: ['git', 'github', '仓库', '提交', '推送', '拉取', 'commit', 'push', 'pull', '项目同步'], available: () => TARGET_PLATFORM !== 'android' },
-  { id: 'backup', tab: 'sync', section: '备份', label: '备份', keywords: ['自动备份', '恢复备份', '备份位置'] },
+  { id: 'backup', tab: 'sync', section: '备份', label: '备份', keywords: ['自动备份', '恢复备份', '备份位置'], available: () => SHOW_MULTI_SYNC_UI },
 
   // 历史记录
   { id: 'historyMode', tab: 'history', section: '记录方式', label: '历史记录方式', keywords: ['版本', '快照', '历史版本'] },

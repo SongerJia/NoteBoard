@@ -5,6 +5,7 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Sparkles, FolderSync } from 'lucide-react';
 import { useSyncStore } from '../stores/syncStore';
+import { SHOW_MULTI_SYNC_UI } from '../features/sync/syncVisibility';
 import { useTasksStore } from '../features/tasks/tasksStore';
 import { useCalendarStore } from '../features/calendar/calendarStore';
 import { getCreateFormat, type CreateFormatId } from '../features/welcome/createFormats';
@@ -83,8 +84,9 @@ export function WelcomeScreen({
   const [showMoreFormats, setShowMoreFormats] = useState(false);
   // 极窄模式：新建卡片改为图标在上的紧凑三列，描述移入 Tooltip，打开类卡片隐藏快捷键徽标
   const compact = useLayoutStore((s) => s.compactMode);
-  // 设置了同步文件夹时显示入口
-  const syncRoot = useSyncStore((s) => s.config?.sync.rootDir?.trim() || null);
+  // 设置了同步文件夹时显示入口（隐藏多端同步时不再显示）
+  const syncRootRaw = useSyncStore((s) => s.config?.sync.rootDir?.trim() || null);
+  const syncRoot = SHOW_MULTI_SYNC_UI ? syncRootRaw : null;
 
   // 仅展示新建入口不代表用户要打开编辑器；实际新建/打开动作仍会与读文件并行预取目标内核。
 

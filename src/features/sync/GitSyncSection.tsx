@@ -138,8 +138,7 @@ export function GitSyncSection({ draft, update }: { draft: SyncConfigFile; updat
           <div>安卓端暂不支持 Git 同步：它需要调用电脑上安装的 Git 程序来完成提交 / 拉取 / 推送。</div>
         </div>
         <div className="nb-sync-muted">
-          手机与电脑之间的笔记互通，请使用本页上方的「多端同步」（支持 WebDAV / S3 / GitHub / Gitee / GitCode / GitLab）；
-          或在电脑端使用 Git 同步。
+          手机上的笔记无法直接运行 Git 同步；手机与电脑的笔记互通，请在电脑端用 Git 工具对笔记文件夹执行提交 / 推送 / 拉取。
         </div>
       </div>
     );
@@ -357,7 +356,7 @@ export function GitSyncSection({ draft, update }: { draft: SyncConfigFile; updat
             </ol>
             <li>两台设备改了同一文件的同一处会产生合并冲突：此时同步会中止合并并列出冲突文件，仓库恢复原样，需要先手动解决冲突再同步。</li>
             <li>访问令牌通过 HTTP 请求头传给 git，不会写入仓库的 git 配置或远端地址。</li>
-            <li>同一个文件夹上不要同时开启「多端同步」和「Git 同步」，两套同步会互相干扰。</li>
+            <li>同一个文件夹上不要同时开启其它同步 / 备份工具与「Git 同步」，多套同步会互相干扰。</li>
           </ul>
         </div>
       </Collapsible>
