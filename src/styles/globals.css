@@ -6964,3 +6964,66 @@ button.nb-callout-icon:active {
   transition: background-color 0.26s ease, color 0.26s ease, border-color 0.26s ease, box-shadow 0.26s ease !important;
 }
 
+/* 脚本选词的两端手柄分别向外展开，短词也能独立拖动。 */
+.nb-selection-handle {
+  position: fixed;
+  z-index: 10001;
+  width: 36px;
+  height: 36px;
+  transform: translate(-25%, -5px);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+}
+.nb-selection-handle[data-side='start'] { transform: translate(-75%, -5px); }
+.nb-selection-handle::before {
+  content: '';
+  position: absolute;
+  top: 5px;
+  left: 9px;
+  width: 16px;
+  height: 16px;
+  background: var(--accent-strong);
+  border-radius: 0 50% 50% 50%;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 20%);
+}
+.nb-selection-handle[data-side='start']::before { left: 11px; border-radius: 50% 0 50% 50%; }
+.nb-selection-handle:hover::before { filter: brightness(1.1); }
+.nb-selection-handle:active::before { scale: 1.12; }
+
+/* 长按弹出的菜单保留足够的触摸高度，滚到边缘时不带动正文。 */
+.nb-touch-text-menu {
+  overscroll-behavior: contain;
+}
+.nb-selection-actions {
+  display: contents;
+}
+.nb-touch-text-menu > .nb-selection-actions {
+  display: block;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.nb-touch-text-menu > button,
+.nb-touch-text-menu > .nb-selection-actions > button {
+  min-height: 44px;
+}
+/* 分隔固定的删除操作和可滚动的格式操作，避免误触。 */
+.nb-touch-text-menu > .nb-selection-actions + button {
+  flex-shrink: 0;
+  margin-top: 4px;
+  box-shadow: 0 -1px var(--editor-border, rgba(0, 0, 0, 0.12));
+}
+
+/* 右键扩选沿用编辑器菜单的悬停与按下反馈。 */
+.nb-context-menu .nb-text-select:hover {
+  background: var(--editor-selection-background, rgba(59, 130, 246, 0.12)) !important;
+}
+.nb-context-menu .nb-text-select:active {
+  background: var(--toolbar-active, rgba(125, 125, 125, 0.2)) !important;
+}
+
+/* 选区不支持某一整组动作时折叠相邻和尾部分隔线。 */
+.nb-context-menu .nb-menu-separator:has(+ .nb-menu-separator),
+.nb-context-menu .nb-menu-separator:last-child { display: none; }

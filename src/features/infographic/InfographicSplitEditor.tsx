@@ -4,6 +4,7 @@
 // 信息图只对外产出图片（SVG / PNG），不再提供源码复制与源码导出
 // 详见 docs/09-开发路线图.md
 
+import { useCodeMenu } from '../editor-code/useCodeMenu';
 import { trackCodeSelection } from '../session/cursorSelection';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { EditorView, keymap, lineNumbers, highlightActiveLineGutter } from '@codemirror/view';
@@ -113,14 +114,14 @@ export function InfographicSplitEditor({ docKey }: InfographicSplitEditorProps) 
       contentHeight: content.offsetHeight,
       viewportWidth: vp.clientWidth,
       viewportHeight: vp.clientHeight,
-      paddingX: 28,
-      paddingY: 28,
+      paddingX: hideSplit ? 6 : 28,
+      paddingY: hideSplit ? 8 : 28,
       minScale: SPLIT_MIN_ZOOM,
       maxFitScale: INFOGRAPHIC_MAX_FIT_ZOOM,
     });
     setZoom(nextZoom);
     setPan({ x: 0, y: 0 });
-  }, [setPan, setZoom]);
+  }, [hideSplit, setPan, setZoom]);
 
   const handleResetView = useCallback(() => {
     autoFitRef.current = true;
@@ -132,6 +133,7 @@ export function InfographicSplitEditor({ docKey }: InfographicSplitEditorProps) 
 
   const editorContainerRef = useRef<HTMLDivElement>(null);
   const editorViewRef = useRef<EditorView | null>(null);
+  const codeMenu = useCodeMenu(editorViewRef, paneMode !== 'preview');
 
   // 🔴 S12：布局/预览状态 ref 镜像（回收捕获读取最新值）+ 能力注册 + 重挂载恢复
   const extraStateRef = useRef({ layoutMode: 'split' as LayoutMode, zoom: 1, pan: { x: 0, y: 0 } });
@@ -591,6 +593,7 @@ export function InfographicSplitEditor({ docKey }: InfographicSplitEditorProps) 
         {/* 左侧源码编辑区 */}
         <div
           ref={editorContainerRef}
+          {...codeMenu.handlers}
           style={{
             display: paneMode === 'preview' ? 'none' : 'block',
             width: paneMode === 'split' && !stacked ? `calc(${splitRatio * 100}% - 4px)` : '100%',
@@ -600,6 +603,7 @@ export function InfographicSplitEditor({ docKey }: InfographicSplitEditorProps) 
           }}
         />
 
+        {codeMenu.menu}
         {/* 分栏可拖拽分隔条 */}
         {paneMode === 'split' && (
           <Tooltip content="拖拽调节分栏比例，双击居中复位 (50%)" side="top" sideOffset={6}>
@@ -689,7 +693,7 @@ export function InfographicSplitEditor({ docKey }: InfographicSplitEditorProps) 
                 userSelect: 'none',
               }}
             >
-              <div ref={setPreviewEl} style={{ width: CANVAS_BASE_WIDTH, padding: compactToolbar ? 12 : 16 }}>
+              <div ref={setPreviewEl} style={{ width: hideSplit ? 480 : CANVAS_BASE_WIDTH, padding: hideSplit ? 6 : compactToolbar ? 12 : 16 }}>
                 <InfographicRenderer data={data} />
               </div>
             </div>

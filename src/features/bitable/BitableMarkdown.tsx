@@ -16,6 +16,9 @@ import { resolveDocumentImageSrc } from '../editor-md/rawHtmlBlockView';
 import { handleLinkClick } from '../editor-md/linkHandler';
 import { loadKatex } from '../editor-md/katexLoader';
 import { useWindowStore } from '../../stores/windowStore';
+import { BoundedCache } from '../../core/perf/boundedCache';
+// 公式排版样式（KaTeX 运行时本身按需懒加载）
+import 'katex/dist/katex.min.css';
 
 /** 单元格/卡片内的紧凑模式与侧栏的常规模式，仅影响排版密度 */
 export type MarkdownDensity = 'compact' | 'normal';
@@ -371,16 +374,15 @@ export function renderBitableMarkdown(source: string, resolveSrc?: (src: string)
 /** KaTeX 懒加载：只有出现公式的单元格才拉取公式运行时（JS 与样式同源，见 katexLoader） */
 
 /** 公式渲染缓存：同一张表里重复出现的公式只排版一次 */
-const katexCache = new Map<string, string>();
-const KATEX_CACHE_LIMIT = 300;
+// 复杂公式可能展开为很长的 HTML，超限时只淘汰冷项。
+const katexCache = new BoundedCache<string>(300, 4 * 1024 * 1024);
 
 function renderLatex(katex: typeof import('katex'), latex: string, displayMode: boolean): string {
   const key = `${displayMode ? 'block' : 'inline'}:${latex}`;
   const cached = katexCache.get(key);
   if (cached !== undefined) return cached;
   const html = katex.renderToString(latex, { displayMode, throwOnError: false, trust: false, strict: false });
-  if (katexCache.size >= KATEX_CACHE_LIMIT) katexCache.clear();
-  katexCache.set(key, html);
+  katexCache.set(key, html, html.length * 2);
   return html;
 }
 

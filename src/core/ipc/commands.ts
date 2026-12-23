@@ -370,8 +370,8 @@ export function renamePath(from: string, to: string): Promise<void> {
   return invoke<void>('rename_path', { from, to });
 }
 
-export function moveToTrash(path: string): Promise<void> {
-  return invoke<void>('move_to_trash', { path });
+export function moveToTrash(path: string, requireSyncTrash = false): Promise<void> {
+  return invoke<void>('move_to_trash', { path, requireSyncTrash });
 }
 
 export function pathExists(path: string): Promise<PathExistsResult> {
@@ -649,6 +649,11 @@ export function shareFile(path: string): Promise<void> {
 /** 将应用退到后台（Android 首页返回键） */
 export function moveAppToBackground(): Promise<void> {
   return invoke<void>('move_app_to_background');
+}
+
+/** 兼容不支持手动键盘策略的 Android WebView。 */
+export function showEditorKeyboard(): Promise<void> {
+  return invoke<void>('show_editor_keyboard');
 }
 
 /** 设置系统栏背景色与图标深浅（Android，跟随应用主题） */

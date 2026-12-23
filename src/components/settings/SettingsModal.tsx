@@ -1,9 +1,11 @@
+import { HIDE_SHORTCUTS } from '../../core/platform';
 // NoteBoard 设置中心模态弹窗
 // 通用 / 外观 / 排版与字体 / 编辑器 / 文件与保存 / 同步与备份 / 历史记录 / 插件和字体 / 快捷键 / 关于，左栏顶部提供设置搜索
 // 页名与搜索索引见 settingsSearchIndex.ts；详见 docs/06-主题与设计规范.md 及 docs/07-UI布局与交互规范.md
 
 import { useState, useEffect, useRef } from 'react';
-import { X, Palette, Type, Keyboard, Info, FileText, FileCode, Folder, LayoutTemplate, RefreshCw, ExternalLink, Save, Cloud, ChevronRight, Monitor, History, PanelTop, PanelLeft, UserRound, Users, Globe, RotateCcw, Search, RotateCw, Home, FoldHorizontal, Table as TableIcon, type LucideIcon } from 'lucide-react';
+import { BottomSheet } from '../../mobile/components';
+import { ChevronDown, Check, X, Palette, Type, Keyboard, Info, FileText, FileCode, Folder, LayoutTemplate, RefreshCw, ExternalLink, Save, Cloud, ChevronRight, Monitor, History, PanelTop, PanelLeft, UserRound, Users, Globe, RotateCcw, Search, RotateCw, Home, FoldHorizontal, Table as TableIcon, type LucideIcon } from 'lucide-react';
 import { AUTO_SAVE_DELAY_MAX_MS, AUTO_SAVE_DELAY_MIN_MS, DEFAULT_SETTINGS, clampAutoSaveDelayMs, useSettingsStore, useTitleBarButtons } from '../../stores/settingsStore';
 import { ConfirmDialog } from '../../features/sync/SyncControls';
 import { AppearancePanel } from './AppearancePanel';
@@ -33,7 +35,7 @@ import { chooseWorkspaceRoot, resetWorkspaceRoot } from '../../mobile/mobileFile
 import { useMobileStore } from '../../mobile/mobileStore';
 import { IS_MOBILE_UI, IS_WEB, TARGET_PLATFORM } from '../../core/platform';
 // 栏目元数据与设置搜索索引
-import { SHOW_ACCOUNT, SHOW_SYNC, SUPPORTS_SYSTEM_INTEGRATION, TAB_LABELS, searchSettings, type SettingsSearchEntry, type TabType } from './settingsSearchIndex';
+import { TAB_ORDER, SHOW_ACCOUNT, SHOW_SYNC, SUPPORTS_SYSTEM_INTEGRATION, TAB_LABELS, isTabVisible, searchSettings, type SettingsSearchEntry, type TabType } from './settingsSearchIndex';
 import { GlobalShortcutRecorder } from './GlobalShortcutRecorder';
 import { formatShortcut, REPLACE_SHORTCUT } from '../../core/shortcuts';
 // 设置窗口已在 App 中按需加载；同步面板及样式随窗口就绪，避免首次切换先显示加载占位。
@@ -52,6 +54,13 @@ import { supportsCompactMode } from '../../features/window/compactMode';
 // 本地文件搜索设置（仅桌面端展示）
 import { LocalSearchSettingsCard, WebSearchSettingsCard } from '../../features/localSearch/LocalSearchSettings';
 import { SUPPORTS_LOCAL_SEARCH } from '../../features/localSearch/localSearchStore';
+
+// 桌面侧栏与触屏分类面板共用图标，顺序和可见性沿用搜索索引。
+const TAB_ICONS: Record<TabType, LucideIcon> = {
+  account: UserRound, users: Users, general: Monitor, appearance: Palette,
+  typography: Type, editor: FileCode, file: Folder, sync: Cloud,
+  history: History, plugins: LayoutTemplate, shortcuts: Keyboard, about: Info,
+};
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -190,29 +199,42 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
     };
   }, [flashTarget]);
 
-  // 监听 Esc 键快速关闭设置模态弹窗
+  const [sectionsOpen, setSectionsOpen] = useState(false);
+  const sectionButton = useRef<HTMLButtonElement>(null);
+  const SectionIcon = shownTab ? TAB_ICONS[shownTab] : Search;
+  const closeSections = () => {
+    setSectionsOpen(false);
+    sectionButton.current?.focus({ preventScroll: true });
+  };
+  useEffect(() => { if (!isOpen) setSectionsOpen(false); }, [isOpen]);
+
+  // Esc 优先收起分类面板，再关闭设置。
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        if (sectionsOpen) closeSections();
+        else onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, sectionsOpen]);
 
   if (!isOpen) return null;
 
   /** 栏目导航按钮：页名取自 TAB_LABELS；点击时退出搜索结果，显示搜索结果期间不高亮任何栏目 */
-  const renderNavBtn = (tab: TabType, icon: React.ReactNode) => (
-    <NavBtn
-      active={!searching && activeTab === tab}
-      icon={icon}
-      label={TAB_LABELS[tab]}
-      onClick={() => { setSearchQuery(''); setActiveTab(tab); }}
-    />
-  );
+const renderNavBtn = (tab: TabType) => {
+    const Icon = TAB_ICONS[tab];
+    return (
+      <NavBtn
+        active={!searching && activeTab === tab}
+        icon={<Icon size={15} />}
+        label={TAB_LABELS[tab]}
+        onClick={() => { setSearchQuery(''); setActiveTab(tab); }}
+      />
+    );
+  };
 
   return (
     <div
@@ -328,6 +350,33 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
               onChange={setSearchQuery}
               onSubmit={() => { if (searchResults[0]) jumpToSetting(searchResults[0]); }}
             />
+            {/* 触屏分类面板保留搜索状态，只有选中分类后才退出搜索。 */}
+            {HIDE_SHORTCUTS && (
+              <>
+                <button type="button" className="nb-m-settings-sections" ref={sectionButton}
+                  aria-label="设置分类" aria-haspopup="dialog" aria-expanded={sectionsOpen}
+                  onClick={() => setSectionsOpen(true)}>
+                  <SectionIcon size={18} />
+                  {shownTab ? TAB_LABELS[shownTab] : '搜索结果'}
+                  <ChevronDown size={17} />
+                </button>
+                <BottomSheet open={sectionsOpen} onClose={closeSections} title="设置分类">
+                  <div className="nb-m-section-grid">
+                    {TAB_ORDER.filter(isTabVisible).map(tab => {
+                      const Icon = TAB_ICONS[tab];
+                      return (
+                        <button key={tab} type="button" aria-pressed={shownTab === tab}
+                          onClick={() => { setSearchQuery(''); setActiveTab(tab); closeSections(); }}>
+                          <Icon size={21} />
+                          {TAB_LABELS[tab]}
+                          {shownTab === tab && <Check size={14} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </BottomSheet>
+              </>
+            )}
             <div
               className="nb-settings-nav"
               style={{
@@ -342,24 +391,24 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
             >
               {SHOW_ACCOUNT() && (
                 <>
-                  {renderNavBtn('account', <UserRound size={15} />)}
-                  {isAdmin() && renderNavBtn('users', <Users size={15} />)}
+                  {renderNavBtn('account')}
+                  {isAdmin() && renderNavBtn('users')}
                   <div className="nb-settings-nav-divider" style={{ height: 1, background: 'var(--editor-border)', margin: '2px 6px' }} />
                 </>
               )}
               {/* 通用：窗口与托盘、启动与会话、搜索、新建入口等跨编辑器的设置；托盘等仅原生桌面端在页内展示 */}
-              {renderNavBtn('general', <Monitor size={15} />)}
-              {renderNavBtn('appearance', <Palette size={15} />)}
-              {renderNavBtn('typography', <Type size={15} />)}
-              {renderNavBtn('editor', <FileCode size={15} />)}
-              {renderNavBtn('file', <Folder size={15} />)}
-              {SHOW_SYNC() && renderNavBtn('sync', <Cloud size={15} />)}
-              {renderNavBtn('history', <History size={15} />)}
+              {renderNavBtn('general')}
+              {renderNavBtn('appearance')}
+              {renderNavBtn('typography')}
+              {renderNavBtn('editor')}
+              {renderNavBtn('file')}
+              {SHOW_SYNC() && renderNavBtn('sync')}
+              {renderNavBtn('history')}
               {/* 插件管理在桌面、移动与网页端使用相同入口。 */}
-              {renderNavBtn('plugins', <LayoutTemplate size={15} />)}
-              {/* 移动端没有物理键盘快捷键，隐藏该分组 */}
-              {!IS_MOBILE_UI && renderNavBtn('shortcuts', <Keyboard size={15} />)}
-              {renderNavBtn('about', <Info size={15} />)}
+              {renderNavBtn('plugins')}
+              {/* 小屏移动端不显示快捷键，隐藏该分组 */}
+              {!HIDE_SHORTCUTS && renderNavBtn('shortcuts')}
+              {renderNavBtn('about')}
             </div>
           </div>
 
@@ -688,7 +737,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                       <FileCode size={15} color="var(--accent-strong)" />
                       <span>代码与纯文本排版 (.sql / .txt / .json / 代码块)</span>
                     </div>
-                    <span style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>支持 Ctrl + 滚轮 快速缩放</span>
+                    <span style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>{!HIDE_SHORTCUTS && '支持 Ctrl + 滚轮 快速缩放'}</span>
                   </div>
 
                   {/* 代码等宽中西双字体配置 */}
@@ -1061,7 +1110,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                   <SettingsToggleRow
                     settingId="columnEdit"
                     title="列编辑模式"
-                    description={`${formatShortcut('Alt')} + 拖动或中键拖动，多行同时编辑`}
+                    description={HIDE_SHORTCUTS ? '多行同时编辑' : `${formatShortcut('Alt')} + 拖动或中键拖动，多行同时编辑`}
                     checked={settings.editor.enableColumnEdit !== false}
                     onChange={(checked) => setEditor({ enableColumnEdit: checked })}
                   />
@@ -1083,7 +1132,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                     settingId="insertSpaces"
                     compact
                     title="空格代替 Tab"
-                    description="按下 Tab 键时插入对应数量的空格"
+                    description={HIDE_SHORTCUTS ? '缩进时插入对应数量的空格' : '按下 Tab 键时插入对应数量的空格'}
                     checked={settings.editor.insertSpaces}
                     onChange={(checked) => setEditor({ insertSpaces: checked })}
                   />
@@ -1220,7 +1269,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                     <div>
                       <div>Markdown 复制格式</div>
                       <div style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>
-                        {formatShortcut('可视化模式 Ctrl+C 的复制格式，Ctrl+Shift+C 复制为另一种')}
+                        {formatShortcut('可视化模式 Ctrl+C 的复制格式，Ctrl+Shift+C 复制为另一种', '可视化模式默认复制格式')}
                       </div>
                     </div>
                     <SettingsSelect
@@ -1584,7 +1633,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                   <SettingsToggleRow
                     settingId="restoreSession"
                     title="保留最近文件"
-                    description="默认开启；启动时自动恢复到 Tab 栏，当前页面仍显示 Home"
+                    description={IS_MOBILE_UI ? '启动时将最近文件恢复到“已打开”，首页仍显示文件列表' : '默认开启；启动时自动恢复到 Tab 栏，当前页面仍显示 Home'}
                     ariaLabel="保留最近文件"
                     checked={settings.file.restoreSession ?? true}
                     onChange={(checked) => setFile({ restoreSession: checked })}

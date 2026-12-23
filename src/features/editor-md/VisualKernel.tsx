@@ -28,7 +28,10 @@ import { EditorBubbleMenu, TableToolbar } from './bubbleMenu';
 import { BlockDragHandle } from './blockDragHandle';
 import { TableDragHandles } from './tableDragHandle';
 import { PasteFormatPrompt } from './PasteFormatPrompt';
+import { useRichTextMenu } from './useRichTextMenu';
 import { EditorContextMenu } from './EditorContextMenu';
+import { selectionActions } from './selectionActions';
+import { showToast } from '../../stores/toastStore';
 import { LinkModal } from './LinkModal';
 import { useDocumentStore } from '../../stores/documentStore';
 import { useWindowStore } from '../../stores/windowStore';
@@ -104,7 +107,7 @@ export function VisualKernel({
     markdownClipboard: true,
     markdownDocument: true,
   }), [docKey]);
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; hasSelection: boolean } | null>(null);
+
   // 超链接插入与编辑弹窗状态
   const [linkModalState, setLinkModalState] = useState<{
     isOpen: boolean;
@@ -302,6 +305,11 @@ export function VisualKernel({
   const handleOpenLinkModal = useCallback(() => {
     if (!editor) return;
 
+    // 快捷键与工具栏也必须遵守菜单限制，避免弹窗把表格、公式或跨段内容替换为一行文字。
+    if (!selectionActions(editor).link) {
+      showToast('请在同一段内选择连续文字，避开代码、对象或多个链接', 'info');
+      return;
+    }
     let from = editor.state.selection.from;
     let to = editor.state.selection.to;
     let initialText = '';
@@ -427,8 +435,9 @@ export function VisualKernel({
     if (appliedReadOnlyRef.current.readOnly === readOnly) return;
     appliedReadOnlyRef.current = { editor, readOnly };
     editor.setEditable(!readOnly, false);
-    if (readOnly) setContextMenu(null);
   }, [editor, readOnly]);
+
+  const { position: contextMenu, handlers, close: closeMenu } = useRichTextMenu(editor, showEditingUi);
 
   // 移除超链接
   const handleRemoveLink = useCallback(() => {
@@ -449,28 +458,9 @@ export function VisualKernel({
         display: visible ? 'block' : 'none',
       }}
       onKeyDownCapture={suppressBlockSourceShiftEnter}
-      onContextMenu={(e) => {
-        if (!editor || readOnly) return;
-        // 块级源码框与输入控件保留浏览器原生右键菜单（支持复制/粘贴/全选）
-        if (e.target instanceof Element && e.target.closest('input, textarea, select')) return;
-        e.preventDefault();
-        e.stopPropagation();
-
-        const { empty } = editor.state.selection;
-        if (empty) {
-          const pos = editor.view.posAtCoords({ left: e.clientX, top: e.clientY });
-          if (pos) {
-            editor.commands.setTextSelection(pos.pos);
-          }
-        }
-        setContextMenu({
-          x: e.clientX,
-          y: e.clientY,
-          hasSelection: !empty,
-        });
-      }}
+      {...handlers}
     >
-      {showEditingUi && editor && <EditorBubbleMenu editor={editor} onOpenLinkModal={handleOpenLinkModal} />}
+      {showEditingUi && editor && !contextMenu && <EditorBubbleMenu editor={editor} onOpenLinkModal={handleOpenLinkModal} />}
       {showEditingUi && editor && <TableToolbar editor={editor} />}
       {showEditingUi && editor && <BlockDragHandle editor={editor} />}
       {/* 表格行 / 列拖动把手：悬停或光标在单元格时出现 */}
@@ -479,9 +469,10 @@ export function VisualKernel({
       {showEditingUi && contextMenu && editor && (
         <EditorContextMenu
           editor={editor}
-          position={{ x: contextMenu.x, y: contextMenu.y }}
-          hasSelection={contextMenu.hasSelection}
-          onClose={() => setContextMenu(null)}
+          docKey={docKey}
+          position={contextMenu}
+          hasSelection={!editor.state.selection.empty}
+          onClose={closeMenu}
           onOpenLinkModal={handleOpenLinkModal}
         />
       )}

@@ -94,16 +94,66 @@ async function renderMenu(editor: Editor) {
   const onClose = vi.fn();
   await act(async () => root.render(<EditorContextMenu editor={editor} position={{ x: 10, y: 50 }} hasSelection={!editor.state.selection.empty} onClose={onClose} />));
   const buttons = Array.from(host.querySelectorAll('button'));
+  if (editor.state.selection.empty) return { button: buttons.find(item => item.classList.contains('nb-text-select'))!, onClose };
   const button = buttons.find((item) => item.textContent?.startsWith('纯文本复制'))!;
   expect(button).toBeTruthy();
   // 菜单项带上快捷键提示（测试环境按 Windows 显示）
   expect(button.textContent).toBe('纯文本复制 (Ctrl+Shift+C)');
-  expect(buttons[buttons.indexOf(button) - 1].textContent).toContain('粘贴');
+  expect(buttons[buttons.indexOf(button) - 1].textContent).toContain(editor.isEditable ? '粘贴' : '复制');
   expect(host.textContent).not.toContain('纯文本粘贴');
   return { button, onClose };
 }
 
 describe('纯文本复制右键菜单', () => {
+  it('段内扩选后就地切换到全选，保留菜单和最新复制范围', async () => {
+    const editor = createEditor('甲**乙**丙\n\n下一段');
+    editor.commands.setTextSelection({ from: 2, to: 3 });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const { button, onClose } = await renderMenu(editor);
+    const select = button.nextElementSibling as HTMLButtonElement;
+    expect(select.textContent).toBe('扩选整段');
+    await act(async () => select.click());
+    expect(serializeSelectionPlainText(editor)).toBe('甲乙丙');
+    expect(select.textContent).toBe('全选');
+    await act(async () => select.click());
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => button.click());
+    expect(writeText).toHaveBeenCalledWith('甲乙丙\n\n下一段');
+  });
+
+  it('菜单末尾删除扩选后的整段，保留剪贴板并可一步撤销', async () => {
+    const editor = createEditor('甲**乙**丙\n\n下一段');
+    const before = editor.state.doc;
+    editor.commands.setTextSelection({ from: 2, to: 3 });
+    const writeText = vi.fn();
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const { button, onClose } = await renderMenu(editor);
+    await act(async () => (button.nextElementSibling as HTMLButtonElement).click());
+    const remove = button.closest('.nb-context-menu')!.lastElementChild as HTMLButtonElement;
+    expect(remove.textContent).toBe('删除选区');
+    await act(async () => remove.click());
+    expect(editor.state.doc.textContent).toBe('下一段');
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(editor.commands.undo()).toBe(true);
+    expect(editor.state.doc.eq(before)).toBe(true);
+  });
+
+  it('只读选区不提供删除', async () => {
+    const editor = createEditor('正文');
+    editor.setEditable(false);
+    const { button } = await renderMenu(editor);
+    expect(button.closest('.nb-context-menu')!.textContent).not.toContain('删除选区');
+  });
+
+  it('跨段时直接提供全选', async () => {
+    const editor = createEditor('甲乙丙\n\n下一段');
+    editor.commands.setTextSelection({ from: 2, to: 7 });
+    const { button } = await renderMenu(editor);
+    expect(button.nextElementSibling?.textContent).toBe('全选');
+  });
+
   it('在粘贴下面复制选区，复制后文档和选区保持不变', async () => {
     const editor = createEditor('**正文**');
     const before = editor.state;
@@ -117,11 +167,12 @@ describe('纯文本复制右键菜单', () => {
     expect(editor.state.selection.eq(before.selection)).toBe(true);
   });
 
-  it('没有选区时禁用，不能误复制整篇', async () => {
+  it('没有选区时隐藏复制，不能误复制整篇', async () => {
     const editor = createEditor('正文');
     editor.commands.setTextSelection(1);
     const { button } = await renderMenu(editor);
-    expect(button.disabled).toBe(true);
+    expect(button.closest('.nb-context-menu')!.textContent).not.toContain('复制');
+    expect(button.closest('.nb-context-menu')!.textContent).not.toContain('删除选区');
   });
 
   it('剪贴板拒绝时显示失败反馈', async () => {
