@@ -143,6 +143,25 @@ export function AppUpdatePanel({ phase, progress, installError, onOpenUrl }: App
         </>
       )}
 
+      {/* 上游原项目新版本提示：只提示有更新，不提供下载/安装 */}
+      {!checking && !checkError && updateResult?.upstreamUpdateAvailable && updateResult.upstreamLatestVersion && (
+        <div className="nb-uc-upstream-note" role="note">
+          <span>
+            上游原项目已发布 <strong>v{updateResult.upstreamLatestVersion}</strong>
+            ，本客户端暂不自动安装上游版本（需合并后再发布）。
+          </span>
+          {updateResult.upstreamReleaseUrl && (
+            <button
+              type="button"
+              className="nb-btn nb-btn-soft"
+              onClick={() => onOpenUrl(updateResult.upstreamReleaseUrl!)}
+            >
+              查看上游 Release
+            </button>
+          )}
+        </div>
+      )}
+
       {/* 安装失败提示：单项更新与批量更新共用同一入口，失败后可重试 */}
       {installError && (
         <div className="nb-uc-alert" role="alert">

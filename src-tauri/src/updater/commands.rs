@@ -456,10 +456,11 @@ fn remove_stale_update_files(update_dir: &Path, keep: &Path) {
     }
 }
 
-/// 请求当前渠道的 Release 列表元数据并保存状态、限流头与正文；桌面支持忽略系统 HTTP 代理。
-async fn fetch_latest_release(
+/// 请求指定 Release 列表接口并保存状态、限流头与正文；桌面支持忽略系统 HTTP 代理。
+async fn fetch_release_list(
+    url: &str,
+    accept: &str,
     use_system_proxy: bool,
-    channel: ReleaseChannel,
 ) -> Result<ReleaseHttpResponse, String> {
     let client = if use_system_proxy {
         build_update_http_client(UPDATE_HTTP_READ_TIMEOUT)?
@@ -468,9 +469,9 @@ async fn fetch_latest_release(
     };
 
     let response = client
-        .get(channel.release_list_url(GITHUB_RELEASE_PAGE_SIZE))
+        .get(url)
         .header(reqwest::header::USER_AGENT, "NoteBoard")
-        .header(reqwest::header::ACCEPT, channel.release_list_accept())
+        .header(reqwest::header::ACCEPT, accept)
         .send()
         .await
         .map_err(|err| format!("update_error:network:{err}"))?;
@@ -494,6 +495,51 @@ async fn fetch_latest_release(
         rate_limit_reset,
         body,
     })
+}
+
+/// 请求当前渠道的 Release 列表元数据
+async fn fetch_latest_release(
+    use_system_proxy: bool,
+    channel: ReleaseChannel,
+) -> Result<ReleaseHttpResponse, String> {
+    fetch_release_list(
+        &channel.release_list_url(GITHUB_RELEASE_PAGE_SIZE),
+        channel.release_list_accept(),
+        use_system_proxy,
+    )
+    .await
+}
+
+/// 上游原项目仓库的 Release 列表地址：只用来提示「上游有新版本」，不提供下载与安装。
+const UPSTREAM_RELEASE_LIST_URL: &str =
+    "https://api.github.com/repos/CrazyFigure/NoteBoard/releases?per_page=30";
+
+/// 读取上游最新正式版（仅提示用）；失败时返回 None，不影响本 fork 的更新检查结果。
+async fn fetch_upstream_latest() -> Option<(String, Option<String>, String)> {
+    let response = release_response_with_fallback(
+        fetch_release_list(UPSTREAM_RELEASE_LIST_URL, "application/vnd.github+json", true),
+        fetch_release_list(UPSTREAM_RELEASE_LIST_URL, "application/vnd.github+json", false),
+    )
+    .await
+    .ok()?;
+    let releases = parse_release_response(response).ok()?;
+    let mut stable: Vec<(Vec<u64>, GitHubReleaseResponse)> = releases
+        .into_iter()
+        .filter(|release| !release.draft && !release.prerelease)
+        .filter_map(|release| {
+            let parts = release_tag_version(&release.tag_name).and_then(parse_version_parts)?;
+            Some((parts, release))
+        })
+        .collect();
+    stable.sort_by(|left, right| right.0.cmp(&left.0));
+    let (_, release) = stable.into_iter().next()?;
+    let version = release_tag_version(&release.tag_name)?.to_string();
+    let url = if release.html_url.is_empty() {
+        format!("https://github.com/CrazyFigure/NoteBoard/releases/tag/{}", release.tag_name)
+    } else {
+        release.html_url.clone()
+    };
+    Some((version, release.name, url))
 }
 
 /// Android 通过原生 Network 绑定到非 VPN 网络；其余平台继续使用 no_proxy 直连。
@@ -724,6 +770,12 @@ pub async fn check_for_updates(
     let update_asset: Option<&GitHubReleaseAsset> = None;
     let installer_size = update_asset.or(installer_asset.as_ref()).and_then(|asset| asset.size);
 
+    // 上游原项目最新版只做提示：查询失败（网络/限流）不影响本 fork 的更新结果
+    let upstream = fetch_upstream_latest().await;
+    let upstream_update_available = upstream
+        .as_ref()
+        .is_some_and(|(version, _, _)| is_newer_version(version, &current_version));
+
     Ok(UpdateCheckResult {
         current_version,
         latest_version,
@@ -742,6 +794,10 @@ pub async fn check_for_updates(
         portable,
         can_update_in_place: update_asset.is_some(),
         update_channel: channel.as_str().into(),
+        upstream_update_available,
+        upstream_latest_version: upstream.as_ref().map(|(version, _, _)| version.clone()),
+        upstream_release_name: upstream.as_ref().and_then(|(_, name, _)| name.clone()),
+        upstream_release_url: upstream.as_ref().map(|(_, _, url)| url.clone()),
     })
 }
 

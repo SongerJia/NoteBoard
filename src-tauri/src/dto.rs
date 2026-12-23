@@ -580,6 +580,19 @@ pub struct UpdateCheckResult {
     // 检查结果使用的渠道；安装期间固定使用此渠道，避免被后续设置修改影响。
     #[serde(default)]
     pub update_channel: String,
+    // ── 上游原项目（CrazyFigure/NoteBoard）最新版本：仅作提示，不提供下载与安装 ──
+    // 上游是否发布了比当前版本更新的正式版
+    #[serde(default)]
+    pub upstream_update_available: bool,
+    // 上游最新正式版版本号（不含 v 前缀）
+    #[serde(default)]
+    pub upstream_latest_version: Option<String>,
+    // 上游最新版 Release 标题
+    #[serde(default)]
+    pub upstream_release_name: Option<String>,
+    // 上游最新版 Release 页面 URL
+    #[serde(default)]
+    pub upstream_release_url: Option<String>,
 }
 
 // 单个版本的更新日志条目

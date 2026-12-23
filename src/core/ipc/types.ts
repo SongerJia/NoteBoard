@@ -857,6 +857,14 @@ export interface UpdateCheckResult {
   canUpdateInPlace?: boolean;
   // 检查本次更新时使用的发布渠道
   updateChannel?: UpdateChannel;
+  // 上游原项目（CrazyFigure/NoteBoard）已发布更高正式版：只提示，不提供下载安装
+  upstreamUpdateAvailable?: boolean;
+  // 上游最新正式版版本号（不含 v 前缀）
+  upstreamLatestVersion?: string | null;
+  // 上游最新版 Release 标题
+  upstreamReleaseName?: string | null;
+  // 上游最新版 Release 页面链接
+  upstreamReleaseUrl?: string | null;
 }
 
 // 单个版本的更新日志条目

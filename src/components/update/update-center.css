@@ -236,6 +236,32 @@
   overflow-wrap: anywhere;
 }
 
+/* 上游原项目版本提示：只读信息 + 外链，不提供安装 */
+.nb-uc-upstream-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent-strong) 24%, var(--editor-border));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent-strong) 5%, var(--editor-bg));
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--editor-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.nb-uc-upstream-note strong {
+  color: var(--editor-text);
+  font-weight: 600;
+}
+
+.nb-uc-upstream-note button {
+  flex-shrink: 0;
+  font-size: 11px;
+}
+
 .nb-uc-error {
   margin: 0;
   font-size: 12px;
