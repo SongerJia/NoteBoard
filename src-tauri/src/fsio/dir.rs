@@ -15,6 +15,11 @@ pub fn read_directory(path: &Path, show_hidden: bool) -> Result<Vec<FileTreeNode
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().to_string();
 
+            // .git 目录始终不显示：文件树的「显示隐藏文件」开关只管普通点文件，不暴露 .git 内部
+            if name.eq_ignore_ascii_case(".git") {
+                return None;
+            }
+
             // 隐藏文件过滤（同步目录根下的回收站始终显示，前端渲染为「回收站」特殊节点）
             let is_hidden = name.starts_with('.') || is_hidden_attr(&e);
             if is_hidden && !show_hidden && !crate::sync::hooks::is_sync_trash_dir(&e.path()) {
@@ -23,11 +28,6 @@ pub fn read_directory(path: &Path, show_hidden: bool) -> Result<Vec<FileTreeNode
 
             let file_path = e.path();
             let path_str = file_path.to_string_lossy().to_string();
-
-            // .git 目录过滤
-            if name == ".git" && !show_hidden {
-                return None;
-            }
 
             // 文档历史记录目录始终隐藏（内部存储，手动改动会破坏历史）
             if name.eq_ignore_ascii_case(crate::sync::util::HISTORY_DIR) || name.starts_with(".nb-import-") {
@@ -159,5 +159,19 @@ mod tests {
         assert_eq!(natural_compare("file10.md", "file2.md"), std::cmp::Ordering::Greater);
         assert_eq!(natural_compare("a.md", "b.md"), std::cmp::Ordering::Less);
         assert_eq!(natural_compare("A.md", "a.md"), std::cmp::Ordering::Equal);
+    }
+
+    #[test]
+    fn test_git_dir_hidden_even_when_show_hidden() {
+        let root = std::env::temp_dir().join(format!("nb-dir-git-hidden-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join(".git")).unwrap();
+        fs::create_dir_all(root.join("sub")).unwrap();
+        fs::write(root.join("note.md"), "x").unwrap();
+        let nodes = read_directory(&root, true).unwrap();
+        assert!(nodes.iter().all(|n| !n.name.eq_ignore_ascii_case(".git")), ".git 不应出现在文件树");
+        assert!(nodes.iter().any(|n| n.name == "note.md"));
+        assert!(nodes.iter().any(|n| n.name == "sub"));
+        let _ = fs::remove_dir_all(&root);
     }
 }

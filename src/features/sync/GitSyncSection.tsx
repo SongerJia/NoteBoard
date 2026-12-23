@@ -25,6 +25,7 @@ import type { GitSyncReport, GitSyncSettings, GitSyncStatus, SyncConfigFile } fr
 import { showToast } from '../../stores/toastStore';
 import { refreshVisibleTree } from '../explorer/usePeriodicRefresh';
 import { Collapsible, errorText, formatRelative, SecretInput } from './SyncControls';
+import { rememberGitProfile, resolveGitProfileForFolder } from './gitDirFollow';
 
 const DEFAULT_GIT_SYNC: GitSyncSettings = {
   dir: '',
@@ -78,6 +79,11 @@ export function GitSyncSection({ draft, update }: { draft: SyncConfigFile; updat
   const patch = (p: Partial<GitSyncSettings>) =>
     update((c) => {
       c.gitSync = { ...(c.gitSync ?? DEFAULT_GIT_SYNC), ...p };
+      const next = c.gitSync;
+      // 按文件夹记住 GitHub 仓库与分支（只记用户对仓库/分支本身的修改；切换文件夹时由跟随逻辑恢复）
+      if (p.dir === undefined && (p.remoteUrl !== undefined || p.branch !== undefined) && next.dir.trim()) {
+        rememberGitProfile(next.dir, { remoteUrl: next.remoteUrl, branch: next.branch });
+      }
     });
 
   const chooseFolder = async () => {
@@ -86,6 +92,10 @@ export function GitSyncSection({ draft, update }: { draft: SyncConfigFile; updat
       patch({ dir: selected });
       setReport(null);
       setTestResult(null);
+      // 选了文件夹后按同样规则带出该文件夹的仓库与分支（没有则保留手动输入）
+      void resolveGitProfileForFolder(selected).then((profile) => {
+        if (profile) patch({ remoteUrl: profile.remoteUrl, branch: profile.branch });
+      });
     }
   };
 
@@ -247,7 +257,7 @@ export function GitSyncSection({ draft, update }: { draft: SyncConfigFile; updat
             </Tooltip>
           )}
         </div>
-        <small>这个文件夹会作为一个 Git 仓库；首次同步时若还没有仓库会自动 git init 并关联远端。</small>
+        <small>这个文件夹会作为一个 Git 仓库；首次同步时若还没有仓库会自动 git init 并关联远端。切换文件夹时会自动带出该文件夹的 Git 仓库与分支，并按文件夹记住。</small>
       </div>
 
       <div className="nb-sync-grid">
