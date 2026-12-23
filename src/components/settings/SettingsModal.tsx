@@ -5,7 +5,7 @@ import { HIDE_SHORTCUTS } from '../../core/platform';
 
 import { useState, useEffect, useRef } from 'react';
 import { BottomSheet } from '../../mobile/components';
-import { ChevronDown, Check, X, Palette, Type, Keyboard, Info, FileText, FileCode, Folder, LayoutTemplate, RefreshCw, ExternalLink, Save, Cloud, ChevronRight, Monitor, History, PanelTop, PanelLeft, UserRound, Users, Globe, RotateCcw, Search, RotateCw, Home, FoldHorizontal, Table as TableIcon, type LucideIcon } from 'lucide-react';
+import { ChevronDown, Check, X, Palette, Type, Keyboard, Info, FileText, FileCode, Folder, LayoutTemplate, RefreshCw, ExternalLink, Save, Cloud, ChevronRight, Monitor, History, PanelTop, PanelLeft, UserRound, Users, Globe, RotateCcw, Search, RotateCw, Home, FoldHorizontal, Table as TableIcon, Bell, type LucideIcon } from 'lucide-react';
 import { AUTO_SAVE_DELAY_MAX_MS, AUTO_SAVE_DELAY_MIN_MS, DEFAULT_SETTINGS, clampAutoSaveDelayMs, useSettingsStore, useTitleBarButtons } from '../../stores/settingsStore';
 import { ConfirmDialog } from '../../features/sync/SyncControls';
 import { AppearancePanel } from './AppearancePanel';
@@ -26,7 +26,6 @@ import { SettingsSwitch, SettingsToggleRow } from './SettingsSwitch';
 import { TabSizeSelect } from './TabSizeSelect';
 import { ReleaseNotes } from './ReleaseNotes';
 import { UPDATE_CHANNEL_ORDER, UpdateChannelSelector } from './UpdateChannelSelector';
-import { AutoCheckUpdateToggle } from './AutoCheckUpdateToggle';
 import { RELEASE_CHANNELS } from '../../core/releaseChannel';
 import { Tooltip } from '../Tooltip';
 import type { ExplorerOpenMode, HtmlOpenMode, TitleBarButtons } from '../../core/ipc/types';
@@ -1649,6 +1648,23 @@ const renderNavBtn = (tab: TabType) => {
                   />
                 </div>
 
+                {/* 任务提醒：任务中心到期 / 逾期提醒除页面提示外，是否再发系统通知（默认开启） */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '18px 20px', background: 'var(--editor-surface)', borderRadius: 'var(--radius-md)', border: '1px solid var(--editor-border)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 13 }}>
+                    <Bell size={15} color="var(--accent-strong)" />
+                    <span>任务提醒</span>
+                  </div>
+
+                  <SettingsToggleRow
+                    settingId="taskNotify"
+                    title="任务到期提醒（系统通知）"
+                    description="到点或逾期时，除页面提示外再在系统通知中心发一条通知"
+                    ariaLabel="任务到期提醒（系统通知）"
+                    checked={settings.system.taskNotify !== false}
+                    onChange={(checked) => setSystem({ taskNotify: checked })}
+                  />
+                </div>
+
                 {/* 左侧栏：仅桌面与网页外壳存在可折叠左侧栏，移动端不展示 */}
                 {!IS_MOBILE_UI && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '18px 20px', background: 'var(--editor-surface)', borderRadius: 'var(--radius-md)', border: '1px solid var(--editor-border)' }}>
@@ -2004,24 +2020,6 @@ const renderNavBtn = (tab: TabType) => {
                   </Tooltip>
                   ))}
                 </div>
-
-                {/* 自动检查更新：启动及每 5 分钟静默检查，默认开启；网页版由部署者更新，不显示 */}
-                {/* 任务到期提醒：到点任务同时发系统通知 */}
-                <div data-setting-id="taskNotify" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '8px 0' }}>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--editor-text)' }}>任务到期提醒（系统通知）</div>
-                    <div style={{ fontSize: 11, color: 'var(--editor-text-muted)' }}>到达提醒时间时，在系统通知中心提示并可点击打开任务中心</div>
-                  </div>
-                  <button
-                    type="button"
-                    className={settings.system.taskNotify ? 'nb-btn nb-btn-primary' : 'nb-btn nb-btn-soft'}
-                    onClick={() => setSystem({ taskNotify: !settings.system.taskNotify })}
-                    style={{ fontSize: 12, flexShrink: 0 }}
-                  >
-                    {settings.system.taskNotify ? '已开启' : '已关闭'}
-                  </button>
-                </div>
-                {!IS_WEB && <AutoCheckUpdateToggle />}
 
                 {/* 更新渠道：检测更新、安装包、字体与插件的下载来源 */}
                 <UpdateChannelSelector />

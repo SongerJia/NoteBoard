@@ -133,14 +133,6 @@ interface UpdateStore {
   clearComponentError: (key: string) => void;
 }
 
-// 自动检测轮询间隔：5 分钟（毫秒）
-const AUTO_CHECK_INTERVAL_MS = 5 * 60 * 1000;
-
-/** 自动检查更新开关：旧设置缺字段时视为开启 */
-function autoCheckEnabled(): boolean {
-  return useSettingsStore.getState().settings.system?.autoCheckUpdate !== false;
-}
-
 /** 统一检查轮次：静默与主动入口共用，避免重复请求与状态互相覆盖。 */
 let round: Promise<void> | null = null;
 
@@ -478,21 +470,11 @@ export const useUpdateStore = create<UpdateStore>((set, get) => ({
   initAutoUpdateTimer: () => {
     // 网页由部署者更新镜像，访问者不能触发服务器安装桌面程序。
     if (IS_WEB) return () => {};
-    // 定时器常驻，触发时才读开关：关闭后跳过，重新开启后下一轮即恢复，无需重建定时器
-    const tick = () => {
-      if (autoCheckEnabled()) void get().checkForUpdates(true);
-    };
-    // 1. 启动时延时 3 秒执行首次静默检查，避开应用冷启动高负载
-    const initialTimer = setTimeout(tick, 3000);
-
-    // 2. 注册每隔 5 分钟的定时静默检查任务
-    const intervalTimer = setInterval(tick, AUTO_CHECK_INTERVAL_MS);
-
-    // 返回清理函数
-    return () => {
-      clearTimeout(initialTimer);
-      clearInterval(intervalTimer);
-    };
+    // 每次打开软件静默检查一次（延时 3 秒避开冷启动高负载）；不再每隔 5 分钟轮询
+    const initialTimer = setTimeout(() => {
+      void get().checkForUpdates(true);
+    }, 3000);
+    return () => clearTimeout(initialTimer);
   },
 
   updateComponent: async (key) => {

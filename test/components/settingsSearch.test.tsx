@@ -158,18 +158,21 @@ describe('设置搜索与布局整理', () => {
     expect(shortcut('行内公式换行')).toBe('Shift + Enter');
   });
 
-  it('关于页显示「自动检查更新」：旧设置缺字段视为开启，可手动关闭', async () => {
+  it('通用页显示「任务到期提醒」开关：旧设置缺字段视为开启，可手动关闭；关于页不再显示自动检查更新', async () => {
     const settings = structuredClone(DEFAULT_SETTINGS);
     // 模拟加该开关之前的旧设置文件
-    delete (settings.system as { autoCheckUpdate?: boolean }).autoCheckUpdate;
+    delete (settings.system as { taskNotify?: boolean }).taskNotify;
     await act(async () => useSettingsStore.setState({ settings }));
     const setSystem = vi.spyOn(useSettingsStore.getState(), 'setSystem').mockResolvedValue(undefined);
+    // 先生切到关于页确认自动检查更新已隐藏，再切回通用页（触发重渲染后读取 spy 过的 setSystem）
     switchTab('关于');
-    const toggle = host.querySelector<HTMLInputElement>('[data-setting-id="autoCheckUpdate"] input[aria-label="自动检查更新"]')!;
+    expect(host.querySelector('[data-setting-id="autoCheckUpdate"]')).toBeNull();
+    switchTab('通用');
+    const toggle = host.querySelector<HTMLInputElement>('[data-setting-id="taskNotify"] input[aria-label="任务到期提醒（系统通知）"]')!;
     expect(toggle).not.toBeNull();
     expect(toggle.checked).toBe(true);
     await act(async () => toggle.click());
-    expect(setSystem).toHaveBeenCalledWith({ autoCheckUpdate: false });
+    expect(setSystem).toHaveBeenCalledWith({ taskNotify: false });
   });
 
   it('编辑器页恢复默认会重置行号设置', async () => {
@@ -189,7 +192,7 @@ describe('设置搜索与布局整理', () => {
   it('设置开关渲染为现代化 switch 控件，关闭态行带 is-off 且标题栏按钮带前置图标', async () => {
     const settings = structuredClone(DEFAULT_SETTINGS);
     settings.editor.showLineNumbers = false;
-    settings.system.autoCheckUpdate = false;
+    settings.system.taskNotify = false;
     settings.layout.titleBarButtons = { ...settings.layout.titleBarButtons, theme: false };
     await act(async () => useSettingsStore.setState({ settings }));
 
@@ -220,10 +223,14 @@ describe('设置搜索与布局整理', () => {
     });
     expect(host.querySelector('[data-setting-id="showLineNumbers"]')?.classList.contains('is-off')).toBe(false);
 
+    switchTab('通用');
+    const taskRow = host.querySelector('[data-setting-id="taskNotify"]')!;
+    expect(taskRow).not.toBeNull();
+    expect(taskRow.classList.contains('is-off')).toBe(true);
+    expect(taskRow.querySelector<HTMLInputElement>('input[role="switch"]')).not.toBeNull();
+
     switchTab('关于');
-    const aboutCheck = host.querySelector('[data-setting-id="autoCheckUpdate"] .nb-about-check')!;
-    expect(aboutCheck.classList.contains('is-off')).toBe(true);
-    expect(aboutCheck.querySelector<HTMLInputElement>('input[role="switch"]')).not.toBeNull();
+    expect(host.querySelector('[data-setting-id="autoCheckUpdate"]')).toBeNull();
   });
 
   it('搜索并切换多维表格「子任务默认收起」开关：缺字段视为关闭，开启后提交 editor 配置', async () => {

@@ -398,28 +398,28 @@ describe('useUpdateStore 状态管理与检查逻辑', () => {
     });
   });
 
-  it('启动回退到 CNB 后，定时检测优先 CNB，不再自动切回 GitHub', async () => {
+  it('启动后只静默检查一次（回退 CNB 成功），不再每 5 分钟轮询', async () => {
     vi.useFakeTimers();
     const result: UpdateCheckResult = {
       currentVersion: '0.1.0', latestVersion: '0.1.0', updateAvailable: false, releaseUrl: '',
     };
     vi.mocked(ipc.checkForUpdates)
       .mockRejectedValueOnce(new Error('update_error:network:超时'))
-      .mockResolvedValueOnce(result)
-      .mockResolvedValueOnce(result);
+      .mockResolvedValue(result);
     const stop = useUpdateStore.getState().initAutoUpdateTimer();
 
     await vi.advanceTimersByTimeAsync(3000);
     expect(useSettingsStore.getState().settings.system?.updateChannel).toBe('cnb');
-    await vi.advanceTimersByTimeAsync(5 * 60 * 1000 - 3000);
-    expect(vi.mocked(ipc.checkForUpdates).mock.calls).toEqual([['github'], ['cnb'], ['cnb']]);
-    expect(useSettingsStore.getState().settings.system?.updateChannel).toBe('cnb');
+    expect(vi.mocked(ipc.checkForUpdates).mock.calls).toEqual([['github'], ['cnb']]);
+    // 超过 5 分钟（乃至 15 分钟）不再有新的自动检查
+    await vi.advanceTimersByTimeAsync(15 * 60 * 1000);
+    expect(vi.mocked(ipc.checkForUpdates).mock.calls).toEqual([['github'], ['cnb']]);
     expect(useUpdateStore.getState().modalOpen).toBe(false);
     stop();
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('关闭自动检查更新后定时器跳过检查，重新开启后下一轮恢复', async () => {
+  it('每次启动仍静默检查一次，不受旧「自动检查更新」开关影响', async () => {
     vi.useFakeTimers();
     useSettingsStore.setState({ settings: {
       ...DEFAULT_SETTINGS, system: { ...DEFAULT_SETTINGS.system, autoCheckUpdate: false },
@@ -429,14 +429,12 @@ describe('useUpdateStore 状态管理与检查逻辑', () => {
     });
     const stop = useUpdateStore.getState().initAutoUpdateTimer();
 
-    await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
-    expect(ipc.checkForUpdates).not.toHaveBeenCalled();
-
-    // 重新开启后无需重建定时器，下一轮即检查
-    useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
-    await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
-    expect(ipc.checkForUpdates).toHaveBeenCalledExactlyOnceWith('github');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(vi.mocked(ipc.checkForUpdates).mock.calls).toEqual([['github']]);
+    await vi.advanceTimersByTimeAsync(15 * 60 * 1000);
+    expect(vi.mocked(ipc.checkForUpdates).mock.calls).toEqual([['github']]);
     stop();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('openModal 与 closeModal 能正常切换弹窗显示状态', () => {

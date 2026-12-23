@@ -73,6 +73,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   { id: 'closeToTray', tab: 'general', section: '窗口与托盘', label: '关闭按钮最小化到托盘', keywords: ['托盘', '后台', '关闭窗口', '最小化'], available: DESKTOP_ONLY },
   { id: 'restoreSession', tab: 'general', section: '启动与会话', label: '保留最近文件', keywords: ['启动', '恢复标签', '会话', '上次打开'] },
   { id: 'restoreReadingPosition', tab: 'general', section: '启动与会话', label: '重新打开时恢复上次阅读位置', keywords: ['滚动位置', '阅读进度', '光标位置'] },
+  { id: 'taskNotify', tab: 'general', section: '任务提醒', label: '任务到期提醒（系统通知）', keywords: ['任务', '待办', '到期', '逾期', '提醒', '系统通知', '通知中心'] },
   {
     id: 'autoCloseExplorer',
     tab: 'general',
@@ -173,7 +174,6 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
 
   // 关于
   { id: 'checkUpdate', tab: 'about', section: '关于', label: '检测更新', keywords: ['升级', '版本', '新版本', '仓库'] },
-  { id: 'autoCheckUpdate', tab: 'about', section: '关于', label: '自动检查更新', keywords: ['更新', '升级', '静默检查', '新版本提醒'], available: () => !IS_WEB },
   { id: 'updateChannel', tab: 'about', section: '关于', label: '更新渠道', keywords: ['github', 'cnb', '镜像', '下载源'] },
   { id: 'releaseNotes', tab: 'about', section: '关于', label: '更新日志', keywords: ['版本说明', 'changelog'] },
 ];

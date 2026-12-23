@@ -493,9 +493,12 @@ pub struct SystemSettings {
     // 更新渠道：github（默认）或 cnb；同时决定安装包、字体包与插件的下载来源
     #[serde(default = "default_update_channel")]
     pub update_channel: String,
-    // 自动检查更新（默认 true）：启动及每 5 分钟静默检查，由前端读取
+    // 自动检查更新（默认 true）：旧字段，启动时仍读取用于兼容旧配置
     #[serde(default = "default_true")]
     pub auto_check_update: bool,
+    // 任务到期提醒是否同时发系统通知（默认 true）
+    #[serde(default = "default_true")]
+    pub task_notify: bool,
 }
 
 impl Default for SystemSettings {
@@ -505,6 +508,7 @@ impl Default for SystemSettings {
             show_window_shortcut: String::new(),
             update_channel: default_update_channel(),
             auto_check_update: true,
+            task_notify: true,
         }
     }
 }
