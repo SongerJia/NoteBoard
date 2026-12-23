@@ -1,13 +1,17 @@
 //! 发布渠道：GitHub 主仓库与腾讯云 CNB 镜像。
 //! 检查更新、安装包、字体包与官方插件均按设置中的渠道选择下载来源；
 //! 官方资源统一以 GitHub 下载地址登记，切换到 CNB 时只替换固定前缀，不接受任意外部地址。
+//! fork: 应用更新发布在本 fork 的 GitHub 仓库（SongerJia/NoteBoard，标签 nb-v0.9.13.1），
+//! 字体包/插件仍从上游仓库下载，因此下载前缀分为应用更新（APP_GITHUB_DOWNLOAD_BASE）与上游资源（GITHUB_DOWNLOAD_BASE）。
 
-/// GitHub Release 附件下载前缀
+/// GitHub Release 附件下载前缀（上游官方字体包 / 插件资源）
 pub const GITHUB_DOWNLOAD_BASE: &str = "https://github.com/CrazyFigure/NoteBoard/releases/download/";
+/// fork 仓库应用更新安装包（安装版 / 便携版 / .sig）的 GitHub Release 下载前缀
+pub const APP_GITHUB_DOWNLOAD_BASE: &str = "https://github.com/SongerJia/NoteBoard/releases/download/";
 /// CNB 镜像 Release 附件下载前缀（由 GitHub Actions 同步，文件名与 tag 保持一致）
 pub const CNB_DOWNLOAD_BASE: &str = "https://cnb.cool/crazy-figure/NoteBoard/-/releases/download/";
 
-const GITHUB_REPO_URL: &str = "https://github.com/CrazyFigure/NoteBoard";
+const GITHUB_REPO_URL: &str = "https://github.com/SongerJia/NoteBoard";
 const CNB_REPO_URL: &str = "https://cnb.cool/crazy-figure/NoteBoard";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,22 +51,17 @@ impl ReleaseChannel {
         }
     }
 
-    /// Release 列表接口；CNB 网页路由在 Accept JSON 时返回与 GitHub 同构的列表，无需令牌
+    /// Release 列表接口：fork 版本的发布只在本仓库 GitHub Releases（CNB 未镜像 fork 构建），
+    /// 两个渠道都查询 fork 仓库，避免把上游版本误判为可更新版本。
     pub fn release_list_url(self, page_size: usize) -> String {
-        match self {
-            Self::Github => format!(
-                "https://api.github.com/repos/CrazyFigure/NoteBoard/releases?per_page={page_size}"
-            ),
-            Self::Cnb => format!("{CNB_REPO_URL}/-/releases?page=1&page_size={page_size}"),
-        }
+        let _ = self;
+        format!("https://api.github.com/repos/SongerJia/NoteBoard/releases?per_page={page_size}")
     }
 
-    /// Release 列表请求的 Accept 头
+    /// Release 列表请求的 Accept 头（GitHub Releases API 统一用 vnd.github+json）
     pub fn release_list_accept(self) -> &'static str {
-        match self {
-            Self::Github => "application/vnd.github+json",
-            Self::Cnb => "application/json",
-        }
+        let _ = self;
+        "application/vnd.github+json"
     }
 
     /// 单个版本的 Release 页面；CNB 接口不返回 html_url，按固定格式拼接
@@ -110,6 +109,24 @@ mod tests {
             ReleaseChannel::Cnb.release_page_url("v0.7.2"),
             "https://cnb.cool/crazy-figure/NoteBoard/-/releases/tag/v0.7.2"
         );
-        assert!(ReleaseChannel::Cnb.release_list_url(30).ends_with("/-/releases?page=1&page_size=30"));
+    }
+
+    #[test]
+    fn app_update_lists_fork_github_releases_for_both_channels() {
+        // fork 只在 SongerJia/NoteBoard 发版；两个渠道都查 fork 的 GitHub Releases，避免混入上游版本
+        for channel in [ReleaseChannel::Github, ReleaseChannel::Cnb] {
+            assert_eq!(
+                channel.release_list_url(30),
+                "https://api.github.com/repos/SongerJia/NoteBoard/releases?per_page=30"
+            );
+            assert_eq!(channel.release_list_accept(), "application/vnd.github+json");
+        }
+        assert_eq!(ReleaseChannel::Github.repo_url(), "https://github.com/SongerJia/NoteBoard");
+        // 应用更新下载前缀必须是 fork 仓库；不会被子系统的 CNB 改写误改
+        assert!(APP_GITHUB_DOWNLOAD_BASE.starts_with("https://github.com/SongerJia/NoteBoard/releases/download/"));
+        assert_eq!(
+            ReleaseChannel::Cnb.rewrite_download_url("https://github.com/SongerJia/NoteBoard/releases/download/nb-v0.9.13.1/a.exe"),
+            "https://github.com/SongerJia/NoteBoard/releases/download/nb-v0.9.13.1/a.exe"
+        );
     }
 }

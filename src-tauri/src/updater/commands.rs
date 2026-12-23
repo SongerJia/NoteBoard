@@ -20,6 +20,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::dto::{UpdateCheckResult, UpdateReleaseNote};
 use crate::release_channel::ReleaseChannel;
+use super::{app_version, release_tag_version};
 
 // GitHub Release 响应实体定义
 #[derive(Debug, Deserialize)]
@@ -85,6 +86,7 @@ struct UpdateDownloadProgressEvent {
 fn parse_version_parts(version: &str) -> Option<Vec<u64>> {
     let normalized = version
         .trim()
+        .trim_start_matches("nb-v")
         .trim_start_matches('v')
         .trim_start_matches('V');
     let core = normalized.split(['-', '+']).next().unwrap_or(normalized);
@@ -424,7 +426,7 @@ fn should_remove_cached_installer(file_name: &str, current_version: &str) -> boo
 /// 启动时清理已安装或过期的更新安装包，避免安装包长期累积占用存储空间。
 /// 尽力而为：文件被占用（如桌面安装器仍在运行）或删除失败时忽略，下次启动再试。
 pub fn cleanup_installed_update_packages() {
-    let current_version = env!("CARGO_PKG_VERSION");
+    let current_version = app_version();
     let Ok(entries) = fs::read_dir(update_cache_dir()) else {
         return;
     };
@@ -616,7 +618,11 @@ fn collect_pending_releases(
     let mut stable: Vec<(Vec<u64>, GitHubReleaseResponse)> = releases
         .into_iter()
         .filter(|release| !release.draft && !release.prerelease)
-        .filter_map(|release| parse_version_parts(&release.tag_name).map(|parts| (parts, release)))
+        .filter_map(|release| {
+            // 兼容 fork 的 nb-v0.9.13.1 与上游的 v0.9.13 标签
+            let parts = release_tag_version(&release.tag_name).and_then(parse_version_parts)?;
+            Some((parts, release))
+        })
         .map(|(mut parts, release)| {
             // 去掉末尾的 0，使 1.2 与 1.2.0 比较结果一致
             while parts.len() > 1 && parts.last() == Some(&0) {
@@ -652,7 +658,7 @@ fn release_page_url(release: &GitHubReleaseResponse, channel: ReleaseChannel) ->
 /// 将 Release 元数据转为前端展示用的版本日志条目
 fn to_release_note(release: &GitHubReleaseResponse, channel: ReleaseChannel) -> UpdateReleaseNote {
     UpdateReleaseNote {
-        version: release.tag_name.trim_start_matches(['v', 'V']).to_string(),
+        version: release_tag_version(&release.tag_name).unwrap_or(&release.tag_name).to_string(),
         name: release.name.clone(),
         url: release_page_url(release, channel),
         published_at: release.published_at.clone(),
@@ -666,7 +672,7 @@ pub async fn check_for_updates(
     app: AppHandle,
     channel: Option<String>,
 ) -> Result<UpdateCheckResult, String> {
-    let current_version = env!("CARGO_PKG_VERSION").to_string();
+    let current_version = app_version().to_string();
     // 探测期间不修改持久化设置，由前端在获得有效结果后统一保存成功渠道。
     let channel = channel
         .as_deref()
@@ -687,7 +693,7 @@ pub async fn check_for_updates(
     })
     .ok_or_else(|| "update_error:parse:未找到已发布的正式版本".to_string())?;
 
-    let latest_version = release.tag_name.trim_start_matches(['v', 'V']).to_string();
+    let latest_version = release_tag_version(&release.tag_name).unwrap_or(&release.tag_name).to_string();
     let update_available = is_newer_version(&release.tag_name, &current_version);
     let installer_asset = if portable {
         None

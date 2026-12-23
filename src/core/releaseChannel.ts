@@ -18,8 +18,9 @@ export const RELEASE_CHANNELS: Record<UpdateChannel, ReleaseChannelInfo> = {
   github: {
     id: 'github',
     label: 'GitHub',
-    repoUrl: 'https://github.com/CrazyFigure/NoteBoard',
-    repoPath: 'CrazyFigure/NoteBoard',
+    // fork 的构建发布在 SongerJia/NoteBoard（更新检查与 Release 页面链接都指向这里）
+    repoUrl: 'https://github.com/SongerJia/NoteBoard',
+    repoPath: 'SongerJia/NoteBoard',
   },
   cnb: {
     id: 'cnb',

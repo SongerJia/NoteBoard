@@ -1,11 +1,16 @@
 # Fork 专用发布流水线：Windows 安装包 + 便携版 + Android APK（arm64），发布到本仓库 Release
-# 不依赖签名密钥、CNB、winget 等上游 secrets，任何 fork 都能直接跑
-# 安卓未配置 ANDROID_KEYSTORE_BASE64 时使用 debug 签名（可安装，升级需卸载重装）
+# 应用内一键更新（不卸载覆盖安装）需要的仓库配置：
+#   - 变量 NOTEBOARD_UPDATE_PUBLIC_KEY（桌面更新公钥，base64）；Secret TAURI_SIGNING_PRIVATE_KEY / TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+#     未配置时跳过签名：程序仍可手动下载安装包覆盖安装，但「更新中心」不显示一键更新。
+#   - Secret ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD
+#     未配置时安卓用 debug 签名：每次 CI 签名不同，升级必须先卸载；配置后同一签名可覆盖安装。
 #
 # 触发方式：推送 nb-v* 标签，例如
-#   git tag nb-v0.9.8.1 && git push origin nb-v0.9.8.1
-# 产物：NoteBoard_<version>_x64-setup.exe（安装版）、NoteBoard_<version>_portable.exe（便携版）、
-#       NoteBoard_<version>_android_arm64.apk
+#   git tag nb-v0.9.13.1 && git push origin nb-v0.9.13.1
+# 产物（版本取标签去掉 nb-v 前缀，如 0.9.13.1）：
+#   NoteBoard_<version>_windows_x64-setup.exe / .sig（安装版）
+#   NoteBoard_<version>_windows_x64_portable.exe / .sig（便携版）
+#   NoteBoard_<version>_android_arm64.apk（安卓版）
 
 name: Fork Release (Windows + Android)
 
@@ -53,19 +58,54 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build (installer + app)
-        run: pnpm exec tauri build
-
-      - name: Collect release assets
+      - name: Compute release version
+        id: ver
         shell: pwsh
         run: |
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $portable = "src-tauri/target/release/NoteBoard_${version}_portable.exe"
+          $tag = "${{ inputs.tag || github.ref_name }}"
+          $version = $tag -replace '^nb-v', ''
+          if ($version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { throw "标签不是 nb-v<版本> 格式：$tag" }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Build (installer + app)
+        env:
+          NOTEBOARD_UPDATE_PUBLIC_KEY: ${{ vars.NOTEBOARD_UPDATE_PUBLIC_KEY }}
+          NOTEBOARD_BUILD_VERSION: ${{ steps.ver.outputs.version }}
+        run: pnpm exec tauri build
+
+      - name: Collect release assets and sign update packages
+        id: assets
+        shell: pwsh
+        env:
+          NOTEBOARD_UPDATE_PUBLIC_KEY: ${{ vars.NOTEBOARD_UPDATE_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          $version = "${{ steps.ver.outputs.version }}"
+          # 附件名必须与 Rust updater::desktop::PackageKind::filename 一致（应用内一键更新按名匹配）：
+          #   NoteBoard_<version>_windows_x64-setup.exe / NoteBoard_<version>_windows_x64_portable.exe
+          $portable = "src-tauri/target/release/NoteBoard_${version}_windows_x64_portable.exe"
           Copy-Item "src-tauri/target/release/noteboard.exe" $portable
           $installer = Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter '*-setup.exe' | Select-Object -First 1
           if (-not $installer) { throw '未找到安装包产物' }
-          Write-Host "安装包: $($installer.FullName)"
-          Write-Host "便携版: $portable"
+          $setup = "src-tauri/target/release/NoteBoard_${version}_windows_x64-setup.exe"
+          Copy-Item $installer.FullName $setup
+          $toSign = @($setup, $portable)
+          $files = @($setup, $portable)
+          if ($env:NOTEBOARD_UPDATE_PUBLIC_KEY -and $env:TAURI_SIGNING_PRIVATE_KEY) {
+            if (-not $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD) { throw '已配置更新签名私钥但缺少 TAURI_SIGNING_PRIVATE_KEY_PASSWORD' }
+            foreach ($asset in $toSign) {
+              node scripts/sign-update-asset.mjs $asset
+              if ($LASTEXITCODE -ne 0) { throw "更新包签名失败：$asset" }
+              $files += "$asset.sig"
+            }
+          } else {
+            Write-Host '::warning title=桌面一键更新未启用::未配置 NOTEBOARD_UPDATE_PUBLIC_KEY 变量 / TAURI_SIGNING_PRIVATE_KEY 密钥，本次发布不能应用内一键更新（仍可手动下载安装包覆盖安装）'
+          }
+          "setup=$setup" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "portable=$portable" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          $list = $files -join "`n"
+          "files<<__NOTEBOARD_ASSETS__`n$list`n__NOTEBOARD_ASSETS__" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
@@ -74,9 +114,7 @@ jobs:
           name: NoteBoard ${{ inputs.tag || github.ref_name }}
           prerelease: false
           generate_release_notes: true
-          files: |
-            src-tauri/target/release/bundle/nsis/*-setup.exe
-            src-tauri/target/release/NoteBoard_*_portable.exe
+          files: ${{ steps.assets.outputs.files }}
 
   # 安卓 APK（arm64）：Windows 任务创建 Release 后，上传到同一 Release
   # 未配置签名 Secrets 时退化为 debug 签名（可安装，但升级需卸载重装）
@@ -150,6 +188,19 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Compute release version
+        id: ver
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          VERSION="${TAG#nb-v}"
+          case "$VERSION" in
+            [0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "标签不是 nb-v<版本> 格式：$TAG" >&2; exit 1 ;;
+          esac
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          # 编译进二进制，作为应用内更新比较的「当前版本」（nb-v0.9.13.1 → 0.9.13.1）
+          echo "NOTEBOARD_BUILD_VERSION=${VERSION}" >> "$GITHUB_ENV"
+
       # 安卓工程不入库：每次生成后注入原生桥接、权限、Intent 与签名配置
       - name: Generate Android project
         run: |
@@ -193,7 +244,7 @@ jobs:
       - name: Collect APK
         id: apk
         run: |
-          VERSION=$(node -p "require('./package.json').version")
+          VERSION="${{ steps.ver.outputs.version }}"
           SOURCE=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | grep -i release | head -n 1)
           if [ -z "${SOURCE}" ]; then
             echo "未找到 APK 产物" >&2

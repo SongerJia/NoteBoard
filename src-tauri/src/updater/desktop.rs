@@ -19,10 +19,10 @@ use super::commands::{
     build_direct_http_client, build_update_http_client, download_installer_with_fallback,
     update_cache_dir,
 };
-use super::stable_version;
+use super::{app_version, app_version_parts, release_tag_version};
 use crate::{
     dto::TransferState,
-    release_channel::{ReleaseChannel, GITHUB_DOWNLOAD_BASE},
+    release_channel::{ReleaseChannel, APP_GITHUB_DOWNLOAD_BASE},
     session::{RestartWindowBounds, RestartWindowSnapshot, SessionWindow, UpdateRestartSession},
     state::AppState,
 };
@@ -179,8 +179,11 @@ fn decode_signed_text(value: &str) -> Result<String, String> {
 
 /// 发布列表只在客户端能校验签名、且版本与安装方式匹配时显示一键更新。
 pub(super) fn package_for_release(app: &AppHandle, tag: &str) -> Option<String> {
-    let version = tag.strip_prefix('v')?;
-    stable_version(version)?;
+    // fork 标签为 nb-v0.9.13.1，上游为 v0.9.13：统一归一成版本号
+    let version = release_tag_version(tag)?;
+    if app_version_parts(version).is_none() {
+        return None;
+    }
     signing_key().ok()?;
     if cfg!(debug_assertions) {
         return None;
@@ -517,11 +520,12 @@ pub async fn stage_desktop_update(
     version: String,
     channel: String,
 ) -> Result<String, String> {
-    let current = stable_version(env!("CARGO_PKG_VERSION")).ok_or("当前版本号无效")?;
-    if !stable_version(&version).is_some_and(|next| next > current) {
+    let current = app_version_parts(app_version()).ok_or("当前版本号无效")?;
+    if !app_version_parts(&version).is_some_and(|next| next > current) {
         return Err("更新版本必须高于当前版本".into());
     }
-    let tag = format!("v{version}");
+    // fork 发布标签为 nb-v<version>（如 nb-v0.9.13.1）
+    let tag = format!("nb-v{version}");
     let name = package_for_release(&app, &tag).ok_or("当前安装方式暂不可一键更新")?;
     let kind = PackageKind::running(&app).ok_or("无法识别当前安装方式")?;
     let owner_label = window.label().to_string();
@@ -558,7 +562,7 @@ pub async fn stage_desktop_update(
         let directory = tempfile::tempdir_in(cache).map_err(|e| e.to_string())?;
         let file = directory.path().join(&name);
         let url = ReleaseChannel::from_setting(&channel)
-            .rewrite_download_url(&format!("{GITHUB_DOWNLOAD_BASE}{tag}/{name}"));
+            .rewrite_download_url(&format!("{APP_GITHUB_DOWNLOAD_BASE}{tag}/{name}"));
         let signature = download_signature(&format!("{url}.sig")).await?;
         download_installer_with_fallback(&app, &url, &file, None).await?;
         let verify_name = name.clone();
@@ -1133,6 +1137,7 @@ fn install(_: &AppHandle, update: &PreparedPackageMeta) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::updater::stable_version;
 
     #[test]
     fn stable_versions_exclude_path_and_prerelease() {
