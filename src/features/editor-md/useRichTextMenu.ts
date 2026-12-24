@@ -1,4 +1,6 @@
 import type { Editor } from '@tiptap/core';
+import { useEffect } from 'react';
+import { releaseMenuKeyboard } from '../../core/editor/touchKeyboard';
 import { useTextMenu } from '../../core/editor/useTextMenu';
 
 // 只认编辑器实际渲染的原子节点。图片和画布由各自的交互层接管。
@@ -17,6 +19,12 @@ function objectPosition(editor: Editor, target: Element) {
 
 /** 选区内保留原范围，点按选区外的独立对象时让菜单跟随目标。 */
 export function useRichTextMenu(editor: Editor | null, enabled: boolean) {
+  // 切换文档或退出编辑模式时，还原该编辑器自己的输入属性。
+  useEffect(() => {
+    if (!enabled || !editor || editor.isDestroyed) return;
+    const root = editor.view?.dom;
+    if (root) return () => releaseMenuKeyboard(root);
+  }, [editor, enabled]);
   return useTextMenu(enabled && !!editor, ({ x, y }, target) => {
     if (!editor || editor.isDestroyed) return;
     const selection = editor.state.selection;

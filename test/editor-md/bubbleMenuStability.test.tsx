@@ -329,3 +329,73 @@ it('对齐面板展开时从正文切到列表，及时禁用对齐操作', asyn
     await cleanup();
   }
 });
+
+// WebView 在未取消的 touchend 后会合成鼠标按下，可能为当前正文唤起键盘。
+it('触摸展开和操作气泡子菜单时取消原生点按，滑动不触发命令', async () => {
+  const { editor, host, cleanup } = await mountBubbleEditor();
+  const touch = (target: Element, type: string, y = 12) => {
+    const point = { clientX: 10, clientY: y, identifier: 1 };
+    const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+      touches: type === 'touchend' ? [] : [point], changedTouches: [point],
+    });
+    act(() => { target.dispatchEvent(event); });
+    return event;
+  };
+  try {
+    await act(async () => { editor.commands.setTextSelection({ from: 1, to: 3 }); });
+    const button = getButton(host, 'button[aria-label="文本高亮"]');
+    const trigger = button.querySelector('svg')!;
+    const dom = editor.view.dom;
+    await act(async () => dom.focus());
+    // 验证已有输入策略不会被菜单取消或滚动永久覆盖。
+    dom.setAttribute('inputmode', 'text');
+    touch(trigger, 'touchstart');
+    expect(dom.getAttribute('inputmode')).toBe('none');
+    touch(trigger, 'touchcancel');
+    expect(dom.getAttribute('inputmode')).toBe('text');
+    touch(trigger, 'touchstart');
+    touch(trigger, 'touchmove', 42);
+    touch(trigger, 'touchend');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(dom.getAttribute('inputmode')).toBe('text');
+
+    // 支持手动键盘策略的内核在点击命令执行期间保持手动模式。
+    Object.defineProperty(dom, 'virtualKeyboardPolicy', { value: 'auto' });
+    const policies: Array<string | null> = [];
+    button.addEventListener('click', () => policies.push(dom.getAttribute('virtualkeyboardpolicy')));
+    touch(trigger, 'touchstart');
+    expect(touch(trigger, 'touchend').defaultPrevented).toBe(true);
+    expect(policies).toEqual(['manual']);
+    expect(dom.getAttribute('virtualkeyboardpolicy')).toBe('manual');
+    expect(document.activeElement).toBe(dom);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    const color = getButton(host, 'button[aria-label="柠檬黄"]');
+    touch(color, 'touchstart');
+    expect(touch(color, 'touchend').defaultPrevented).toBe(true);
+    expect(button.getAttribute('data-active')).toBe('true');
+    expect(editor.state.selection).toMatchObject({ from: 1, to: 3 });
+
+    // 已高亮的选区不能直接设文字颜色，先取消高亮再换色。
+    touch(trigger, 'touchstart');
+    touch(trigger, 'touchend');
+    const clear = Array.from(host.querySelectorAll('button')).find(el => el.textContent?.includes('清除高亮'))!;
+    touch(clear, 'touchstart');
+    touch(clear, 'touchend');
+    expect(button.getAttribute('data-active')).toBe('false');
+    expect(dom.getAttribute('virtualkeyboardpolicy')).toBe('manual');
+    const palette = getButton(host, 'button[aria-label="字体颜色"]');
+    touch(palette, 'touchstart');
+    touch(palette, 'touchend');
+    const red = getButton(host, 'button[aria-label="红色"]');
+    touch(red, 'touchstart');
+    touch(red, 'touchend');
+    await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)); });
+    expect(editor.getAttributes('textColor').color).toBe('#d44c47');
+    expect(dom.getAttribute('virtualkeyboardpolicy')).toBe('manual');
+    dom.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(dom.hasAttribute('virtualkeyboardpolicy')).toBe(false);
+    expect(dom.getAttribute('inputmode')).toBe('text');
+  } finally {
+    await cleanup();
+  }
+});

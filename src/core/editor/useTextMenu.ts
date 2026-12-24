@@ -1,4 +1,8 @@
-import { IS_MOBILE_UI, TARGET_PLATFORM } from '../platform';
+import {
+  DOUBLE_TAP_MS, DOUBLE_TAP_RADIUS, HOLD_MS, TOUCH_SLOP,
+  finishKeyboardGesture, isKeyboardProtected, keyboardVisible, protectMenuKeyboard, releaseMenuKeyboard, touchKeyboard,
+} from './touchKeyboard';
+import { TARGET_PLATFORM } from '../platform';
 import { showEditorKeyboard } from '../ipc/commands';
 import { caretAt, attachSelectionHandles } from './touchSelection';
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type TouchEvent } from 'react';
@@ -11,15 +15,52 @@ export interface TextMenuPosition {
 
 // 手指松开后给原生选区手柄及编辑器同步选区留出时间，连续拖动会重新计时。
 const SETTLE_MS = 240;
-const HOLD_MS = 350;
-// 单击立即定位光标，等第二次点按的窗口结束后才唤起软键盘。
-const DOUBLE_TAP_MS = 250;
-const DOUBLE_TAP_RADIUS = 32;
 
-interface TouchKeyboard {
-  show?: () => void;
-  hide?: () => void;
-  boundingRect?: DOMRect;
+/**
+ * 菜单点按只执行按钮动作。Android WebView 在触摸结束后还会合成一次鼠标点按，
+ * 即便 mousedown 阻止了焦点切换，也可能为仍聚焦的正文重新唤起输入法。
+ * React 的 touchstart 是被动监听，单独监听本次可取消的 touchend，保留列表原生滚动。
+ */
+export function handleTextMenuTouch(event: TouchEvent<HTMLElement>, root: HTMLElement) {
+  const button = (event.target as Element).closest('button');
+  if (!button || !event.currentTarget.contains(button) || event.touches.length !== 1) return;
+  const start = event.touches[0];
+  // 选区菜单的删除项固定在底部，实际滚动的是内层操作列表。
+  const menu = button.closest('.nb-selection-actions') ?? event.currentTarget;
+  const scrollTop = menu.scrollTop;
+  const controller = new AbortController();
+  const options = { signal: controller.signal, capture: true };
+  // 单独触发的选区菜单也要保护未聚焦的编辑器。
+  let activated = false;
+  if (protectMenuKeyboard(root)) {
+    controller.signal.addEventListener('abort', () => {
+      if (!activated) releaseMenuKeyboard(root);
+    }, { once: true });
+  }
+  let moved = false;
+  // 与正文判定滚动的阈值一致，拖出再移回也不能误执行菜单命令。
+  const track = (touch: Touch) => {
+    if (Math.hypot(touch.clientX - start.clientX, touch.clientY - start.clientY) > TOUCH_SLOP) moved = true;
+  };
+  button.addEventListener('touchmove', e => {
+    if (e.touches.length !== 1) moved = true;
+    else track(e.touches[0]);
+  }, { ...options, passive: true });
+  button.addEventListener('touchcancel', () => controller.abort(), options);
+  button.addEventListener('touchend', e => {
+    try {
+      if (e.defaultPrevented) return;
+      // 不可取消时保留内核原生点击，但仍覆盖稍后执行的格式命令。
+      if (e.cancelable) e.preventDefault();
+      const end = e.changedTouches[0];
+      if (!end || end.identifier !== start.identifier || e.touches.length) return;
+      track(end);
+      activated = !moved && menu.scrollTop === scrollTop && button.isConnected && !button.disabled;
+      if (activated && e.cancelable) button.click();
+    } finally {
+      controller.abort();
+    }
+  }, { ...options, passive: false });
 }
 
 /** 优先放在选区外侧，跨屏选区退回避开松手点，长菜单在剩余空间内滚动。 */
@@ -86,14 +127,16 @@ export function useTextMenu(enabled: boolean, prepare: (point: TextMenuPosition,
 
   function onTouchStartCapture(event: TouchEvent) {
     const target = event.target as Element;
-    if (target.closest('.nb-context-menu')) return;
+    if (target.closest('.nb-context-menu, .nb-bubble-menu')) return;
     close();
     const editable = target.closest<HTMLElement>('.ProseMirror, .cm-content');
     if (!enabled || !editable || event.touches.length !== 1 ||
-        target.closest('input,textarea,select,button') ||
+        target.closest('input,textarea,select,button,[role="button"]') ||
         (target.closest('[contenteditable="false"]') && !isObject?.(target))) return;
 
     const root = editable;
+    // 部分 WebView 仅派发 touchstart，要先还原策略再识别单击和双击。
+    if (!target.closest('[contenteditable="false"]')) releaseMenuKeyboard(root);
     // 保存固定的节点和偏移，避免编辑器重绘选区时实时 Range 被挪到行首。
     let anchor: ReturnType<typeof caretAt> | undefined;
     const start = event.touches[0];
@@ -113,12 +156,11 @@ export function useTextMenu(enabled: boolean, prepare: (point: TextMenuPosition,
     const options = { capture: true, signal: controller.signal };
     const original = root.getAttribute('inputmode');
     const policy = root.getAttribute('virtualkeyboardpolicy');
-    const keyboard = (navigator as Navigator & { virtualKeyboard?: TouchKeyboard }).virtualKeyboard;
+    const keyboard = touchKeyboard();
     const android = TARGET_PLATFORM === 'android';
-    const visible = document.documentElement.hasAttribute('data-nb-ime') ||
-      (keyboard?.boundingRect?.height ?? 0) > 0;
+    const visible = keyboardVisible(keyboard);
     const manual = !!keyboard?.show && 'virtualKeyboardPolicy' in root;
-    const defer = IS_MOBILE_UI && (manual || android) && !visible && original !== 'none' &&
+    const defer = (manual || android) && !visible && original !== 'none' &&
       policy !== 'manual' && root.isContentEditable && !target.closest('[contenteditable="false"]');
     const prior = tapPoint.current;
     const doubleTap = prior?.root === root && performance.now() - lastTap.current <= DOUBLE_TAP_MS &&
@@ -134,10 +176,14 @@ export function useTextMenu(enabled: boolean, prepare: (point: TextMenuPosition,
       clearTimeout(timer);
       controller.abort();
       if (requested || defer) {
-        if (original === null) root.removeAttribute('inputmode');
-        else root.setAttribute('inputmode', original);
-        if (policy === null) root.removeAttribute('virtualkeyboardpolicy');
-        else root.setAttribute('virtualkeyboardpolicy', policy);
+        // 关闭长按菜单时把手势开始前的策略交给菜单保护，不能先还原再禁用。
+        const restore = () => {
+          if (original === null) root.removeAttribute('inputmode');
+          else root.setAttribute('inputmode', original);
+          if (policy === null) root.removeAttribute('virtualkeyboardpolicy');
+          else root.setAttribute('virtualkeyboardpolicy', policy);
+        };
+        finishKeyboardGesture(root, restore);
       }
       gesture.current = null;
     }
@@ -178,7 +224,7 @@ export function useTextMenu(enabled: boolean, prepare: (point: TextMenuPosition,
       y = e.touches[0].clientY;
       // 长按成立前的明显位移是滚动，不应在松手后弹菜单。
       if (!requested) {
-        if (Math.hypot(x - start.clientX, y - start.clientY) > 10) cancel();
+        if (Math.hypot(x - start.clientX, y - start.clientY) > TOUCH_SLOP) cancel();
         return;
       }
       // 忽略指尖抖动，实际拖选时才接管手势。原子对象只由编辑器选中。
@@ -204,7 +250,7 @@ export function useTextMenu(enabled: boolean, prepare: (point: TextMenuPosition,
         // 手指离开后才会发生合成 click，双击期间继续保持策略，不能在 touchend 就还原。
         clearTimeout(timer);
         timer = window.setTimeout(() => {
-          const show = !doubleTap && root.isConnected && document.activeElement === root &&
+          const show = !doubleTap && !isKeyboardProtected(root) && root.isConnected && document.activeElement === root &&
             document.getSelection()?.isCollapsed;
           if (show && manual) keyboard?.show?.();
           cancel();
@@ -237,7 +283,8 @@ export function useTextMenu(enabled: boolean, prepare: (point: TextMenuPosition,
       }
       settle();
     }, { ...options, passive: false, once: true });
-    document.addEventListener('touchcancel', close, options);
+    // 菜单内的滚动也会产生 touchcancel，只取消尚未结束的正文手势。
+    document.addEventListener('touchcancel', () => { if (down) close(); }, options);
     // 只监听窗口失焦。捕获元素 blur 会在焦点从工具栏转入正文时提前取消长按。
     window.addEventListener('blur', close, { signal: controller.signal });
     document.addEventListener('pointerdown', (e) => {
@@ -275,5 +322,8 @@ export function useTextMenu(enabled: boolean, prepare: (point: TextMenuPosition,
     setPosition(point);
   }
 
-  return { position, close, handlers: { onContextMenu, onTouchStartCapture } };
+  // 仅由本钩子处理的正文自行判断单击，避免全局守卫与选区手势重复唤起。
+  return { position, close, handlers: {
+    onContextMenu, onTouchStartCapture, 'data-nb-text-menu': enabled ? '' : undefined,
+  } };
 }

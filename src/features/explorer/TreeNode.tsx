@@ -21,6 +21,7 @@ import {
   Tag,
 } from 'lucide-react';
 import { Tooltip } from '../../components/Tooltip';
+import { FileNameLabel } from '../../components/FileNameLabel';
 import type { FileTreeNode } from '../../core/ipc/types';
 import { useExplorerStore } from './explorerStore';
 import { useTreeData, PAGE_SIZE, OVERFLOW_PREFIX } from './useTreeData';
@@ -712,15 +713,8 @@ style={rowStyle}
                 boxSizing: 'border-box',
               }}
             />
-) : (
-            <span
-              style={{
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              }}
-            >
-              {node.name}
-            </span>
+          ) : (
+            <FileNameLabel name={node.name} isDir={node.isDir} />
           )}
 
           {/* 标签色点：最多 3 个，其余以 +N 表示 */}
