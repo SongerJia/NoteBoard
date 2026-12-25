@@ -3,7 +3,8 @@
 
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { CheckSquare, Plus, Check, Trash2, CalendarDays, ListChecks, ChevronDown, ChevronRight, LayoutGrid, Table2, FolderOpen, Search, Pencil, Link2, X, Repeat, AlarmClock } from 'lucide-react';
-import { useTasksStore, isDueToday, isOverdue, type Task, type TaskPriority, type TaskRepeat } from './tasksStore';
+import { useTasksStore, isDueToday, isOverdue, type Task, type TaskPriority, type TaskRepeat, type TaskSubtask } from './tasksStore';
+import { parseAndBuildTask } from './taskCapture';
 import { loadTaskBitableTarget, saveTaskBitableTarget, clearTaskBitableTarget, locateTaskInBitable, loadSyncStatus, type TaskBitableTarget } from './taskBitableTarget';
 import { useWindowStore } from '../../stores/windowStore';
 import { useDocumentStore } from '../../stores/documentStore';
@@ -24,6 +25,9 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
   const addTask = useTasksStore((s) => s.addTask);
   const updateTask = useTasksStore((s) => s.updateTask);
   const toggleTask = useTasksStore((s) => s.toggleTask);
+  const addSubtask = useTasksStore((s) => s.addSubtask);
+  const toggleSubtask = useTasksStore((s) => s.toggleSubtask);
+  const removeSubtask = useTasksStore((s) => s.removeSubtask);
   const removeTask = useTasksStore((s) => s.removeTask);
   const clearDone = useTasksStore((s) => s.clearDone);
   const clearDoneBefore = useTasksStore((s) => s.clearDoneBefore);
@@ -66,6 +70,14 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
   const [selectTargetOpen, setSelectTargetOpen] = useState(false);
   // 同步状态：上次同步时间与同步时任务数
   const [syncStatus, setSyncStatus] = useState<{ lastSyncedAt: number; lastSyncedCount: number } | null>(() => loadSyncStatus());
+  // 自然语言快速录入
+  const [captureText, setCaptureText] = useState('');
+  // 子任务：展开的任务集合 + 行内新增草稿
+  const [expandedTasks, setExpandedTasks] = useState<Set<string>>(new Set());
+  const [subtaskDrafts, setSubtaskDrafts] = useState<Record<string, string>>({});
+  // 编辑表单里的子任务
+  const [addSubtasks, setAddSubtasks] = useState<TaskSubtask[]>([]);
+  const [addSubtaskText, setAddSubtaskText] = useState('');
   useEffect(() => {
     if (!isOpen) return;
     setTableTarget(loadTaskBitableTarget());
@@ -92,6 +104,8 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
     setAddDocPath(activePath);
     setAddRepeat('');
     setAddRemindTime('');
+    setAddSubtasks([]);
+    setAddSubtaskText('');
     setAddModalOpen(true);
   };
 
@@ -105,7 +119,54 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
     setAddDocPath(task.docPath);
     setAddRepeat(task.repeat ?? '');
     setAddRemindTime(task.remindTime ?? '');
+    setAddSubtasks(task.subtasks ?? []);
+    setAddSubtaskText('');
     setAddModalOpen(true);
+  };
+
+  // 自然语言快速录入：一句话解析成任务字段，失败回退纯标题
+  const submitCapture = () => {
+    const text = captureText.trim();
+    if (!text) return;
+    const { title, docPath, options } = parseAndBuildTask(text, activePath);
+    if (!title) {
+      showToast('没有识别到任务标题，请输入有效内容', 'error');
+      return;
+    }
+    addTask(title, docPath, options);
+    setCaptureText('');
+    const hints: string[] = [];
+    if (options.dueDate) hints.push(`${options.dueDate.slice(5)}到期`);
+    if (options.remindTime) hints.push(`${options.remindTime} 提醒`);
+    if (options.durationMs) hints.push(`约 ${Math.round(options.durationMs / 60000)} 分钟`);
+    if (options.priority === 'high') hints.push('高优先');
+    if (options.tags && options.tags.length > 0) hints.push(options.tags.map((t) => `#${t}`).join(' '));
+    showToast(`已添加「${title}」${hints.length ? `（${hints.join(' · ')}）` : ''}`, 'success');
+  };
+
+  // 子任务展开/收起
+  const toggleExpand = (id: string) => {
+    setExpandedTasks((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const commitSubtask = (taskId: string) => {
+    const text = (subtaskDrafts[taskId] ?? '').trim();
+    if (!text) return;
+    addSubtask(taskId, text);
+    setSubtaskDrafts((prev) => ({ ...prev, [taskId]: '' }));
+  };
+
+  // 编辑表单子任务：增删
+  const commitEditSubtask = () => {
+    const text = addSubtaskText.trim();
+    if (!text) return;
+    setAddSubtasks((prev) => [...prev, { id: `sub-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, title: text, done: false, createdAt: Date.now() }]);
+    setAddSubtaskText('');
   };
 
   // 从文件选择关联文档
@@ -375,6 +436,7 @@ const toggleDocItem = (line: number, text: string) => {
         docPath: addDocPath,
         repeat: addRepeat,
         remindTime: addRemindTime,
+        subtasks: addSubtasks.length ? addSubtasks : undefined,
       });
       showToast('已更新任务', 'success');
     } else {
@@ -485,6 +547,18 @@ const toggleDocItem = (line: number, text: string) => {
               <Plus size={13} />
               新增任务
             </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, flex: '1 1 160px', minWidth: 140, border: '1px solid var(--editor-border)', borderRadius: 4, padding: '3px 8px', background: 'var(--editor-bg)' }}>
+              <AlarmClock size={12} color="var(--editor-text-muted)" />
+              <input
+                value={captureText}
+                onChange={(e) => setCaptureText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') submitCapture();
+                }}
+                placeholder="一句话记任务，如：今天 评审 15:30 1h #工作 P1"
+                style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', fontSize: 12, color: 'var(--editor-text)' }}
+              />
+            </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, flex: '1 1 140px', minWidth: 120, border: '1px solid var(--editor-border)', borderRadius: 4, padding: '3px 8px', background: 'var(--editor-bg)' }}>
               <Search size={12} color="var(--editor-text-muted)" />
               <input
@@ -619,9 +693,11 @@ const toggleDocItem = (line: number, text: string) => {
                   {group.tasks.map((task) => {
                 const isToday = isDueToday(task, now);
                 const overdue = isOverdue(task, now);
+                const subtasks = task.subtasks ?? [];
+                const subtaskDone = subtasks.filter((s) => s.done).length;
                 return (
+                  <Fragment key={task.id}>
                   <div
-                    key={task.id}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
@@ -665,6 +741,29 @@ const toggleDocItem = (line: number, text: string) => {
                     <span style={{ flex: 1, fontSize: 13, color: 'var(--editor-text)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {task.title}
                     </span>
+                    {task.durationMs ? (
+                      <span title={`预计时长 ${Math.round(task.durationMs / 60000)} 分钟`} style={{ fontSize: 10, color: 'var(--editor-text-muted)', flexShrink: 0 }}>
+                        · {Math.round(task.durationMs / 60000)} 分钟
+                      </span>
+                    ) : null}
+                    {task.tags && task.tags.length > 0 ? (
+                      <span title={task.tags.map((t) => `#${t}`).join(' ')} style={{ fontSize: 10, color: 'var(--accent-strong)', flexShrink: 0, whiteSpace: 'nowrap' }}>
+                        · {task.tags.map((t) => `#${t}`).join(' ')}
+                      </span>
+                    ) : null}
+                    {subtasks.length > 0 && (
+                      <button
+                        type="button"
+                        className="nb-btn nb-btn-soft"
+                        onClick={() => toggleExpand(task.id)}
+                        aria-label={expandedTasks.has(task.id) ? '收起子任务' : '展开子任务'}
+                        title={`子任务 ${subtaskDone}/${subtasks.length}`}
+                        style={{ fontSize: 10, display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 }}
+                      >
+                        {expandedTasks.has(task.id) ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+                        {subtaskDone}/{subtasks.length}
+                      </button>
+                    )}
                     {task.dueDate && (
                       <span
                         style={{
@@ -736,6 +835,60 @@ const toggleDocItem = (line: number, text: string) => {
                       <Trash2 size={11} />
                     </button>
                   </div>
+                  {expandedTasks.has(task.id) && (
+                    <div
+                      style={{
+                        margin: '4px 0 8px 18px',
+                        paddingLeft: 10,
+                        borderLeft: '2px solid var(--editor-border)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                      }}
+                    >
+                      {subtasks.map((sub) => (
+                        <div key={sub.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <button
+                            type="button"
+                            onClick={() => toggleSubtask(task.id, sub.id)}
+                            aria-label={sub.done ? '子任务标记为未完成' : '子任务标记为已完成'}
+                            style={{
+                              width: 13,
+                              height: 13,
+                              borderRadius: 3,
+                              border: `1px solid ${sub.done ? 'var(--success-500)' : 'var(--editor-border)'}`,
+                              background: sub.done ? 'var(--success-500)' : 'transparent',
+                              cursor: 'pointer',
+                              flexShrink: 0,
+                              padding: 0,
+                            }}
+                          />
+                          <span style={{ flex: 1, fontSize: 12, color: sub.done ? 'var(--editor-text-muted)' : 'var(--editor-text)', textDecoration: sub.done ? 'line-through' : 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {sub.title}
+                          </span>
+                          <button type="button" className="nb-btn nb-btn-soft" onClick={() => removeSubtask(task.id, sub.id)} aria-label="删除子任务" style={{ fontSize: 10 }}>
+                            <X size={10} />
+                          </button>
+                        </div>
+                      ))}
+                      <div style={{ display: 'flex', gap: 4 }}>
+                        <input
+                          value={subtaskDrafts[task.id] ?? ''}
+                          onChange={(e) => setSubtaskDrafts((prev) => ({ ...prev, [task.id]: e.target.value }))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') commitSubtask(task.id);
+                          }}
+                          placeholder="添加子任务"
+                          style={{ flex: 1, minWidth: 0, border: '1px solid var(--editor-border)', borderRadius: 4, padding: '3px 8px', fontSize: 12, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
+                        />
+                        <button type="button" className="nb-btn nb-btn-soft" onClick={() => commitSubtask(task.id)} style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                          <Plus size={11} />
+                          添加
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  </Fragment>
                 );
               })}
                 </Fragment>
@@ -1005,6 +1158,52 @@ const toggleDocItem = (line: number, text: string) => {
                   onChange={(e) => setAddRemindTime(e.target.value)}
                   style={{ flex: 1, border: '1px solid var(--editor-border)', borderRadius: 4, padding: '6px 8px', fontSize: 12, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
                 />
+              </div>
+              {/* 子任务：编辑已有任务时可增删勾选；新增时也可先建子任务 */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--editor-text-secondary)' }}>子任务</span>
+                {addSubtasks.map((sub) => (
+                  <div key={sub.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <button
+                      type="button"
+                      onClick={() => setAddSubtasks((prev) => prev.map((s) => (s.id === sub.id ? { ...s, done: !s.done } : s)))}
+                      aria-label={sub.done ? '子任务标记为未完成' : '子任务标记为已完成'}
+                      style={{
+                        width: 13,
+                        height: 13,
+                        borderRadius: 3,
+                        border: `1px solid ${sub.done ? 'var(--success-500)' : 'var(--editor-border)'}`,
+                        background: sub.done ? 'var(--success-500)' : 'transparent',
+                        cursor: 'pointer',
+                        flexShrink: 0,
+                        padding: 0,
+                      }}
+                    />
+                    <input
+                      value={sub.title}
+                      onChange={(e) => setAddSubtasks((prev) => prev.map((s) => (s.id === sub.id ? { ...s, title: e.target.value } : s)))}
+                      style={{ flex: 1, minWidth: 0, border: '1px solid var(--editor-border)', borderRadius: 4, padding: '4px 8px', fontSize: 12, background: 'var(--editor-bg)', color: sub.done ? 'var(--editor-text-muted)' : 'var(--editor-text)', textDecoration: sub.done ? 'line-through' : 'none' }}
+                    />
+                    <button type="button" className="nb-btn nb-btn-soft" onClick={() => setAddSubtasks((prev) => prev.filter((s) => s.id !== sub.id))} aria-label="删除子任务" style={{ fontSize: 11 }}>
+                      <X size={11} />
+                    </button>
+                  </div>
+                ))}
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    value={addSubtaskText}
+                    onChange={(e) => setAddSubtaskText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') commitEditSubtask();
+                    }}
+                    placeholder="添加子任务"
+                    style={{ flex: 1, minWidth: 0, border: '1px solid var(--editor-border)', borderRadius: 4, padding: '4px 8px', fontSize: 12, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
+                  />
+                  <button type="button" className="nb-btn nb-btn-soft" onClick={commitEditSubtask} style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                    <Plus size={11} />
+                    添加
+                  </button>
+                </div>
               </div>
               {/* 关联任意文档：已打开文档 / 当前文档 / 从文件选择 */}
               <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>

@@ -28,6 +28,9 @@ export interface TaskPatch {
   priority?: TaskPriority;
   repeat?: TaskRepeat | '';
   remindTime?: string;
+  durationMs?: number;
+  tags?: string[];
+  subtasks?: TaskSubtask[];
   done?: boolean;
 }
 
@@ -48,8 +51,21 @@ export interface Task {
   repeat?: TaskRepeat;
   /** 当日提醒时间（HH:mm，可空 = 不提醒） */
   remindTime?: string;
+  /** 预计时长（毫秒，可空 = 未填） */
+  durationMs?: number;
+  /** 快速录入时解析出的标签（#xxx），仅作文本备注展示，不与正文标签系统耦合 */
+  tags?: string[];
+  /** 子任务（可空） */
+  subtasks?: TaskSubtask[];
   /** 最后修改时间（毫秒）；与表格行时间戳做双向合并 */
   updatedAt?: number;
+}
+
+export interface TaskSubtask {
+  id: string;
+  title: string;
+  done: boolean;
+  createdAt: number;
 }
 
 const STORE_KEY = 'nb.tasks';
@@ -75,6 +91,13 @@ function normalizeTask(raw: unknown): Task | null {
     priority: PRIORITIES.includes(item.priority as TaskPriority) ? (item.priority as TaskPriority) : 'normal',
     repeat: REPEATS.includes(item.repeat as TaskRepeat) ? (item.repeat as TaskRepeat) : undefined,
     remindTime: isTimeString(item.remindTime) ? item.remindTime : undefined,
+    durationMs: typeof item.durationMs === 'number' && item.durationMs >= 0 ? item.durationMs : undefined,
+    tags: Array.isArray(item.tags) ? item.tags.filter((t): t is string => typeof t === 'string' && t.trim() !== '').map((t) => t.trim()) : undefined,
+    subtasks: Array.isArray(item.subtasks)
+      ? item.subtasks
+          .filter((s): s is TaskSubtask => !!s && typeof (s as TaskSubtask).id === 'string' && typeof (s as TaskSubtask).title === 'string')
+          .map((s) => ({ id: (s as TaskSubtask).id, title: (s as TaskSubtask).title, done: Boolean((s as TaskSubtask).done), createdAt: typeof (s as TaskSubtask).createdAt === 'number' ? (s as TaskSubtask).createdAt : Date.now() }))
+      : undefined,
     updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : (typeof item.createdAt === 'number' ? item.createdAt : Date.now()),
   };
 }
@@ -102,8 +125,14 @@ function save(tasks: Task[]) {
 interface TasksState {
   tasks: Task[];
   panelOpen: boolean;
-  addTask: (title: string, docPath?: string, options?: { dueDate?: string; startDate?: string; priority?: TaskPriority; repeat?: TaskRepeat; remindTime?: string }) => void;
+  addTask: (title: string, docPath?: string, options?: { dueDate?: string; startDate?: string; priority?: TaskPriority; repeat?: TaskRepeat; remindTime?: string; durationMs?: number; tags?: string[] }) => void;
   toggleTask: (id: string) => void;
+  /** 给任务添加子任务 */
+  addSubtask: (taskId: string, title: string) => void;
+  /** 勾选/取消子任务；父任务勾选会联动全部子任务 */
+  toggleSubtask: (taskId: string, subtaskId: string) => void;
+  /** 删除子任务 */
+  removeSubtask: (taskId: string, subtaskId: string) => void;
   updateTask: (id: string, patch: TaskPatch) => void;
   /** 从表格回读：按外部时间戳写回任务（仅当任务存在） */
   applyExternalUpdate: (id: string, patch: TaskPatch, updatedAt: number) => void;
@@ -134,6 +163,8 @@ export const useTasksStore = create<TasksState>((set) => ({
       priority: options?.priority && PRIORITIES.includes(options.priority) ? options.priority : 'normal',
       repeat: options?.repeat && REPEATS.includes(options.repeat) ? options.repeat : undefined,
       remindTime: options?.remindTime && isTimeString(options.remindTime) ? options.remindTime : undefined,
+      durationMs: options?.durationMs && options.durationMs > 0 ? options.durationMs : undefined,
+      tags: options?.tags && options.tags.length > 0 ? options.tags : undefined,
       updatedAt: Date.now(),
     };
     set((state) => {
@@ -174,10 +205,56 @@ export const useTasksStore = create<TasksState>((set) => ({
       }
       const tasks = state.tasks
         .filter((t) => t.id !== removeSpawnedId)
-        .map((t) => (t.id === id ? { ...t, done: nextDone, updatedAt: now } : t));
+        .map((t) => {
+          if (t.id !== id) return t;
+          // 勾选父任务时联动子任务（勾上全勾、取消全取消），子任务完成率不自动改父任务完成态
+          const subtasks = t.subtasks?.length ? t.subtasks.map((s) => (s.done === nextDone ? s : { ...s, done: nextDone })) : undefined;
+          return { ...t, done: nextDone, updatedAt: now, ...(subtasks ? { subtasks } : {}) };
+        });
       const next = spawned ? [spawned, ...tasks] : tasks;
       save(next);
       return { tasks: next };
+    });
+  },
+
+  addSubtask: (taskId, title) => {
+    const text = title.trim();
+    if (!text) return;
+    set((state) => {
+      const now = Date.now();
+      const tasks = state.tasks.map((t) => {
+        if (t.id !== taskId) return t;
+        const subtasks = [...(t.subtasks ?? []), { id: `sub-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`, title: text, done: false, createdAt: now }];
+        return { ...t, subtasks, updatedAt: now };
+      });
+      save(tasks);
+      return { tasks };
+    });
+  },
+
+  toggleSubtask: (taskId, subtaskId) => {
+    set((state) => {
+      const now = Date.now();
+      const tasks = state.tasks.map((t) => {
+        if (t.id !== taskId) return t;
+        const subtasks = (t.subtasks ?? []).map((s) => (s.id === subtaskId ? { ...s, done: !s.done } : s));
+        return { ...t, subtasks, updatedAt: now };
+      });
+      save(tasks);
+      return { tasks };
+    });
+  },
+
+  removeSubtask: (taskId, subtaskId) => {
+    set((state) => {
+      const now = Date.now();
+      const tasks = state.tasks.map((t) => {
+        if (t.id !== taskId) return t;
+        const subtasks = (t.subtasks ?? []).filter((s) => s.id !== subtaskId);
+        return { ...t, subtasks: subtasks.length ? subtasks : undefined, updatedAt: now };
+      });
+      save(tasks);
+      return { tasks };
     });
   },
 
@@ -193,6 +270,9 @@ export const useTasksStore = create<TasksState>((set) => ({
           priority: patch.priority && PRIORITIES.includes(patch.priority) ? patch.priority : task.priority,
           repeat: patch.repeat === '' ? undefined : (patch.repeat ?? task.repeat),
           remindTime: patch.remindTime === '' ? undefined : (patch.remindTime ?? task.remindTime),
+          durationMs: patch.durationMs !== undefined ? (patch.durationMs > 0 ? patch.durationMs : undefined) : task.durationMs,
+          tags: patch.tags !== undefined ? (patch.tags.length ? patch.tags : undefined) : task.tags,
+          subtasks: patch.subtasks !== undefined ? (patch.subtasks.length ? patch.subtasks : undefined) : task.subtasks,
           updatedAt: Date.now(),
         };
       });

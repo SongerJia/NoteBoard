@@ -148,3 +148,71 @@ describe('已完成按时间清理', () => {
     expect(ids).toEqual(['open', 'recent']);
   });
 });
+
+describe('子任务与快速录入字段', () => {
+  it('添加子任务并可勾选/删除', () => {
+    useTasksStore.getState().addTask('大任务');
+    const task = useTasksStore.getState().tasks[0];
+    useTasksStore.getState().addSubtask(task.id, '第一步');
+    useTasksStore.getState().addSubtask(task.id, '第二步');
+    let updated = useTasksStore.getState().tasks[0];
+    expect(updated.subtasks).toHaveLength(2);
+    expect(updated.subtasks?.[0]?.title).toBe('第一步');
+
+    const subId = updated.subtasks![0].id;
+    useTasksStore.getState().toggleSubtask(task.id, subId);
+    updated = useTasksStore.getState().tasks[0];
+    expect(updated.subtasks?.[0]?.done).toBe(true);
+
+    useTasksStore.getState().removeSubtask(task.id, subId);
+    updated = useTasksStore.getState().tasks[0];
+    expect(updated.subtasks).toHaveLength(1);
+    expect(updated.subtasks?.[0]?.title).toBe('第二步');
+  });
+
+  it('空子任务标题不添加', () => {
+    useTasksStore.getState().addTask('任务');
+    const task = useTasksStore.getState().tasks[0];
+    useTasksStore.getState().addSubtask(task.id, '   ');
+    expect(useTasksStore.getState().tasks[0].subtasks).toBeUndefined();
+  });
+
+  it('勾选父任务联动全部子任务，取消时一并还原', () => {
+    useTasksStore.getState().addTask('任务');
+    const task = useTasksStore.getState().tasks[0];
+    useTasksStore.getState().addSubtask(task.id, 'A');
+    useTasksStore.getState().addSubtask(task.id, 'B');
+    useTasksStore.getState().toggleTask(task.id);
+    let updated = useTasksStore.getState().tasks[0];
+    expect(updated.done).toBe(true);
+    expect(updated.subtasks?.every((s) => s.done)).toBe(true);
+
+    useTasksStore.getState().toggleTask(task.id);
+    updated = useTasksStore.getState().tasks[0];
+    expect(updated.done).toBe(false);
+    expect(updated.subtasks?.every((s) => !s.done)).toBe(true);
+  });
+
+  it('更新任务可保存时长与标签字段', () => {
+    useTasksStore.getState().addTask('任务', undefined, { durationMs: 60 * 60 * 1000, tags: ['工作'] });
+    const task = useTasksStore.getState().tasks[0];
+    expect(task.durationMs).toBe(60 * 60 * 1000);
+    expect(task.tags).toEqual(['工作']);
+
+    useTasksStore.getState().updateTask(task.id, { durationMs: 0, tags: [] });
+    const updated = useTasksStore.getState().tasks[0];
+    expect(updated.durationMs).toBeUndefined();
+    expect(updated.tags).toBeUndefined();
+  });
+
+  it('旧数据缺子任务字段不影响迁移', async () => {
+    localStorage.setItem(KEY, JSON.stringify([{ id: 't1', title: '旧任务', done: false, createdAt: 1, priority: 'normal' }]));
+    vi.resetModules();
+    const mod = await import('../../src/features/tasks/tasksStore');
+    const tasks = mod.useTasksStore.getState().tasks;
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0].subtasks).toBeUndefined();
+    expect(tasks[0].durationMs).toBeUndefined();
+    expect(tasks[0].tags).toBeUndefined();
+  });
+});
