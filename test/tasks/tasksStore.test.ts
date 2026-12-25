@@ -7,6 +7,7 @@ import {
   isDueToday,
   isOverdue,
   isTodayPending,
+  nextRepeatDue,
   useTasksStore,
   type Task,
 } from '../../src/features/tasks/tasksStore';
@@ -214,5 +215,39 @@ describe('子任务与快速录入字段', () => {
     expect(tasks[0].subtasks).toBeUndefined();
     expect(tasks[0].durationMs).toBeUndefined();
     expect(tasks[0].tags).toBeUndefined();
+  });
+});
+
+describe('重复规则扩展（工作日/自定义间隔）', () => {
+  it('workday 跳过周六周日', () => {
+    // 2026-12-25 是周五：下一次工作日是下周一 12-28
+    expect(nextRepeatDue('2026-12-25', 'workday')).toBe('2026-12-28');
+    // 2026-12-26 周六：下一次工作日是周一 12-28
+    expect(nextRepeatDue('2026-12-26', 'workday')).toBe('2026-12-28');
+    // 2026-12-28 周一：下一次工作日是周二 12-29
+    expect(nextRepeatDue('2026-12-28', 'workday')).toBe('2026-12-29');
+  });
+
+  it('interval 按 repeatDays 推进，缺省 1 天', () => {
+    expect(nextRepeatDue('2026-12-24', 'interval', undefined, 3)).toBe('2026-12-27');
+    expect(nextRepeatDue('2026-12-24', 'interval')).toBe('2026-12-25');
+  });
+
+  it('勾选完成时按新规则生成下一周期实例', () => {
+    useTasksStore.getState().addTask('值班', undefined, { repeat: 'workday', dueDate: '2026-12-25' });
+    const [task] = useTasksStore.getState().tasks;
+    useTasksStore.getState().toggleTask(task.id);
+    const tasks = useTasksStore.getState().tasks;
+    expect(tasks).toHaveLength(2);
+    expect(tasks.some((t) => !t.done && t.dueDate === '2026-12-28')).toBe(true);
+  });
+
+  it('可保存排期时间 scheduleAt', () => {
+    useTasksStore.getState().addTask('任务', undefined, { scheduleAt: '09:30' });
+    expect(useTasksStore.getState().tasks[0].scheduleAt).toBe('09:30');
+    useTasksStore.getState().updateTask(useTasksStore.getState().tasks[0].id, { scheduleAt: '10:15' });
+    expect(useTasksStore.getState().tasks[0].scheduleAt).toBe('10:15');
+    useTasksStore.getState().updateTask(useTasksStore.getState().tasks[0].id, { scheduleAt: '' });
+    expect(useTasksStore.getState().tasks[0].scheduleAt).toBeUndefined();
   });
 });

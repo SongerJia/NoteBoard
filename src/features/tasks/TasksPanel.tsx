@@ -3,8 +3,9 @@
 
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { CheckSquare, Plus, Check, Trash2, CalendarDays, ListChecks, ChevronDown, ChevronRight, LayoutGrid, Table2, FolderOpen, Search, Pencil, Link2, X, Repeat, AlarmClock } from 'lucide-react';
-import { useTasksStore, isDueToday, isOverdue, type Task, type TaskPriority, type TaskRepeat, type TaskSubtask } from './tasksStore';
+import { useTasksStore, isDueToday, isOverdue, todayStr, type Task, type TaskPriority, type TaskRepeat, type TaskSubtask } from './tasksStore';
 import { parseAndBuildTask } from './taskCapture';
+import { suggestTodaySlot } from './taskSlot';
 import { loadTaskBitableTarget, saveTaskBitableTarget, clearTaskBitableTarget, locateTaskInBitable, loadSyncStatus, type TaskBitableTarget } from './taskBitableTarget';
 import { useWindowStore } from '../../stores/windowStore';
 import { useDocumentStore } from '../../stores/documentStore';
@@ -61,6 +62,7 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
   const [addDocPath, setAddDocPath] = useState<string | undefined>(undefined);
   // 重复规则（'' = 不重复）与当日提醒时间（HH:mm，'' = 不提醒）
   const [addRepeat, setAddRepeat] = useState<TaskRepeat | ''>('');
+  const [addRepeatDays, setAddRepeatDays] = useState(3);
   const [addRemindTime, setAddRemindTime] = useState('');
   // 已完成折叠
   const [showDone, setShowDone] = useState(false);
@@ -103,6 +105,7 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
     setAddDueDate('');
     setAddDocPath(activePath);
     setAddRepeat('');
+    setAddRepeatDays(3);
     setAddRemindTime('');
     setAddSubtasks([]);
     setAddSubtaskText('');
@@ -118,6 +121,7 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
     setAddDueDate(task.dueDate ?? '');
     setAddDocPath(task.docPath);
     setAddRepeat(task.repeat ?? '');
+    setAddRepeatDays(task.repeatDays ?? 3);
     setAddRemindTime(task.remindTime ?? '');
     setAddSubtasks(task.subtasks ?? []);
     setAddSubtaskText('');
@@ -152,6 +156,17 @@ export function TasksPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () =
       else next.add(id);
       return next;
     });
+  };
+
+  // 逾期任务一键排期：写入今日最近空档，同时把到期日更新为今天并设置提醒
+  const scheduleOverdue = (task: Task) => {
+    const slot = suggestTodaySlot(task, tasks, now);
+    if (!slot) {
+      showToast('今天没有足够空档，可手动调整排期', 'warning');
+      return;
+    }
+    updateTask(task.id, { scheduleAt: slot, remindTime: slot, dueDate: todayStr(now) });
+    showToast(`已排到今日 ${slot}，到期日更新为今天`, 'success');
   };
 
   const commitSubtask = (taskId: string) => {
@@ -436,6 +451,7 @@ const toggleDocItem = (line: number, text: string) => {
         docPath: addDocPath,
         repeat: addRepeat,
         remindTime: addRemindTime,
+        repeatDays: addRepeat === 'interval' ? addRepeatDays : undefined,
         subtasks: addSubtasks.length ? addSubtasks : undefined,
       });
       showToast('已更新任务', 'success');
@@ -445,6 +461,7 @@ const toggleDocItem = (line: number, text: string) => {
         startDate: addStartDate || undefined,
         dueDate: addDueDate || undefined,
         repeat: addRepeat || undefined,
+        repeatDays: addRepeat === 'interval' ? addRepeatDays : undefined,
         remindTime: addRemindTime || undefined,
       });
       showToast('已添加任务，同步到表格可查看', 'success');
@@ -801,6 +818,26 @@ const toggleDocItem = (line: number, text: string) => {
                         {task.remindTime}
                       </span>
                     )}
+                    {task.scheduleAt && (
+                      <span
+                        title={`排期时间 ${task.scheduleAt}`}
+                        aria-label={`排期时间 ${task.scheduleAt}`}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 10, color: 'var(--editor-text-muted)', flexShrink: 0 }}
+                      >
+                        · {task.scheduleAt} 排期
+                      </span>
+                    )}
+                    {overdue && !task.scheduleAt && (
+                      <button
+                        type="button"
+                        className="nb-btn nb-btn-soft"
+                        onClick={() => scheduleOverdue(task)}
+                        title="把逾期任务排入今天最近的空档，并更新到期日为今天"
+                        style={{ fontSize: 10, display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 }}
+                      >
+                        排期
+                      </button>
+                    )}
                     {task.docPath && (
                       <button
                         type="button"
@@ -1149,7 +1186,21 @@ const toggleDocItem = (line: number, text: string) => {
                   <option value="daily">每天</option>
                   <option value="weekly">每周</option>
                   <option value="monthly">每月</option>
+                  <option value="workday">工作日（跳过周末）</option>
+                  <option value="interval">自定义间隔</option>
                 </select>
+                {addRepeat === 'interval' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={365}
+                    aria-label="间隔天数"
+                    value={addRepeatDays}
+                    onChange={(e) => setAddRepeatDays(Math.max(1, Math.min(365, Number(e.target.value) || 3)))}
+                    title="间隔天数（完成一次后按该天数推进）"
+                    style={{ width: 72, border: '1px solid var(--editor-border)', borderRadius: 4, padding: '6px 8px', fontSize: 12, background: 'var(--editor-bg)', color: 'var(--editor-text)' }}
+                  />
+                )}
                 <input
                   type="time"
                   aria-label="提醒时间"

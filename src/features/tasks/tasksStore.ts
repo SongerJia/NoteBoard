@@ -9,10 +9,10 @@ import { create } from 'zustand';
 
 export type TaskPriority = 'low' | 'normal' | 'high';
 
-/** 重复规则：完成一次后自动生成下一周期的任务 */
-export type TaskRepeat = 'daily' | 'weekly' | 'monthly';
+/** 重复规则：完成一次后自动生成下一周期的任务；interval 为自定义间隔 */
+export type TaskRepeat = 'daily' | 'weekly' | 'monthly' | 'workday' | 'interval';
 
-const REPEATS: TaskRepeat[] = ['daily', 'weekly', 'monthly'];
+const REPEATS: TaskRepeat[] = ['daily', 'weekly', 'monthly', 'workday', 'interval'];
 
 /** 提醒时间 HH:mm（本地时区的当日提醒） */
 function isTimeString(value: unknown): value is string {
@@ -28,6 +28,8 @@ export interface TaskPatch {
   priority?: TaskPriority;
   repeat?: TaskRepeat | '';
   remindTime?: string;
+  scheduleAt?: string;
+  repeatDays?: number;
   durationMs?: number;
   tags?: string[];
   subtasks?: TaskSubtask[];
@@ -51,6 +53,10 @@ export interface Task {
   repeat?: TaskRepeat;
   /** 当日提醒时间（HH:mm，可空 = 不提醒） */
   remindTime?: string;
+  /** 排期时间（HH:mm，可空 = 未排期；用于逾期一键排入今日空档与行内展示） */
+  scheduleAt?: string;
+  /** interval 重复的间隔天数（1~365） */
+  repeatDays?: number;
   /** 预计时长（毫秒，可空 = 未填） */
   durationMs?: number;
   /** 快速录入时解析出的标签（#xxx），仅作文本备注展示，不与正文标签系统耦合 */
@@ -91,6 +97,11 @@ function normalizeTask(raw: unknown): Task | null {
     priority: PRIORITIES.includes(item.priority as TaskPriority) ? (item.priority as TaskPriority) : 'normal',
     repeat: REPEATS.includes(item.repeat as TaskRepeat) ? (item.repeat as TaskRepeat) : undefined,
     remindTime: isTimeString(item.remindTime) ? item.remindTime : undefined,
+    scheduleAt: isTimeString(item.scheduleAt) ? item.scheduleAt : undefined,
+    repeatDays:
+      typeof item.repeatDays === 'number' && Number.isFinite(item.repeatDays) && item.repeatDays >= 1 && item.repeatDays <= 365
+        ? Math.round(item.repeatDays)
+        : undefined,
     durationMs: typeof item.durationMs === 'number' && item.durationMs >= 0 ? item.durationMs : undefined,
     tags: Array.isArray(item.tags) ? item.tags.filter((t): t is string => typeof t === 'string' && t.trim() !== '').map((t) => t.trim()) : undefined,
     subtasks: Array.isArray(item.subtasks)
@@ -125,7 +136,7 @@ function save(tasks: Task[]) {
 interface TasksState {
   tasks: Task[];
   panelOpen: boolean;
-  addTask: (title: string, docPath?: string, options?: { dueDate?: string; startDate?: string; priority?: TaskPriority; repeat?: TaskRepeat; remindTime?: string; durationMs?: number; tags?: string[] }) => void;
+  addTask: (title: string, docPath?: string, options?: { dueDate?: string; startDate?: string; priority?: TaskPriority; repeat?: TaskRepeat; remindTime?: string; scheduleAt?: string; repeatDays?: number; durationMs?: number; tags?: string[] }) => void;
   toggleTask: (id: string) => void;
   /** 给任务添加子任务 */
   addSubtask: (taskId: string, title: string) => void;
@@ -163,6 +174,8 @@ export const useTasksStore = create<TasksState>((set) => ({
       priority: options?.priority && PRIORITIES.includes(options.priority) ? options.priority : 'normal',
       repeat: options?.repeat && REPEATS.includes(options.repeat) ? options.repeat : undefined,
       remindTime: options?.remindTime && isTimeString(options.remindTime) ? options.remindTime : undefined,
+      scheduleAt: options?.scheduleAt && isTimeString(options.scheduleAt) ? options.scheduleAt : undefined,
+      repeatDays: options?.repeatDays && options.repeatDays >= 1 && options.repeatDays <= 365 ? Math.round(options.repeatDays) : undefined,
       durationMs: options?.durationMs && options.durationMs > 0 ? options.durationMs : undefined,
       tags: options?.tags && options.tags.length > 0 ? options.tags : undefined,
       updatedAt: Date.now(),
@@ -184,7 +197,7 @@ export const useTasksStore = create<TasksState>((set) => ({
       let removeSpawnedId: string | null = null;
       // 重复任务：完成时生成下一周期实例；取消完成时收回它，勾选可逆
       if (target.repeat) {
-        const nextDue = nextRepeatDue(target.dueDate, target.repeat);
+        const nextDue = nextRepeatDue(target.dueDate, target.repeat, undefined, target.repeatDays);
         const matches = (t: Task) =>
           !t.done && t.id !== target.id && t.title === target.title && t.dueDate === nextDue && t.repeat === target.repeat;
         if (nextDone) {
@@ -270,6 +283,8 @@ export const useTasksStore = create<TasksState>((set) => ({
           priority: patch.priority && PRIORITIES.includes(patch.priority) ? patch.priority : task.priority,
           repeat: patch.repeat === '' ? undefined : (patch.repeat ?? task.repeat),
           remindTime: patch.remindTime === '' ? undefined : (patch.remindTime ?? task.remindTime),
+          scheduleAt: patch.scheduleAt === '' ? undefined : (patch.scheduleAt ?? task.scheduleAt),
+          repeatDays: patch.repeatDays !== undefined ? (patch.repeatDays >= 1 && patch.repeatDays <= 365 ? Math.round(patch.repeatDays) : undefined) : task.repeatDays,
           durationMs: patch.durationMs !== undefined ? (patch.durationMs > 0 ? patch.durationMs : undefined) : task.durationMs,
           tags: patch.tags !== undefined ? (patch.tags.length ? patch.tags : undefined) : task.tags,
           subtasks: patch.subtasks !== undefined ? (patch.subtasks.length ? patch.subtasks : undefined) : task.subtasks,
@@ -292,6 +307,8 @@ export const useTasksStore = create<TasksState>((set) => ({
           dueDate: patch.dueDate === '' ? undefined : (patch.dueDate ?? task.dueDate),
           repeat: patch.repeat === '' ? undefined : (patch.repeat ?? task.repeat),
           remindTime: patch.remindTime === '' ? undefined : (patch.remindTime ?? task.remindTime),
+          scheduleAt: patch.scheduleAt === '' ? undefined : (patch.scheduleAt ?? task.scheduleAt),
+          repeatDays: patch.repeatDays !== undefined ? (patch.repeatDays >= 1 && patch.repeatDays <= 365 ? Math.round(patch.repeatDays) : undefined) : task.repeatDays,
           updatedAt,
         };
       });
@@ -371,8 +388,14 @@ function fmtDate(dt: Date): string {
 /**
  * 按重复规则推进到下一次日期。
  * base 缺省用当天；月度规则取「下个月同一天」，目标月没有该日时落到月末（如 1-31 → 2-28）。
+ * workday 跳过周六周日；interval 按 repeatDays 天数推进（缺省 1 天）。
  */
-export function nextRepeatDue(dueDate: string | undefined, repeat: TaskRepeat, now = new Date()): string {
+export function nextRepeatDue(
+  dueDate: string | undefined,
+  repeat: TaskRepeat,
+  now = new Date(),
+  repeatDays?: number,
+): string {
   const base = dueDate && isDateString(dueDate) ? dueDate : todayStr(now);
   const [y, m, d] = base.split('-').map(Number);
   if (repeat === 'daily') {
@@ -383,11 +406,29 @@ export function nextRepeatDue(dueDate: string | undefined, repeat: TaskRepeat, n
     const dt = new Date(y, m - 1, d + 7);
     return fmtDate(dt);
   }
+  if (repeat === 'workday') {
+    let dt = new Date(y, m - 1, d);
+    do {
+      dt = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + 1);
+    } while (dt.getDay() === 0 || dt.getDay() === 6);
+    return fmtDate(dt);
+  }
+  if (repeat === 'interval') {
+    const days = repeatDays && repeatDays >= 1 ? Math.round(repeatDays) : 1;
+    const dt = new Date(y, m - 1, d + days);
+    return fmtDate(dt);
+  }
   // monthly：目标月 = 当前月 + 1（0-based 的 m 即下月下标）
   const nextYear = y + Math.floor(m / 12);
   const monthIdx = m % 12;
   const lastDay = new Date(nextYear, monthIdx + 1, 0).getDate();
   return fmtDate(new Date(nextYear, monthIdx, Math.min(d, lastDay)));
+}
+
+/** 是否为工作日（周一至周五） */
+export function isWorkday(date = new Date()): boolean {
+  const day = date.getDay();
+  return day !== 0 && day !== 6;
 }
 
 /** 当日待完成：未完成且结束日期 ≥ 今天（今天及之后到期的未完成任务） */
