@@ -1,8 +1,12 @@
 // NoteBoard 编辑器顶部操作栏与辅助工具单元测试
 
 import { describe, it, expect, beforeEach } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ToolbarDropdownItem } from '../../src/features/toolbar/ToolbarComponents';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
+import { visibleToolCount } from '../../src/features/toolbar/MarkdownToolbarOverflow';
 import { handleTransformCase } from '../../src/features/toolbar/textOps';
 import {
   handleExpandJson,
@@ -34,6 +38,16 @@ if (typeof Range !== 'undefined') {
 }
 
 describe('顶部操作栏与工具单元测试 (Toolbar & Ops)', () => {
+  // 标题与 JSON 子菜单共用菜单项，选中标记不能替代快捷键标签。
+  it.each([
+    { label: '正文段落', shortcut: 'Ctrl+Alt+0', active: true },
+    { label: '格式化全文 (2 空格缩进)', shortcut: 'Shift+Alt+F', active: false },
+  ])('$label 的快捷键使用主题色行内样式', (props) => {
+    const host = document.createElement('div');
+    host.innerHTML = renderToStaticMarkup(createElement(ToolbarDropdownItem, props));
+    expect(host.querySelector('kbd.nb-shortcut-kbd')?.textContent).toBe(props.shortcut);
+  });
+
   describe('layoutStore 操作栏可见性状态', () => {
     beforeEach(() => {
       useLayoutStore.setState({ editorToolbarVisible: true, boardPresentationMode: false });
@@ -323,5 +337,23 @@ describe('顶部操作栏与工具单元测试 (Toolbar & Ops)', () => {
       expect(slashSuggestion.items({ query: 'code' })[0].id).toBe('codeBlock');
       expect(slashSuggestion.items({ query: 'html' })[0].id).toBe('rawHtml');
     });
+  });
+});
+
+describe('Markdown 操作栏收纳', () => {
+  // 模拟图标、带文字的菜单和不同宽度的右侧操作，间距为 2px。
+  const widths = [29, 75, 43, 29, 29];
+
+  it('恰好放下时不显示三点，宽度不足时从右侧逐个收纳并预留入口', () => {
+    expect(visibleToolCount(widths, 213, 29)).toBe(5);
+    expect(visibleToolCount(widths, 212, 29)).toBe(3);
+    expect(visibleToolCount(widths, 182, 29)).toBe(3);
+    expect(visibleToolCount(widths, 181, 29)).toBe(2);
+    expect(visibleToolCount(widths, 136, 29)).toBe(1);
+    expect(visibleToolCount(widths, 59, 29)).toBe(0);
+  });
+
+  it('三点比末项窄时可以只收纳一个按钮', () => {
+    expect(visibleToolCount([29, 43], 60, 29)).toBe(1);
   });
 });

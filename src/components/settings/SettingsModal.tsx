@@ -983,12 +983,12 @@ const renderNavBtn = (tab: TabType) => {
                       />
                     </div>
                     <div style={formRowStyle}>
-                      <label style={labelStyle}>目录条目行高 ({settings.typography.explorerLineHeight ?? 24}px)</label>
+                      <label style={labelStyle}>目录条目行高 ({settings.typography.explorerLineHeight ?? 26}px)</label>
                       <SettingsRange
                         min="20"
                         max="36"
                         step="1"
-                        value={settings.typography.explorerLineHeight ?? 24}
+                        value={settings.typography.explorerLineHeight ?? 26}
                         onChange={(e) => setTypography({ explorerLineHeight: parseInt(e.target.value, 10) })}
                         style={{ width: '100%' }}
                       />
@@ -1007,7 +1007,7 @@ const renderNavBtn = (tab: TabType) => {
                     >
                       <div
                         style={{
-                          height: settings.typography.explorerLineHeight ?? 24,
+                          height: settings.typography.explorerLineHeight ?? 26,
                           display: 'flex',
                           alignItems: 'center',
                           gap: 6,
@@ -1025,7 +1025,7 @@ const renderNavBtn = (tab: TabType) => {
                       </div>
                       <div
                         style={{
-                          height: settings.typography.explorerLineHeight ?? 24,
+                          height: settings.typography.explorerLineHeight ?? 26,
                           display: 'flex',
                           alignItems: 'center',
                           gap: 6,

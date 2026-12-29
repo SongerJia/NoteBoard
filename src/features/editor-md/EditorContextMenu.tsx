@@ -7,6 +7,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { closeHistory } from '@tiptap/pm/history';
 import { deleteSelectionAcrossTables } from './tableCrossDelete';
 import { TextSelection } from '@tiptap/pm/state';
+import { inlineKeys } from './inlineFormat';
 import { handleTextMenuTouch, type TextMenuPosition } from '../../core/editor/useTextMenu';
 import type { Editor } from '@tiptap/core';
 import { ALTERNATE_COPY_SHORTCUT, copySelectionAs, getAlternateCopyFormat, pasteFromClipboard } from './markdownClipboard';
@@ -79,7 +80,7 @@ import {
   Type,
   Network,
 } from 'lucide-react';
-import { formatShortcut } from '../../core/shortcuts';
+import { ShortcutBadge } from '../../components/ShortcutBadge';
 
 interface EditorContextMenuProps {
   docKey?: string;
@@ -105,12 +106,13 @@ const HIGHLIGHT_COLOR_OPTIONS = [
 /**
  * 「文字格式」二级子菜单的候选项（加粗 / 斜体 / 下划线 / 删除线）。
  * 收进二级菜单是为了压缩选中文本时的主菜单高度；顺序与浮层工具栏保持一致。
- * label 内的快捷键统一交给 formatShortcut 做平台适配，isActive 用于在子菜单里标出已生效的格式。
+ * 快捷键独立于菜单文案，交给 ShortcutBadge 做平台适配，isActive 用于在子菜单里标出已生效的格式。
  */
 const TEXT_FORMAT_ITEMS: Array<{
   key: string;
-  /** 菜单文案，含快捷键占位（如 (Ctrl+B)） */
+  /** 菜单文案 */
   label: string;
+  shortcut?: string;
   Icon: typeof Bold;
   /** 选区内是否已应用该格式 */
   isActive: (editor: Editor) => boolean;
@@ -119,21 +121,24 @@ const TEXT_FORMAT_ITEMS: Array<{
 }> = [
   {
     key: 'bold',
-    label: '加粗 (Ctrl+B)',
+    label: '加粗',
+    shortcut: inlineKeys.bold,
     Icon: Bold,
     isActive: (editor) => editor.isActive('bold'),
     run: (editor) => void editor.chain().focus().toggleBold().run(),
   },
   {
     key: 'italic',
-    label: '斜体 (Ctrl+I)',
+    label: '斜体',
+    shortcut: inlineKeys.italic,
     Icon: Italic,
     isActive: (editor) => editor.isActive('italic'),
     run: (editor) => void editor.chain().focus().toggleItalic().run(),
   },
   {
     key: 'underline',
-    label: '下划线 (Ctrl+U)',
+    label: '下划线',
+    shortcut: inlineKeys.underline,
     Icon: Underline,
     isActive: (editor) => editor.isActive('underline'),
     run: (editor) => void editor.chain().focus().toggleUnderline().run(),
@@ -141,6 +146,7 @@ const TEXT_FORMAT_ITEMS: Array<{
   {
     key: 'strike',
     label: '删除线',
+    shortcut: inlineKeys.strike,
     Icon: Strikethrough,
     isActive: (editor) => editor.isActive('strike'),
     run: (editor) => void editor.chain().focus().toggleStrike().run(),
@@ -309,8 +315,9 @@ export function EditorContextMenu({
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <AlternateCopyIcon size={15} color="var(--accent-500, #3b82f6)" />
-        <span>{formatShortcut(`${alternateCopyLabel} (${ALTERNATE_COPY_SHORTCUT})`)}</span>
+        <span>{alternateCopyLabel}</span>
       </div>
+      <ShortcutBadge shortcut={ALTERNATE_COPY_SHORTCUT} />
     </button>
   );
 
@@ -384,8 +391,9 @@ export function EditorContextMenu({
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Scissors size={15} color="var(--accent-500, #3b82f6)" />
-                <span>{formatShortcut('剪切 (Ctrl+X)')}</span>
+                <span>剪切</span>
               </div>
+              <ShortcutBadge shortcut="Ctrl+X" />
             </button>
             </>)}
 
@@ -404,8 +412,9 @@ export function EditorContextMenu({
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Copy size={15} color="var(--accent-500, #3b82f6)" />
-                <span>{formatShortcut('复制 (Ctrl+C)')}</span>
+                <span>复制</span>
               </div>
+              <ShortcutBadge shortcut="Ctrl+C" />
             </button>
 
             {editor.isEditable && (<>
@@ -424,8 +433,9 @@ export function EditorContextMenu({
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Clipboard size={15} color="var(--accent-500, #3b82f6)" />
-                <span>{formatShortcut('粘贴 (Ctrl+V)')}</span>
+                <span>粘贴</span>
               </div>
+              <ShortcutBadge shortcut="Ctrl+V" />
             </button>
             </>)}
 
@@ -499,6 +509,7 @@ export function EditorContextMenu({
                 <Code size={15} />
                 <span>{editor.isActive('code') ? '取消行内代码' : '行内代码'}</span>
               </div>
+              <ShortcutBadge shortcut={inlineKeys.code} />
             </button>
 
             </>)}
@@ -711,8 +722,9 @@ export function EditorContextMenu({
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Link size={15} />
-                <span>{formatShortcut(editor.isActive('link') ? '编辑超链接 (Ctrl+K)' : '超链接 (Ctrl+K)')}</span>
+                <span>{editor.isActive('link') ? '编辑超链接' : '超链接'}</span>
               </div>
+              <ShortcutBadge shortcut="Ctrl+K" />
             </button>
             </>)}
 
@@ -758,8 +770,9 @@ export function EditorContextMenu({
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Clipboard size={15} color="var(--accent-500, #3b82f6)" />
-                <span>{formatShortcut('粘贴 (Ctrl+V)')}</span>
+                <span>粘贴</span>
               </div>
+              <ShortcutBadge shortcut="Ctrl+V" />
             </button>
             </>)}
 
@@ -1080,7 +1093,7 @@ export function EditorContextMenu({
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Waypoints size={15} color="#8b5cf6" />
-                  <span>插入双向链接…</span>
+                  <span>插入双向链接</span>
                 </div>
               </button>
             )}
@@ -1253,8 +1266,9 @@ export function EditorContextMenu({
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <item.Icon size={15} />
-                      <span>{formatShortcut(item.label)}{!active && actions.marks.has(item.key) && '（部分）'}</span>
+                      <span>{item.label}{!active && actions.marks.has(item.key) && '（部分）'}</span>
                     </div>
+                    <ShortcutBadge shortcut={item.shortcut} />
                   </button>
                 );
               })}

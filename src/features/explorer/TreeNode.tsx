@@ -1,4 +1,5 @@
 import { readDirSorted } from './readDirSorted';
+import { ShortcutBadge } from '../../components/ShortcutBadge';
 // NoteBoard 资源管理器：树节点
 // 24px 行高、depth*12+8 缩进、缩进导线、图标、悬停、当前 tab 高亮、行内重命名与右键菜单
 // 详见 docs/07-UI布局与交互规范.md §5.1
@@ -102,7 +103,7 @@ function LoadMoreNode({ depth, sentinelPath }: { depth: number; sentinelPath: st
       role="button"
       tabIndex={0}
       style={{
-        height: 'var(--explorer-item-height, 24px)',
+        height: 'var(--explorer-item-height, 26px)',
         display: 'flex',
         alignItems: 'center',
         paddingLeft: depth * 12 + 8 + 16,
@@ -149,8 +150,8 @@ function SyncTrashNode({ depth, path }: { depth: number; path: string }) {
         <div
           tabIndex={0}
           style={{
-            height: 'var(--explorer-item-height, 24px)',
-            minHeight: 'var(--explorer-item-height, 24px)',
+            height: 'var(--explorer-item-height, 26px)',
+            minHeight: 'var(--explorer-item-height, 26px)',
             display: 'flex',
             alignItems: 'center',
             gap: 4,
@@ -359,8 +360,8 @@ const TreeNodeImpl = memo(function TreeNodeImpl({
 
   // 树节点行样式（通过 CSS 变量动态响应排版设置与 Ctrl+滚轮缩放）
   const rowStyle: React.CSSProperties = {
-    height: 'var(--explorer-item-height, 24px)',
-    minHeight: 'var(--explorer-item-height, 24px)',
+    height: 'var(--explorer-item-height, 26px)',
+    minHeight: 'var(--explorer-item-height, 26px)',
     display: 'flex',
     alignItems: 'center',
     gap: 4,
@@ -708,7 +709,7 @@ style={rowStyle}
                 background: 'var(--editor-surface)',
                 color: 'var(--editor-text)',
                 outline: 'none',
-                height: 'calc(var(--explorer-item-height, 24px) - 6px)',
+                height: 'calc(var(--explorer-item-height, 26px) - 6px)',
                 minWidth: 60,
                 boxSizing: 'border-box',
               }}
@@ -864,7 +865,7 @@ style={rowStyle}
           {/* 网页多用户：把自己的文件或文件夹共享给其他用户 */}
           {canShare && <ContextMenuItem
             icon={Share2}
-            label={share ? '管理共享…' : '共享…'}
+            label={share ? '管理共享' : '共享'}
             onClick={() => { setMenuPos(null); useShareStore.getState().openDialog(node.path); }}
           />}
 
@@ -1035,11 +1036,7 @@ function ContextMenuItem({
         <Icon size={13} style={{ flexShrink: 0 }} />
         <span>{label}</span>
       </div>
-      {shortcut && (
-        <span style={{ fontSize: 10, color: 'var(--editor-text-muted)', marginLeft: 16 }}>
-          {shortcut}
-        </span>
-      )}
+      <ShortcutBadge shortcut={shortcut} />
     </button>
   );
 }

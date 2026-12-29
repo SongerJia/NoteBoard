@@ -30,6 +30,7 @@ vi.mock('@codemirror/view', async (original) => {
     requestMeasure() { /* no-op */ }
     static theme() { return {}; }
     static updateListener = { of() { return {}; } };
+    static contentAttributes = { of() { return {}; } };
     static lineWrapping = {};
   }
   return { ...actual, EditorView: FakeView as unknown as typeof actual.EditorView };

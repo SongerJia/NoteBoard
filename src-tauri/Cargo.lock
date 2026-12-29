@@ -2592,7 +2592,7 @@ dependencies = [
 
 [[package]]
 name = "noteboard"
-version = "0.9.17"
+version = "0.9.19"
 dependencies = [
  "arboard",
  "base64 0.22.1",
